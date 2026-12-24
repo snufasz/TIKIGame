@@ -109,7 +109,7 @@ const F = api.figure;
       eg.globalAlpha = 1; if ((rateT -= dt) <= 0) { rateT = 0.5; rate.textContent = Math.round(bpm) + ' BPM'; }
     }
     // ---- the wheel
-    const toSpace = ev => { const r = root.getBoundingClientRect(), k = r.width / 1920; return [(ev.clientX - r.left) / k, (ev.clientY - r.top) / k]; };
+    const toSpace = ev => ui.toSpace(ev);
     function setHot(h) { if (h === st.hot) return; st.hot = h; if (h) snd('uitick'); wheel.querySelectorAll('[data-seg]').forEach(b => b.classList.toggle('on', b.dataset.seg === h)); }
     /** with a gun in your hand there's a third part, at the bottom: what's fitted to it */
     const gunHeld = () => { const h = api.inv().hand; return gx && h && global.Inv.def(h).gun && !api.who().down ? h : null; };

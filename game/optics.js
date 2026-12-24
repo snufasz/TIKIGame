@@ -9,7 +9,7 @@
  */
 (function (global) {
   'use strict';
-  const W = 482, H = 272, MODES = {night: 1, heat: 2, far: 3, digital: 4, gas: 5, weld: 6, shades: 7, swim: 8}, WHOLE = {night: 1, heat: 1, far: 1, digital: 1};
+  let W = 482, H = 272, all = []; const MODES = {night: 1, heat: 2, far: 3, digital: 4, gas: 5, weld: 6, shades: 7, swim: 8}, WHOLE = {night: 1, heat: 1, far: 1, digital: 1};
   const FS = `
 precision mediump float;
 uniform sampler2D u_s, u_m; uniform vec2 u_r; uniform float u_t, u_gain, u_fog; uniform int u_mode;
@@ -79,7 +79,7 @@ void main(){
   function create(screen, before) {
     const cv = document.createElement('canvas'), css = document.createElement('div'), mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; }; cv.width = W; cv.height = H; cv.className = 'optic'; cv.hidden = true; css.className = 'optic-css'; css.hidden = true; before.before(cv); before.before(css);
     let gl = null, err = '', scene = null, sg = null, mask = null, mg = null, was = ''; try { gl = makeGL(cv); } catch (e) { err = String(e && e.message || e); gl = null; } cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; });
-    return {el: cv, get webgl() { return !!gl; }, get error() { return err; }, get mode() { return was; },
+    all.push(() => { cv.width = W; cv.height = H; scene = null; }); return {el: cv, get webgl() { return !!gl; }, get error() { return err; }, get mode() { return was; },
       /** one frame. paint(g, mask) puts the finished picture on g, and whatever is to stand out on mask (null when it isn't wanted) */
       frame(mode, o, paint) {
         if (mode !== was) { was = mode; cv.hidden = !mode || !gl; css.hidden = !mode || !!gl; if (mode && !gl) { const [f, b] = PLAIN[mode]; css.style.backdropFilter = css.style.webkitBackdropFilter = f; css.style.background = b; } } if (!mode || !gl) return;
@@ -126,8 +126,8 @@ void main(){
   }
   function overlay(key, uv, w, h, ref) {
     if (cache.has(key)) return cache.get(key); if (!uv || !ART[key] || !ref) return null; const M = heads(uv, w, h, ref), cols = Math.floor(uv.w / w), c = document.createElement('canvas'); c.width = uv.w; c.height = h * 4; const g = c.getContext('2d');
-    for (let v = 0; v < 4; v++) { const L = []; for (let y = 7; y < 20; y++) for (let x = 7; x < 25; x++) if (ref[v][y * w + x] === 'h' || !ART[key].fill) { const s = colour(key, v, x, y); if (s) L.push([x, y, s]); } L.sort((a, b) => a[2] < b[2] ? -1 : 1); for (let k = 0; k < cols; k++) { const o = M[v * cols + k]; if (!o) continue; let was = ''; for (const [x, y, s] of L) { const X = x + o[0], Y = y + o[1]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; if (s !== was) g.fillStyle = was = s; g.fillRect(k * w + X, v * h + Y, 1, 1); } } }
+    for (let v = 0; v < 4; v++) { const L = []; for (let y = 7; y < 20; y++) for (let x = 7; x < 25; x++) if (ref[v][y * w + x] === 'h' || !ART[key].fill && !ART[key].on) { const s = colour(key, v, x, y); if (s) L.push([x, y, s]); } L.sort((a, b) => a[2] < b[2] ? -1 : 1); for (let k = 0; k < cols; k++) { const o = M[v * cols + k]; if (!o) continue; let was = ''; for (const [x, y, s] of L) { const X = x + o[0], Y = y + o[1]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; if (s !== was) g.fillStyle = was = s; g.fillRect(k * w + X, v * h + Y, 1, 1); } } }
     cache.set(key, c); return c;
   }
-  global.Optics = {create, overlay, ART, MODES, WHOLE, W, H};
+  global.Optics = {create, overlay, ART, MODES, WHOLE, /** as big as the picture */ size(w, h) { if (w === W && h === H) return; W = w; H = h; for (const f of all) f(); }};
 })(typeof window !== 'undefined' ? window : globalThis);

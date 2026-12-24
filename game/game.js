@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   const S = window.SPRITES, M = window.MOVE;
-  const VW = 480, VH = 270;                  // logical view: exactly 4x = 1920x1080
+  let VW = 480, VH = 270; const VIEW = [VW, VH];                  // how much of the world is in the picture: 480x270 at 4x is exactly 1920x1080, layout() makes it as much as fills the window
   const TILE = 16, WALL_H = 18;
   const rng = window.MAPS.rng;
 
@@ -517,6 +517,7 @@
     if (f === 0 || f === 3) return [x + (which ? 3 : -3), y];
     return [x + (f === 2 ? 1 : -1) * (which ? 3 : -2), y];
   }
+  const feel = {shake: 1, marks: true, hints: true, fps: true};
   function shake(a) { if (pl === ME) cam.trauma = Math.min(1, cam.trauma + a); }
   const deadBuf = [];
   /** kill zombies within r of (x, y): they become ragdolls thrown away from the hit (or play the old death animation) */
@@ -853,7 +854,7 @@
   const groundSound = (x, y) => mode === 'horde' ? ['concretestep', 1] : floorAt(x, y) ? [FLOOR_STEP[floorAt(x, y)], 1] : sandAt(x, y) > 0.45 ? ['concretestep', 0.78] : ['grassstep', 1];
   /** what falls from the sky (weather.js), and what it does to those who stand in it */
   let skyCanvas = null, skyG = null, skyLeft = false; const wetT = new Map();
-  const sky = new window.Weather({view: [VW, VH], tile: TILE, wallH: WALL_H, get snd() { return window.Snd; }, dark: () => lightMode !== 'day', covered: (x, y) => { if (!roofIn) return false; const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE); return tx >= 0 && ty >= 0 && tx < MW && ty < MH && roofIn[ty * MW + tx] === 1; },
+  const sky = new window.Weather({view: VIEW, tile: TILE, wallH: WALL_H, get snd() { return window.Snd; }, dark: () => lightMode !== 'day', covered: (x, y) => { if (!roofIn) return false; const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE); return tx >= 0 && ty >= 0 && tx < MW && ty < MH && roofIn[ty * MW + tx] === 1; },
     wall: (x, y) => { const s = at(Math.floor(x / TILE), Math.floor(y / TILE)); return s >= 1 && s <= 3; }, hard: (x, y) => { if (mode === 'horde') return 0.9; const f = floorAt(x, y); return !f || f === 5 || /grass|mud/.test(FLOOR_STEP[f] || '') ? 0.4 : 1; }, light: (x, y) => { const s = light.sample(x, y); return Math.min(1, Math.max(s[0], s[1], s[2]) * 1.1); },
     folk: cb => { for (const w of folk) if (!(w.down && w.down.dead)) cb(w.x, w.y); if (!horde.count) return; const n = Math.min(40, horde.query(camSeen[0], camSeen[1], camSeen[0] + VW, camSeen[1] + VH, stepBuf)); for (let k = 0; k < n; k++) if (horde.alive[stepBuf[k]] && !horde.down[stepBuf[k]]) cb(horde.x[stepBuf[k]], horde.y[stepBuf[k]]); },
     exposure: () => earsOut(), exposure0: () => fly ? [cam.x, cam.y] : [ME.x, ME.y], tick: (w, dt) => skyDoes(w, dt), stains, brick: (tx, ty) => tx >= 0 && ty >= 0 && tx < MW && ty < MH && solid[ty * MW + tx] === 1, chill: () => fly || ME.down && ME.down.dead ? 0 : ME.chill || 0,
@@ -1172,11 +1173,12 @@
   // composited into one sheet whenever what you wear changes (one sprite to draw, stains map onto all of it)
   let plSheet = null, plFront = null, plBB = null, plVer = -1, plSheetN = 0, plWear = null;
   /** somebody's sprite sheet as they're dressed: {c: the sheet, bb: each frame's box, front: pixels of the first frame}, or false while pictures load */
-  function composeLook(inv) {
+  function composeLook(inv, look) {
     const piece = p => inv.wear[p] && PCS[SET_INDEX[window.Inv.def(inv.wear[p]).set]][p];
     const pack = inv.wear.back && PACKI[inv.wear.back.key];
-    const order = [pack && pack.behind, SURV, piece('legs'), piece('torso'), pack && pack.front, piece('head')].filter(Boolean);
-    if (!order.every(im => im.complete && im.naturalWidth)) return false; const face = inv.wear.face && window.Optics && window.Optics.overlay(inv.wear.face.key, pixelsOf(SUV), S.w, S.h, REF.surv); if (face) order.splice(piece('head') ? order.length - 1 : order.length, 0, face);
+    const L = window.Looks ? window.Looks.fair(look) : null, uv = L && (L.skin !== 'grey' || L.face !== 'none') ? pixelsOf(SUV) : null, bodyIm = uv ? window.Looks.body(SURV, uv, REF.surv, S.w, S.h, L.skin) : SURV, faceIm = uv ? window.Looks.face(L, uv, S.w, S.h, REF.surv) : null;
+    const order = [pack && pack.behind, bodyIm, faceIm, piece('legs'), piece('torso'), pack && pack.front, piece('head')].filter(Boolean);
+    if (!order.every(im => im.getContext || im.complete && im.naturalWidth)) return false; const face = inv.wear.face && window.Optics && window.Optics.overlay(inv.wear.face.key, pixelsOf(SUV), S.w, S.h, REF.surv); if (face) order.splice(piece('head') ? order.length - 1 : order.length, 0, face);
     const c = document.createElement('canvas'); c.width = SURV.naturalWidth; c.height = SURV.naturalHeight;
     const g = c.getContext('2d', {willReadFrequently: true}); for (const im of order) g.drawImage(im, 0, 0);
     // tight box of each frame cell (the GPU only shades what is there)
@@ -1193,9 +1195,9 @@
     return {c, bb, front};
   }
   const LOOKS = new Map(); let lookN = 0;
-  const wearKey = inv => ['head', 'torso', 'legs', 'back', 'face'].map(p => inv.wear[p] ? inv.wear[p].key : '-').join();
+  const wearKey = (inv, look) => ['head', 'torso', 'legs', 'back', 'face'].map(p => inv.wear[p] ? inv.wear[p].key : '-').join() + (look ? '|' + look.skin + '|' + look.face : '');
   function composePlayer() {
-    const k = wearKey(pl.inv); let L = LOOKS.get(k); if (L) LOOKS.delete(k); else { L = composeLook(pl.inv); if (!L) return false; L.n = ++lookN; if (LOOKS.size > 22) LOOKS.delete(LOOKS.keys().next().value); } LOOKS.set(k, L);
+    const k = wearKey(pl.inv, pl.look); let L = LOOKS.get(k); if (L) LOOKS.delete(k); else { L = composeLook(pl.inv, pl.look); if (!L) return false; L.n = ++lookN; if (LOOKS.size > 22) LOOKS.delete(LOOKS.keys().next().value); } LOOKS.set(k, L);
     plSheet = L.c; plFront = L.front; plBB = L.bb; plSheetN = L.n;
     if (pl === ME && glr && AT.plY !== undefined) glr.updateAtlas(0, AT.plY, plSheet);
     return true;
@@ -1203,7 +1205,7 @@
   /** new clothes on? then a new picture */
   function dress() {
     if (pl.inv.ver === plVer) return;
-    const ws = wearKey(pl.inv); if (ws === plWear || composePlayer()) { plWear = ws; plVer = pl.inv.ver; pl.speedMul = pl.inv.speedMul(); }
+    const ws = wearKey(pl.inv, pl.look); if (ws === plWear || composePlayer()) { plWear = ws; plVer = pl.inv.ver; pl.speedMul = pl.inv.speedMul(); }
   }
 
   // ---------------------------------------------------------------- items lying in the world
@@ -2544,7 +2546,7 @@
     } else if (eHold && !busy && (eHold.t += dt) > 0.2) { const d = eHold.d; if (doorBy !== d) eHold = null; else { doorUI.st.door = d; doorUI.st.shut = d.shut; eHold = null; doorUI.open(doorOptions(d), doorSpot(d), mouse.x * 4, mouse.y * 4); } }
     doorUI.prompt(doorBy && !doorUI.on ? doorSpot(doorBy) : null);
   }
-  const doorSpot = d => { const c = d.D ? [d.x, d.y + (d.low ? 2 : 4)] : d.shut ? [d.cx, d.cy] : [d.hx + Math.cos(d.a0 + d.a) * 8, d.hy + Math.sin(d.a0 + d.a) * 8]; return [(c[0] - camLeft()) * VW4, (c[1] - 9 - camTop()) * VW4]; }, VW4 = 1920 / VW;
+  const doorSpot = d => { const c = d.D ? [d.x, d.y + (d.low ? 2 : 4)] : d.shut ? [d.cx, d.cy] : [d.hx + Math.cos(d.a0 + d.a) * 8, d.hy + Math.sin(d.a0 + d.a) * 8]; return [(c[0] - camLeft()) * VW4 - UX, (c[1] - 9 - camTop()) * VW4 - UY]; }; let VW4 = 4, UX = 0, UY = 0;          // (from the picture to where the menus and labels are laid out, 1920x1080: layout())
 
   // ---------------------------------------------------------------- building (build.js): the hammer, the plan that follows your mouse, and what traps do to people and to the dead
   const BD = window.Build; let lastBuilt = null; const hammerIn = it => !!it && !!window.Inv.def(it).build; let plan = null;      // plan: {key, up, a, turned}: what you're about to put down
@@ -3345,13 +3347,13 @@
   function updateTip() {
     const h = pl.lug ? null : hovered(), p = pl.lug ? null : otherInReach(), M2 = h || p, open = ui && ui.open, rows = [];
     if (h) { rows.push(['E', 'HEALTH']); if (helpless(h)) { rows.push(['F', 'SEARCH']); if (!pl.lug) rows.push(['C', 'CARRY']); } } if (h && waterIn(pl.inv.hand) && h.team === pl.team) rows.push(['RMB', 'POUR WATER']); if (p) rows.push(['HOLD RMB', window.Inv.USES[window.Inv.def(pl.inv.hand).use].verb.toUpperCase()]);
-    const tip = rows.length && !open && !pl.use && boom.blind < 0.4; if (doorUI.tip) doorUI.tip(tip ? [(M2.x - camLeft()) * VW4, (M2.y - camTop()) * VW4 - (M2.down ? 20 : 46) * VW4 - 24] : null, tip ? rows : []);
+    const tip = rows.length && !open && !pl.use && boom.blind < 0.4; if (doorUI.tip) doorUI.tip(tip ? [(M2.x - camLeft()) * VW4 - UX, (M2.y - camTop()) * VW4 - UY - (M2.down ? 20 : 46) * VW4 - 24] : null, tip ? rows : []);
     for (const [w, el] of tagEls) if (!folk.includes(w)) { el.remove(); tagEls.delete(w); }
     for (const w of folk) {
       const named = w !== ME && w.team === ME.team; let el = tagEls.get(w); const icn = !!(w.talking || w === ME && w.muted); if (!named && !icn) { if (el && !el.hidden) el.hidden = true; continue; }
       if (!el) { el = document.createElement('div'); el.className = 'nm-tag'; el.append(document.createElement('span'), document.createElement('i')); if (voice) el.lastChild.style.backgroundImage = voice.ICON; ui.space.prepend(el); tagEls.set(w, el); }
       if (el.lastChild.hidden === icn) el.lastChild.hidden = !icn; const no = !w.talking && icn; if (voice && el.no !== no) { el.no = no; el.lastChild.style.backgroundImage = no ? voice.NOICON : voice.ICON; } if (!!el.solo === named) { el.solo = !named; el.classList.toggle('solo', !named); }
-      const sx = (w.x - camLeft()) * VW4, sy = (w.y - camTop()) * VW4, show = !w.lugged && !(boom.hidden(w.x, w.y - 6) || boom.blind > 0.3) && sx > -80 && sx < 2000 && sy > -20 && sy < 1240; if (el.hidden === show) el.hidden = !show;      // not through smoke
+      const sx = (w.x - camLeft()) * VW4 - UX, sy = (w.y - camTop()) * VW4 - UY, show = !w.lugged && !(boom.hidden(w.x, w.y - 6) || boom.blind > 0.3) && sx > -80 - UX && sx < 2000 + UX && sy > -20 - UY && sy < 1240 + UY; if (el.hidden === show) el.hidden = !show;      // not through smoke
       if (show) { const name = named ? w.name : ''; if (el.firstChild.textContent !== name) el.firstChild.textContent = name; el.style.left = sx.toFixed(1) + 'px'; el.style.top = (sy - (w.down ? 16 : medical(pl.inv.hand) ? 44 : 38) * VW4).toFixed(1) + 'px'; }
     }
   }
@@ -3374,7 +3376,7 @@
   }
   // ---------------------------------------------------------------- voice chat (voice.js)
   let voiceBox = null; const radioIn = inv => !!inv && inv.count('walkie') > 0, onGround = []; let groundT = 0;
-  const voice = window.Voice ? window.Voice.create({Snd: SND, me: () => ME, echo: () => mate, folk: () => folk, has: w => radioIn(w.inv), holds: w => !!w.inv && !!w.inv.hand && w.inv.hand.key === 'walkie', out: w => !!w.down && !!(w.down.dead || w.down.ko), away: () => away,
+  const voice = window.Voice ? window.Voice.create({Snd: SND, me: () => ME, echo: () => mate, folk: () => folk, has: w => radioIn(w.inv), holds: w => !!w.inv && !!w.inv.hand && w.inv.hand.key === 'walkie', out: w => !!w.down && !!(w.down.dead || w.down.ko), away: () => false,
     items: () => { if (performance.now() > groundT) { groundT = performance.now() + 250; onGround.length = 0; for (const e of items) if (e.it.key === 'walkie' && onGround.length < 4 && Math.hypot(e.x - ME.x, e.y - ME.y) < 900) onGround.push(e); } return onGround; },
     noise: (w, x, y, r, radio, who) => {                            // zombies and enemies hear it: less far out of a house
       if (w.hid || w.lugged) return; if (roofIn && roofIn[Math.floor(y / TILE) * MW + Math.floor(x / TILE)]) r *= 0.65; if (!radio) w.noiseT = Math.max(w.noiseT || 0, performance.now() + 2500);
@@ -4243,7 +4245,7 @@
     }
     const gap = Math.max(2, Math.min(42, Math.tan(gunSpread(G)) * Math.max(24, gun.aimDist)));
     const A = gun.act;
-    GN.drawCrosshair(tg, cx, cy, {gap, punch: gun.punch, hit: gun.hit, kill: gun.hitKill, head: gun.hitHead,
+    GN.drawCrosshair(tg, cx, cy, {gap, punch: gun.punch, hit: feel.marks ? gun.hit : 0, kill: gun.hitKill, head: gun.hitHead,
       reload: A && RELOADING[A.kind] ? A.t / A.dur : -1, blocked: gun.blocked, empty: gun.emptyT > 0, t: performance.now() / 1000,
       adsK: gun.adsK, enemy: gun.enemy, style: G.crosshair, sight: G.reticle, range: G.reticle === 'combat' || G.reticle === 'mil' ? Math.round(gun.aimDist / TILE) + 'm' : 0, lead: G.reticle === 'mil' && gun.adsK > 0.5 ? leadFor(G, camX, camY) : null,
       cone: G.pellets ? Math.tan(gunSpread(G) + G.pelletSpread * 1.6) * Math.max(24, gun.aimDist) : 0});
@@ -4843,7 +4845,7 @@
   const useGLnow = () => renderer === 'webgl' && !!glr;
   function render(time) {
     const t0 = performance.now();
-    const s2 = cam.trauma * cam.trauma;
+    const s2 = cam.trauma * cam.trauma * feel.shake;
     // camera snapped to whole *screen* pixels (1/4 px at 4x): the 2D layers shift by an exact number of screen
     // pixels, and the GPU layer draws every sprite at full resolution from the same camera, so nothing is resampled
     const PX = optic && optic.webgl && window.Optics.WHOLE[optic.want] ? 1 : renderer === 'webgl' && glr ? Math.max(1, Math.round(pxScale * glRes)) : pxScale;      // (through goggles the picture is made of game pixels anyway: everything lines up, and it's far less to draw)
@@ -4852,8 +4854,8 @@
     // everything moves in steps of one real screen pixel (FX), also while the sprites are drawn at half detail (PX): their picture is then shifted by what's left over
     const FX = PX === 1 && optic && optic.webgl && window.Optics.WHOLE[optic.want] ? 1 : pxScale, RP = useGLnow() ? FX : 1;
     const prx = Math.round(pl.x * RP) / RP, pry = Math.round(pl.y * RP) / RP;
-    const left = prx + Math.round((cam.x - VW / 2 - pl.x + gun.camKick[0] + (Math.random() * 2 - 1) * s2 * 6) * FX) / FX;
-    const top = pry + Math.round((cam.y - VH / 2 - pl.y + gun.camKick[1] + (Math.random() * 2 - 1) * s2 * 5) * FX) / FX;
+    const left = prx + Math.round((cam.x - VW / 2 - pl.x + gun.camKick[0] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 6) * FX) / FX;
+    const top = pry + Math.round((cam.y - VH / 2 - pl.y + gun.camKick[1] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 5) * FX) / FX;
     plDraw.x = prx; plDraw.y = pry + pl.limpY;
     const seen = !(pl.safeT > 0 && Math.floor(pl.safeT * 11) % 3 === 0);     // just respawned: blinking, nothing can touch you yet
     const ox = Math.floor(left), oy = Math.floor(top), camX = ox - 1, camY = oy - 1; camSeen[0] = camX; camSeen[1] = camY;
@@ -5450,15 +5452,19 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     }
   }
 
+  const uiFit = (w, h) => window.InvUI && window.InvUI.fit ? window.InvUI.fit(w, h) : {k: w / 1920, ox: 0, oy: 0};
   function layout() {
-    const wrap = screenEl.parentElement, fs = document.fullscreenElement === wrap || wrap.classList.contains('popout');
-    const availW = fs ? window.innerWidth : wrap.clientWidth, availH = fs ? window.innerHeight : Infinity;
-    // integer number of *screen* pixels per game pixel (also right on high-DPI / Windows display scaling)
-    const dpr = window.devicePixelRatio || 1;
-    const ds = Math.floor(Math.min(availW * dpr / VW, availH * dpr / VH));
-    if (ds >= 2) { scale = ds / dpr; pxScale = ds; }
-    else { scale = Math.max(0.5, Math.min(availW / VW, availH / VH)); pxScale = Math.max(1, Math.round(scale * dpr)); }
-    screenEl.style.width = VW * scale + 'px'; screenEl.style.height = VH * scale + 'px';
+    const wrap = screenEl.parentElement, dpr = window.devicePixelRatio || 1, laid = wrap.clientWidth > 0, W = laid ? window.innerWidth : 960, H = laid ? window.innerHeight : 540;          // (not laid out: only in the tests)
+    // a whole number of *screen* pixels per game pixel (also right on high-DPI / Windows display scaling), and then as much of the world as fills the window to its edges:
+    // the number that comes closest to 480x270. Very wide or very tall windows see a bit more, never without end
+    const s = Math.min(W * dpr / 480, H * dpr / 270), lo = Math.max(1, Math.floor(s)), ds = s / lo > (lo + 1) / s ? lo + 1 : lo, fitTo = (n, most) => Math.min(most, Math.ceil(n * dpr / ds / 2 - 1e-6) * 2), vw = fitTo(W, 1040), vh = fitTo(H, 480), cssW = Math.min(W, vw * ds / dpr), cssH = Math.min(H, vh * ds / dpr);
+    scale = ds / dpr; pxScale = ds; screenEl.style.width = cssW + 'px'; screenEl.style.height = cssH + 'px'; rectOld = null;
+    if (vw !== VW || vh !== VH || canvas && canvas.width !== vw + 2) {
+      VW = VIEW[0] = vw; VH = VIEW[1] = vh; mouse.x = Math.min(mouse.x, VW); mouse.y = Math.min(mouse.y, VH);
+      for (const [c, x] of [[canvas, ctx], [topCanvas, tctx], [grainCanvas, gctx], [skyCanvas, skyG]]) if (c) { c.width = VW + 2; c.height = VH + 2; if (x) x.imageSmoothingEnabled = false; }
+      if (window.Optics && window.Optics.size) window.Optics.size(VW + 2, VH + 2); if (window.Senses && window.Senses.size) window.Senses.size(VW, VH);
+    }
+    { const f = uiFit(cssW, cssH); VW4 = scale / f.k; UX = f.ox; UY = f.oy; }
     for (const c of [canvas, glCanvas, topCanvas, grainCanvas, skyCanvas, optic && optic.el]) {
       if (!c) continue;
       c.style.width = (VW + 2) * scale + 'px'; c.style.height = (VH + 2) * scale + 'px';
@@ -5467,63 +5473,47 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     // the light map is sized each frame from its own pixels (render); here just its corner, and force a resize
     light.canvas.style.left = -scale + 'px'; light.canvas.style.top = -scale + 'px'; light.canvas.style.width = '';
     const lab = document.getElementById('scaleLabel');
-    if (lab) lab.textContent = ds >= 2 ? `${VW * ds}×${VH * ds} (${ds}× pixels)` : `${Math.round(VW * scale * dpr)}×${Math.round(VH * scale * dpr)} (scaled to fit)`;
+    if (lab) lab.textContent = `${VW}×${VH}, ${ds}× pixels`;
   }
 
-  // ---------------------------------------------------------------- pop-out
-  // O / the Pop out button puts the game in a window of its own. A page inside Claude's viewer may not open windows
-  // itself, but there are two ways round: in the Claude desktop app the game can be installed as an app with a real
-  // window; anywhere else a link opens it as its own browser tab (Shift + click: its own window), where it fills
-  // everything (#popout). The copy left behind stops until the other one closes.
-  const PAGE = 'https://claude.ai/code/artifact/9e1e8b5b-2cbb-4222-9977-bf6952a20c19';
-  const EXE = window.tiki || null;                         // the game's own exe (desktop/): a window of its own, nothing around it
-  let IS_POPUP = location.hash === '#popout' || !!EXE, desk = null, deskState = 'unavailable', chan = null;
-  let popped = false, away = false;
-  function setPopped(on) {
-    if (EXE) { on = true; $('popExit').hidden = true; }
-    if (on === popped) return;
-    popped = on;
-    const stage = screenEl.parentElement;
-    document.body.classList.toggle('popped', on); stage.classList.toggle('popout', on);
-    $('popBar').hidden = !on;
-    $('fillBtn').textContent = on ? 'Back to the page' : 'Fill the page'; $('popBtn').hidden = IS_POPUP;
-    layout(); screenEl.focus();
+  // ---------------------------------------------------------------- the window
+  // The game fills whatever it's shown in: the exe's window (desktop/), a browser tab, the Claude app's. Everything there is to press is in the menu (mainmenu.js).
+  const EXE = window.tiki || null; let desk = null;
+  function fill() {
+    const stage = screenEl.parentElement; document.body.classList.add('popped'); stage.classList.add('popout'); layout(); screenEl.focus();
+    if (!EXE && window.claude && window.claude.use) window.claude.use('desktop').then(async d => { desk = d; if (!d || !d.window) return; try { await d.app.dock.setIcon(appIcon()); } catch (e) { /* keeps the plain one */ } try { await d.window.setOptions({width: 1456, height: 860, minWidth: 640, minHeight: 400, backgroundColor: '#000000'}); } catch (e) { /* keeps its size */ } }).catch(() => {});
   }
-  function setAway(on) {
-    away = on; $('awayNote').hidden = !on;
-    Snd.setMuted(on || sndUserMuted);
-    if (on) { keys.clear(); gun.trig = false; gun.ads = false; }
+  // ---------------------------------------------------------------- the menu: what's on its pages (mainmenu.js draws it)
+  let mm = null, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', foeSkill: 'normal', skin: 'grey', face: 'none', shake: 1, marks: true, hints: true, fps: true, full: true};
+  try { const q = JSON.parse(localStorage.getItem(PREF) || '{}'); for (const k in pref) if (typeof q[k] === typeof pref[k]) pref[k] = q[k]; } catch (e) { /* storage may be off */ }
+  const savePref = () => { try { localStorage.setItem(PREF, JSON.stringify(pref)); } catch (e) { /* storage may be off */ } };
+  function setLook(o) { Object.assign(pref, o); savePref(); ME.look = window.Looks ? window.Looks.fair(pref) : null; ME.inv.ver++; }
+  function usePrefs() { feel.shake = pref.shake; feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; if (hud) hud.stats.hidden = !feel.fps; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
+  /** a new game as it's set on the Play page: its place, you as you start out, then whoever else is to be there */
+  function newGame() {
+    const run = t => con.run(t); setFly(false); if (ui.open) ui.close(); if (pl !== ME) return; if (pref.place === 'arena') run('map arena'); else run(`map ${pref.place} ${pref.size}` + (/^\d+$/.test(pref.seed) ? ' ' + pref.seed : '')); run('clear'); run('light ' + pref.time); run(pref.sky === 'clear' ? 'weather clear' : 'weather ' + pref.sky + ' 80');
+    pl.down = null; prag.clear(); reborn(); startingLoadout(); if (pl.vit) HP.fresh(pl, 80, 80); toStart(); if (pref.zombies) run('spawn zombie ' + pref.zombies); if (pref.foes) run('spawn enemy ' + pref.foes); if (con.on) con.close();
   }
-  function initPopout() {
-    $('popBtn').href = PAGE + '#popout';
-    $('popBtn').addEventListener('click', e => {
-      if (deskState === 'unavailable') return;                 // the plain link does it
-      e.preventDefault();
-      const open = deskState === 'installed' && desk.install.open;
-      desk.install[open ? 'open' : 'request']().then(r => { if (r === 'opened') setAway(true); else if (r === 'installed') deskState = 'installed'; else if (r !== 'cancelled') { deskState = 'unavailable'; nameButton(); } }).catch(() => { deskState = 'unavailable'; nameButton(); });
+  function mainMenu() {
+    if (!window.MainMenu || !con) return; const set = (k, f) => ({get: () => pref[k], set: v => { pref[k] = v; savePref(); usePrefs(); if (f) f(v); }}), ONOFF = [[true, 'On'], [false, 'Off']], full = () => EXE ? exeFull : !!document.fullscreenElement; let exeFull = false, exeV = null; if (EXE) { exeFull = pref.full; EXE.info().then(i => { if (!i) return; exeV = i; if (mm) mm.sign(); if (pref.full && !i.full) EXE.full(true); }); let t = 0; setTimeout(() => addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => EXE.info().then(i => { if (i && i.full !== exeFull) { exeFull = pref.full = i.full; savePref(); if (mm && mm.on && mm.page === 'settings') mm.go('settings'); } }), 500); }), 3000); }          // the whole screen, unless you've switched it off (here, F11 or Alt+Enter)
+    const cards = [...document.querySelectorAll('#arenaTips > div, #hordeTips > div')], cap = t => t[0].toUpperCase() + t.slice(1);
+    mm = window.MainMenu.create(screenEl, {
+      snd: k => Snd.play({tick: 'uitick', click: 'uipick', open: 'uiopen', close: 'uiclose'}[k] || k, {vol: 0.7}), busy: () => !!(con && con.on), opened: () => { letGo(); if (ui.open) ui.close(); if (menu && menu.open) menu.close(); }, left: () => { if (voiceBox && voiceBox.home) voiceBox.home(); }, closed: () => { keys.clear(); if (voiceBox && voiceBox.home) voiceBox.home(); screenEl.focus(); },
+      quit: EXE ? () => EXE.quit() : null, foot: () => exeV ? `${exeV.name}, version ${exeV.version}` : '', start: newGame,
+      play: () => [
+        {t: 'Place', ...set('place'), of: [['city', 'City'], ...(CT ? Object.keys(CT.PLACES).map(k => [k, CT.PLACES[k].name]) : []), ['arena', 'Practice field']]}, {t: 'Size', ...set('size'), of: [['small', 'Small'], ['medium', 'Medium'], ['big', 'Big'], ['huge', 'Huge']]}, {t: 'Time', ...set('time'), of: [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night'], ['midnight', 'Midnight']]},
+        {t: 'Weather', ...set('sky'), of: [['clear', 'Clear'], ...Object.keys(sky.kinds).filter(k => window.Weather.KINDS[k]).map(k => [k, sky.kinds[k].name || cap(k)])]}, {t: 'Zombies', ...set('zombies'), of: [[0, 'None'], [10, '10'], [40, '40'], [120, '120'], [300, '300'], [600, '600']]}, {t: 'Enemy survivors', ...set('foes'), of: [[0, 'None'], [1, '1'], [3, '3'], [5, '5'], [8, '8']]},
+        {t: 'Map number', type: 'Random', max: 6, get: () => pref.seed, set: v => { pref.seed = v.replace(/\D/g, ''); savePref(); }}],
+      skins: window.Looks ? window.Looks.SKINS : [], faces: window.Looks ? window.Looks.FACES : [], look: () => ({skin: pref.skin, face: pref.face}), setLook,
+      drawLook(g, dir, t, bare) { const L = composeLook(bare ? {wear: {}} : ME.inv, {skin: pref.skin, face: pref.face}); g.clearRect(0, 0, 40, 50); if (!L) return; const q = S.seq[Math.floor(t / 4) % 2 ? 'walk' : 'idle'], f = Math.floor(t * (q[1] > 4 ? 9 : 2.2)) % q[1]; g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(12, 41, 16, 3); g.fillRect(14, 40, 12, 5); g.drawImage(L.c, (q[0] + f) * S.w, dir * S.h, S.w, S.h, 4, 5, S.w, S.h); },
+      options: () => [{t: 'Enemy survivors', ...set('foeSkill'), of: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]}, {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Hit marks', ...set('marks'), of: ONOFF}, {t: 'Keys along the bottom', ...set('hints'), of: ONOFF}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}],
+      settings: () => [{t: 'Volume', get: () => SND.level, set: v => { Snd.unlock(); setVolume(v); if (sndUserMuted && v > 0) $('soundBtn').click(); }, bar: [0, 100, 5]}, {t: 'Sound', get: () => !sndUserMuted, set: v => { if (v === sndUserMuted) $('soundBtn').click(); }, of: ONOFF}, {t: 'Fullscreen', get: full, set: v => { if (EXE) { exeFull = pref.full = v; savePref(); EXE.full(v); } else try { if (v) screenEl.parentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); } catch (e) { /* not allowed here */ } }, of: ONOFF},
+        ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : [])],
+      voice: voice ? b => { voiceBox.home = () => { screenEl.append(voiceBox.el); voiceBox.toggle(false); voiceBox.home = null; }; b.append(voiceBox.el); voiceBox.toggle(true); } : null,
+      keys: () => [['WASD', 'Move'], ['Shift', 'Run'], ['Mouse', 'Aim and look ahead'], ['Left button', 'Shoot, swing, throw'], ['Right button', 'Sights, block'], ['R', 'Reload (hold: check the magazine)'], ['V', 'Fire select'], ['H', 'Laser or lamp on the gun'], ['Q', 'Shove'], ['E', 'Pick up, doors (hold: more)'], ['F', 'Search somebody'], ['C', 'Carry somebody'], ['T', 'Drop (hold: throw)'], ['X', 'Switch what is on your face'], ['G', 'The gun: attachments'], ['Tab', 'Health and inventory'], ['M', 'Map'], ['B', 'Talk or mute'], ['U', 'Sound on or off'], ['Left of 1, or F2', 'Console'], ...(EXE ? [['F11', 'Fullscreen'], ['F5', 'Start again with the newest version']] : [])],
+      guide: () => [['Console', () => { const d = $('conHelp').cloneNode(true); d.className = ''; d.removeAttribute('id'); const h = d.querySelector('h2'); if (h) h.remove(); return d; }], ...cards.map(c => [c.querySelector('h2').textContent, () => { const d = document.createElement('div'); for (const p of c.querySelectorAll('p')) d.append(p.cloneNode(true)); return d; }]), ...(window.PropView && $('propShelf') ? [['All furniture', () => { const p = $('propShelf'); p.open = true; return p; }]] : [])],
     });
-    const nameButton = () => { $('popBtn').textContent = deskState === 'available' ? 'Install as its own app (O)' : deskState === 'installed' ? 'Open the app window (O)' : 'Open in its own window (O)'; };
-    if (window.claude && window.claude.use) window.claude.use('desktop').then(async d => {
-      desk = d; if (!d) return;
-      if (d.window) {                                          // this IS the app's own window
-        IS_POPUP = true; setPopped(true);
-        try { await d.app.dock.setIcon(appIcon()); } catch (e) { /* keeps the plain one */ }
-        try { await d.window.setOptions({width: 1456, height: 860, minWidth: 640, minHeight: 400, backgroundColor: '#000000'}); } catch (e) { /* keeps its size */ }
-        return;
-      }
-      deskState = d.install ? await d.install.state() : 'unavailable'; nameButton();
-    }).catch(() => {});
-    // only one copy plays at a time
-    try {
-      chan = new BroadcastChannel('tikiGame');
-      chan.onmessage = e => { if (IS_POPUP) { if (e.data === 'who') chan.postMessage('here'); } else setAway(e.data === 'here'); };
-      if (IS_POPUP) { chan.postMessage('here'); addEventListener('pagehide', () => chan.postMessage('bye')); } else chan.postMessage('who');
-    } catch (e) { /* both keep running */ }
-    $('fillBtn').addEventListener('click', () => setPopped(!popped));
-    $('popExit').addEventListener('click', () => setPopped(false));
-    $('popCon').addEventListener('click', () => { if (con) con.toggle(); });
-    $('awayBack').addEventListener('click', () => { setAway(false); screenEl.focus(); });
-    if (IS_POPUP) setPopped(true);
+    usePrefs(); setLook({}); if (!navigator.webdriver) mm.open(); else mm.first = false;          // (a browser run by a test goes straight into the game)
   }
   /** the app's icon: a tiki mask off the sprite sheet */
   function appIcon() {
@@ -5553,7 +5543,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     if (topCanvas) topCanvas.hidden = renderer !== 'webgl' && lightMode === 'day';
     $('arenaTips').hidden = mode === 'horde';
     $('mini').hidden = !(view.mini && mode === 'horde');
-    hud.stats.hidden = false;
+    hud.stats.hidden = !feel.fps;
   }
 
   function goCity(size, seed, style) { loadMap('city', size, seed, style); if (brains && brains.houses) brains.houses(); syncToggles(); }
@@ -5723,7 +5713,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     miniCanvas = $('mini'); miniCtx = miniCanvas.getContext('2d');
     hud = {state: $('hudState'), bar: $('hudBar'), armor: $('hudArmor'), stats: $('hudStats')};
     startingLoadout();
-    atlas = window.Atlas.create(screenEl, {me: () => { if (Math.hypot(ME.vx, ME.vy) > 8) ME.mapA = Math.atan2(ME.vy, ME.vx); return {x: ME.x, y: ME.y, a: ME.mapA || 0}; }, mates: () => folk.filter(w => w !== ME && w.team === ME.team && !(w.down && w.down.dead)).map(w => ({x: w.x, y: w.y, name: w.name || ''})), view: [VW, VH], left: () => camLeft(), top: () => camTop(), opened: () => { mouse.inside = false; gun.trig = false; gun.ads = false; lmbDown = false; if (pl.use) cancelUse(); }, closed: () => screenEl.focus(), typing: () => keys.clear(), snd: k => Snd.play(k === 'uiclick' ? 'uitick' : k, {vol: 0.6})});
+    atlas = window.Atlas.create(screenEl, {me: () => { if (Math.hypot(ME.vx, ME.vy) > 8) ME.mapA = Math.atan2(ME.vy, ME.vx); return {x: ME.x, y: ME.y, a: ME.mapA || 0}; }, mates: () => folk.filter(w => w !== ME && w.team === ME.team && !(w.down && w.down.dead)).map(w => ({x: w.x, y: w.y, name: w.name || ''})), view: VIEW, left: () => camLeft(), top: () => camTop(), opened: () => { mouse.inside = false; gun.trig = false; gun.ads = false; lmbDown = false; if (pl.use) cancelUse(); }, closed: () => screenEl.focus(), typing: () => keys.clear(), snd: k => Snd.play(k === 'uiclick' ? 'uitick' : k, {vol: 0.6})});
     loadMap('arena');
     layout();
     Promise.all([SURV, ...PCS.flatMap(p => [p.head, p.torso, p.legs]), ...Object.values(PACKI).flatMap(p => [p.behind, p.front]), ITEMG, ...ZOMB, PARTS, RING, BAR, SUV, ZUV, ...(PROPS1 ? [PROPG = img(PROPS1.img), FLOORG = img(PROPS1.floors.img)] : [])].map(im => im.decode ? im.decode().catch(() => {}) : Promise.resolve())).then(() => {
@@ -5744,10 +5734,10 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       stamina: () => ({k: melee.m.st / melee.ST.max, held: !!meleeOf(pl.inv.hand), deny: melee.m.denyT > 0, heavy: meleeOf(pl.inv.hand) ? meleeOf(pl.inv.hand).heavy.cost / melee.ST.max : 0, parry: melee.parryState()}),
       snd: uiSound, shoveReady: () => 1 - pl.shoveCd / SHOVE.cd,
       cancelUse: () => cancelUse(), wash: place => startWash(place), vitals: () => pl.vit, body: () => pl.body, idle: () => performance.now() / 1000 - pl.hudT, poke: pokeHud,
-      playerScreen: () => { const r = screenRect(); return [r.left + (plDraw.x - (cam.x - VW / 2)) * r.width / VW, r.top + (plDraw.y - 14 - (cam.y - VH / 2)) * r.height / VH]; },
+      playerScreen: () => { const r = screenRect(); return [r.left + (plDraw.x - (cam.x - VW / 2)) * scale, r.top + (plDraw.y - 14 - (cam.y - VH / 2)) * scale]; },
       drawHeld: (g, col, face, sx, sy, k) => { const h = heldPose(col, face); if (h && ITEMG.complete) { g.drawImage(ITEMG, h.u, h.row * GC, GC, GC, sx + h.x * k, sy + h.y * k, GC * k, GC * k); return h.behind ? -1 : 1; } return 0; },
       heldPose: (col, face) => heldPose(col, face, true), itemsImg: ITEMG, cell: GC,
-      toScreen: (x, y) => { const r = screenRect(); return [r.left + (x - (cam.x - VW / 2)) * r.width / VW, r.top + (y - (cam.y - VH / 2)) * r.height / VH]; },
+      toScreen: (x, y) => { const r = screenRect(); return [r.left + (x - (cam.x - VW / 2)) * scale, r.top + (y - (cam.y - VH / 2)) * scale]; },
       focusGame: () => screenEl.focus(),
     });
     menu = ui.menu = window.HealthUI.create({ui, who: () => pl, inv: () => pl.inv, snd: uiSound, bpm: heartRate, inReach: w => reachOf(w, REACH + 8), build: {food: () => pl.vit.food, last: () => plan && !BD.DEFS[plan.key].prop && plan.key || lastBuilt, pick: k => { menu.close(true); plan = {key: k, up: false, a: 0, turned: false}; lastBuilt = k; pokeHud(); screenEl.focus(); }, pic: k => { const d = BD.DEFS[k], W = workArt(); if (d.isDoor) return DOOR_ART.makeshift[0]; if (!W) return null; const a = W.at[typeof d.art === 'string' ? d.art : d.art.set], c = document.createElement('canvas'); c.width = a[2]; c.height = a[3]; const g = c.getContext('2d'); if (d.wire) { c.width = 44; c.height = 16; for (const x of [2, 42 - a[2]]) g.drawImage(W.canvas, a[0], a[1], a[2], a[3], x, 3, a[2], a[3]); g.fillStyle = d.bomb ? '#a8acb0' : '#c4b07e'; for (let x = 6; x < 38; x++) g.fillRect(x, 7 + (Math.sin((x - 6) / 32 * Math.PI) * 2 | 0), 1, 1); return c; } g.drawImage(W.canvas, a[0], a[1], a[2], a[3], 0, 0, a[2], a[3]); return c; }}, canSearch: w => helpless(w) && reachOf(w, REACH + 8), search: searchBody, drop: it => dropItem(it), figure: {img: SURV, w: S.w, h: S.h, map: REF.surv[0], codes: CUT_CODES}, respawn, focusGame: () => screenEl.focus(),
@@ -5784,7 +5774,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       screenEl.focus();
     });
     $('invBtn').addEventListener('click', () => { if (menu.dead) return; if (ui.invOpen) ui.close(); else ui.openPanel(); if (!ui.open) screenEl.focus(); });
-    initPopout();
+    fill();
     const LM = Object.keys(LIGHT_MODES);
     $('lightBtn').addEventListener('click', () => { setLightMode(LM[(LM.indexOf(lightMode) + 1) % LM.length]); screenEl.focus(); });
     setLightMode(lightMode);                        // lamps and flashes show by day too
@@ -5796,7 +5786,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     $('summonBtn').addEventListener('click', () => { summonZombie(); screenEl.focus(); });
     const syncSound = () => { $('soundBtn').textContent = 'Sound: ' + (sndUserMuted ? 'off' : 'on') + ' (U)'; $('soundBtn').setAttribute('aria-pressed', String(!sndUserMuted)); };
     $('soundBtn').addEventListener('click', () => {
-      sndUserMuted = !sndUserMuted; Snd.unlock(); Snd.setMuted(away || sndUserMuted); syncSound();
+      sndUserMuted = !sndUserMuted; Snd.unlock(); Snd.setMuted(sndUserMuted); syncSound();
       try { localStorage.setItem('tikiSound', sndUserMuted ? 'off' : 'on'); } catch (e) { /* storage may be off */ }
       screenEl.focus();
     });
@@ -5807,7 +5797,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     // voice chat: its settings are in the corner of the game, opened from the page, the window's own bar or beside the volume in the Tab menu
     const vcBtn = document.createElement('button'), vcBox = document.createElement('div'); vcBtn.type = 'button'; vcBtn.className = 'vc-open'; vcBtn.textContent = 'Voice chat'; vcBtn.hidden = true; const muBtn = document.createElement('button'); muBtn.type = 'button'; muBtn.className = 'vc-open'; muBtn.hidden = true; vcBox.className = 'vc-box'; vcBox.hidden = true; screenEl.append(vcBox, vcBtn, muBtn);
     const muShow = () => { muBtn.hidden = vcBtn.hidden || voice.state !== 'on'; muBtn.textContent = voice.set.mute ? 'Muted' : 'Mute'; muBtn.setAttribute('aria-pressed', String(!!voice.set.mute)); if (!muBtn.hidden) muBtn.style.left = vcBtn.offsetLeft + vcBtn.offsetWidth + 6 + 'px'; };
-    if (voice) { voiceBox = window.Voice.panel(voice, vcBox, () => screenEl.focus()); voiceBox.also = muShow; muBtn.addEventListener('pointerdown', e => e.stopPropagation()); muBtn.addEventListener('click', e => { e.stopPropagation(); voice.mute(); screenEl.focus(); }); vcBtn.addEventListener('pointerdown', e => e.stopPropagation()); vcBtn.addEventListener('click', e => { e.stopPropagation(); voiceBox.toggle(); }); for (const id of ['vcPage', 'vcPop']) $(id).addEventListener('click', () => { voiceBox.toggle(true); screenEl.scrollIntoView({block: 'nearest'}); }); const wake = () => voice.wake(); addEventListener('pointerdown', wake, {once: true}); addEventListener('keydown', wake, {once: true}); }
+    if (voice) { voiceBox = window.Voice.panel(voice, vcBox, () => screenEl.focus()); voiceBox.also = muShow; muBtn.addEventListener('pointerdown', e => e.stopPropagation()); muBtn.addEventListener('click', e => { e.stopPropagation(); voice.mute(); screenEl.focus(); }); vcBtn.addEventListener('pointerdown', e => e.stopPropagation()); vcBtn.addEventListener('click', e => { e.stopPropagation(); voiceBox.toggle(); }); for (const id of ['vcPage']) $(id).addEventListener('click', () => { voiceBox.toggle(true); screenEl.scrollIntoView({block: 'nearest'}); }); const wake = () => voice.wake(); addEventListener('pointerdown', wake, {once: true}); addEventListener('keydown', wake, {once: true}); }
     showVol = on => { if (volBox.hidden === on) { volBox.hidden = !on; vcBtn.hidden = !on || !voice; if (on) vcBtn.style.left = volBox.offsetLeft + volBox.offsetWidth + 6 + 'px'; if (voice) muShow(); } }; { let v = 100; try { const q = localStorage.getItem('tikiVolume'); if (q !== null && isFinite(+q)) v = +q; } catch (e) { /* storage may be off */ } setVolume(v); }
     syncSound(); Snd.setMuted(sndUserMuted);
     const foeText = () => { $('foeLevel').textContent = 'Skill: ' + brains.levelName; };
@@ -5837,9 +5827,8 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
         if (k === 'escape') { setFly(false); return; } if (/^arrow| /.test(k)) e.preventDefault(); if (['w', 'a', 's', 'd', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) keys.add(k);
         else if (binds[k] && BINDABLE.includes(k) && !e.repeat) con.run(binds[k]); else if (k === 'u' && !e.repeat) $('soundBtn').click(); return;
       }
-      if (menu.dead) { if (inGame && (k === ' ' || k === 'enter' || k === 'r')) { e.preventDefault(); if (!e.repeat && menu.canRespawn()) respawn(); return; } if (inGame && k !== 'escape' && k !== 'u' && k !== 'o' && k !== 'g') return; }
+      if (menu.dead) { if (inGame && (k === ' ' || k === 'enter' || k === 'r')) { e.preventDefault(); if (!e.repeat && menu.canRespawn()) respawn(); return; } if (inGame && k !== 'escape' && k !== 'u' && k !== 'g') return; }
       if (k === 'escape' && ui.open) { ui.escape(); return; }
-      if (k === 'escape' && popped) { setPopped(false); return; }
       if (ui.open && ui.key(k, e)) return;
       if (doorUI.on && /^[1-4]$/.test(k)) { doorUI.number(+k); return; }
       if (doorUI.on && k === 'escape') { doorUI.close(); return; }
@@ -5857,12 +5846,12 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       if (k === 'r' && inGame && plan && (hammerIn(pl.inv.hand) || BD.DEFS[plan.key].prop)) { turnPlan(); return; }
       if (k === 'escape' && plan) { plan = null; Snd.play('uiclose', {vol: 0.7}); return; }
       if (k === 'r' && inGame && gunOf(pl.inv.hand)) { if (!e.repeat) { gun.rDown = true; gun.rT = 0; } return; }
-      if (k === 'o' && inGame && !e.repeat) { $('popBtn').click(); return; }
       if (k === 'f' && inGame && gunOf(pl.inv.hand)) { if (!e.repeat) gun.fDown = true; return; }
       if (k === 'h' && inGame && gunOf(pl.inv.hand)) { if (!e.repeat) toggleRail(); return; }
       if (k === 'v' && inGame && gunOf(pl.inv.hand)) { if (!e.repeat) switchMode(); return; }
       if (k === 'u' && !e.repeat) { $('soundBtn').click(); return; }
       if (k === 'g' && inGame && gunOf(pl.inv.hand)) { if (!e.repeat && !pl.down) { menu.openGun(pl.inv.hand); pokeHud(); } return; }
+      if (k === 'escape' && mm && !e.repeat && !(con && con.on)) { mm.open(); return; }
       if (k.startsWith('arrow') || k === ' ') { if (!inGame && !ui.open) return; e.preventDefault(); }
       if (['w', 'a', 's', 'd', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) keys.add(k);
     });
@@ -5875,13 +5864,13 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
         else if (gun.rT < (gunOf(pl.inv.hand) || {checkHold: 0.25}).checkHold) startReload();
       }
     });
-    const letGo = () => { keys.clear(); eHold = null; doorUI.close(); pl.throwT = -1; lmbDown = false; cancelUse(); if (pl.nade) putBack(); bombPress = rmbDown = false; meleePress = mL = mR = false; melee.m.L = melee.m.R = false; gun.trig = false; gun.ads = false; gun.rDown = false; gun.fDown = false; endCheck(); };                 // nothing held down any more
+    letGo = () => { keys.clear(); eHold = null; doorUI.close(); pl.throwT = -1; lmbDown = false; cancelUse(); if (pl.nade) putBack(); bombPress = rmbDown = false; meleePress = mL = mR = false; melee.m.L = melee.m.R = false; gun.trig = false; gun.ads = false; gun.rDown = false; gun.fDown = false; endCheck(); };                 // nothing held down any more
     addEventListener('blur', letGo);
-    if (window.Console && window.Console.create) { con = window.Console.create(screenEl, {opened: letGo, closed: () => screenEl.focus()}); consoleCommands(con); }
+    if (window.Console && window.Console.create) { con = window.Console.create(screenEl, {opened: letGo, closed: () => screenEl.focus()}); consoleCommands(con); } mainMenu();
     $('conBtn').addEventListener('click', () => { if (con) con.toggle(); });
     addEventListener('keydown', () => Snd.unlock(), {capture: true});
     screenEl.addEventListener('contextmenu', e => { if (!(ui && ui.owns(e.target))) e.preventDefault(); });
-    const toView = e => { const r = screenEl.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * VW, (e.clientY - r.top) / r.height * VH]; };
+    const toView = e => { const r = screenEl.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
     screenEl.addEventListener('pointermove', e => {
       if (ui && ui.open && ui.owns(e.target)) { mouse.inside = false; return; }
       const [x, y] = toView(e); mouse.x = x; mouse.y = y; mouse.inside = e.pointerType === 'mouse' && !fly;
@@ -5948,7 +5937,6 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
 
     let last = performance.now(), warmT = 0;
     function loop(now) {
-      if (away) { last = now; requestAnimationFrame(loop); return; }   // playing in the pop-out window instead
       const gap = now - last; let dt = Math.min(0.05, gap / 1000); last = now;
       const frameDt = dt; woundN = 0; woundF++; lap('you');
       while (dt > 0) { const h = Math.min(dt, 1 / 120); if (!pl.down) updatePlayer(h); fx.update(h); updateCamera(h); dt -= h; }
@@ -5984,8 +5972,8 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       splatBudget = 3; runLater(frameDt); updateGun(frameDt); updateBullets(frameDt); updateSuppression();
       updateItems(frameDt); lap('explosions'); updateNades(frameDt); lap('others'); updateOthers(frameDt); holdBodies(frameDt); updateTip(); lap('hits');
       dress(); if (horde.count) tikiSoon(frameDt);
-      wearEyes(frameDt); lap('drawing'); if (ui.map !== atlas) ui.map = atlas; atlas.look(ME.x, ME.y); sky.update(frameDt, camSeen[0], camSeen[1]); render(now / 1000); if (sky.on.length) sky.draw(skyG, camSeen[0], camSeen[1], VW + 2, VH + 2); drawEyes(now / 1000); atlas.frame(); showVol(ui.open && !atlas.on && !menu.dead);
-      lap('screen effects'); updateSenses(frameDt); lap('menus'); ui.update(frameDt); menu.update(frameDt);
+      wearEyes(frameDt); lap('drawing'); if (ui.map !== atlas) ui.map = atlas; atlas.look(ME.x, ME.y); sky.update(frameDt, camSeen[0], camSeen[1]); render(now / 1000); if (sky.on.length) sky.draw(skyG, camSeen[0], camSeen[1], VW + 2, VH + 2); drawEyes(now / 1000); atlas.frame();
+      lap('screen effects'); updateSenses(frameDt); lap('menus'); ui.update(frameDt); menu.update(frameDt); if (mm) mm.update(frameDt);
       if ((miniT = (miniT + 1) % 4) === 0) drawMini();
       updateHUD(frameDt); showCoords(); lapEnd(gap);
       requestAnimationFrame(loop);
@@ -5993,6 +5981,6 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     requestAnimationFrame(loop);
   }
 
-  window.Game = {voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, setPopped, get popped() { return popped; }, get bloodySteps() { return bloodySteps; }};
+  window.Game = {voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, get mm() { return mm; }, feel, composeLook, get bloodySteps() { return bloodySteps; }};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

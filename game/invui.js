@@ -502,7 +502,7 @@
     }
 
     // ---------------------------------------------------------------- pointer
-    const toSpace = ev => { const r = root.getBoundingClientRect(); return [(ev.clientX - r.left) / st.k, (ev.clientY - r.top) / st.k]; };
+    const toSpace = ev => { const r = root.getBoundingClientRect(), f = st.fit || {ox: 0, oy: 0}; return [(ev.clientX - r.left) / st.k - f.ox, (ev.clientY - r.top) / st.k - f.oy]; };
     function dropTarget(ev) {
       const t = document.elementFromPoint(ev.clientX, ev.clientY);
       if (!t || !root.contains(t)) return null;
@@ -587,7 +587,7 @@
     });
 
     // ---------------------------------------------------------------- HUD
-    let boxT = 0, boxC = null; const rootBox = () => { if (boxT-- <= 0 || !boxC) { boxT = 60; boxC = root.getBoundingClientRect(); } return boxC; };      // (it hardly ever moves)
+    let boxT = 0, boxC = null; const rootBox = () => { if (boxT-- <= 0 || !boxC) { boxT = 60; const r = root.getBoundingClientRect(), f = st.fit || {ox: 0, oy: 0}; boxC = {left: r.left + f.ox * st.k, top: r.top + f.oy * st.k}; } return boxC; };      // (it hardly ever moves)
     function updateHud() {
       const I = inv(), h = I.hand, u = api.using(), shown = u && u.it ? u.it : h;
       const s = shown ? shown.key + 'x' + count(shown) + (u ? 'u' : '') + (shown.att ? '+' + onGun(shown).length : '') : '-';
@@ -635,7 +635,7 @@
       if (!hud.mag.hidden) {
         const pp2 = api.playerScreen(), r2 = rootBox(), w = hud.mag.offsetWidth || 200, hh = hud.mag.offsetHeight || 40;
         const x = (pp2[0] - r2.left) / st.k - w / 2, y = (pp2[1] - r2.top) / st.k - hh - 70;
-        hud.mag.style.left = Math.max(10, Math.min(1920 - w - 10, x)) + 'px'; hud.mag.style.top = Math.max(10, y) + 'px';
+        const f = st.fit || {ox: 0, oy: 0}; hud.mag.style.left = Math.max(10 - f.ox, Math.min(1910 + f.ox - w, x)) + 'px'; hud.mag.style.top = Math.max(10 - f.oy, y) + 'px';
       }
       // you standing behind the hand slot: make it see-through
       const pp = api.playerScreen(), rr = rootBox(), hb = hudBox();
@@ -655,10 +655,10 @@
         const [sx, sy] = api.toScreen(t.x, t.y), r = rootBox();
         let x = (sx - r.left) / st.k + 22, y = (sy - r.top) / st.k - 46;
         const pw = hud.pbox.offsetWidth + 18 || 340, ph = hud.pbox.offsetHeight || 150, hb = hudBox();
-        x = Math.max(10, Math.min(1920 - pw - 10, x)); y = Math.max(10, y);
+        const f = st.fit || {ox: 0, oy: 0}; x = Math.max(10 - f.ox, Math.min(1910 + f.ox - pw, x)); y = Math.max(10 - f.oy, y);
         // never on top of the hand slot or the key hints: move above them (or beside the item, out of their way)
         if (y + ph > hb.top - 10 && x < hb.right + 10 && x + pw > hb.left - 10) y = hb.top - ph - 12;
-        y = Math.min(1080 - ph - 10, y);
+        y = Math.min(1070 + f.oy - ph, y);
         hud.prompt.style.left = x + 'px'; hud.prompt.style.top = y + 'px';
         if (hud.prompt.hidden || st.promptId !== t.it.id) { hud.prompt.hidden = false; replay(hud.prompt, 'in'); st.promptId = t.it.id; }
       } else if (!hud.prompt.hidden) { hud.prompt.hidden = true; st.promptSig = ''; st.promptId = -1; }
@@ -667,16 +667,16 @@
     /** the hand slot + hints area in design-space pixels (both sit on the bottom edge) */
     function hudBox() {
       const w = hud.handBox.offsetWidth || 560, h = hud.handBox.offsetHeight || 92;
-      return {left: 960 - w / 2, right: 960 + w / 2, top: 1080 - 48 - h};
+      return {left: 960 - w / 2, right: 960 + w / 2, top: 1080 + (st.fit ? st.fit.oy : 0) - 48 - h};
     }
 
     // ---------------------------------------------------------------- public
-    let time = 0, sizeT = 0, wide = 0;
+    let time = 0, sizeT = 0, wide = 0, high = 0;
     if (global.addEventListener) global.addEventListener('resize', () => { sizeT = 0; }); if (global.ResizeObserver) new global.ResizeObserver(() => { sizeT = 0; }).observe(api.screen);
     const ui = {
       get open() { return st.open || !!(ui.menu && ui.menu.open) || !!(ui.map && ui.map.on); },     // any panel (this one, the wheel, health)
       get invOpen() { return st.open; },
-      menu: null, map: null, space, root, icon,
+      menu: null, map: null, space, root, icon, toSpace,
       toggle() { if (st.open) ui.close(); else ui.openPanel(); },
       openPanel(tab) {
         if (ui.map && ui.map.on) ui.map.close(); if (ui.menu && ui.menu.open) ui.menu.close(true);
@@ -736,9 +736,7 @@
       owns(t) { return !!t && (root.contains(t) || !!(ui.map && ui.map.on && ui.map.root.contains(t))); },
       update(dt) {
         time += dt;
-        if (sizeT-- <= 0) { sizeT = 20; wide = api.screen.clientWidth; }                 // (asking makes the browser lay the page out again)
-        const k = wide / 1920;
-        if (Math.abs(k - st.k) > 1e-4) { st.k = k; space.style.transform = `scale(${k})`; }
+        if (sizeT-- <= 0) { sizeT = 20; const w = api.screen.clientWidth, h = api.screen.clientHeight; if (w !== wide || h !== high) { wide = w; high = h; st.fit = fit(w, h); st.k = st.fit.k; boxC = null; place(space, st.fit); } }                 // (asking makes the browser lay the page out again)
         updateHud();
         if (st.toastT > 0) { st.toastT -= dt; if (st.toastT <= 0) hud.toast.classList.remove('on'); }
         if (!st.open) return;
@@ -765,5 +763,8 @@
     return ui;
   }
 
-  global.InvUI = {create, drawGauge, word};
+  /** where the 1920x1080 everything is laid out in goes on a picture of w x h: as big as fits, in the middle; ox and oy: how much is left over on either side, in its own pixels */
+  function fit(w, h) { const k = h > 0 ? Math.min(w / 1920, h / 1080) : w / 1920; return {k, ox: k > 0 && h > 0 ? (w / k - 1920) / 2 : 0, oy: k > 0 && h > 0 ? (h / k - 1080) / 2 : 0}; }
+  function place(e, f) { e.style.transform = `translate(${f.ox * f.k}px,${f.oy * f.k}px) scale(${f.k})`; e.style.setProperty('--ox', f.ox + 'px'); e.style.setProperty('--oy', f.oy + 'px'); }
+  global.InvUI = {create, drawGauge, word, fit, place};
 })(typeof window !== 'undefined' ? window : globalThis);

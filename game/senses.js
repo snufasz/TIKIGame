@@ -13,7 +13,7 @@
  */
 (function (global) {
   'use strict';
-  const W = 480, H = 270;
+  let W = 480, H = 270, all = [];
   const FS = `
 precision mediump float;
 uniform vec2 u_res; uniform float u_t, u_low, u_hun, u_dry, u_conc, u_dead, u_beat, u_hurt, u_lid, u_fev, u_spo; uniform vec2 u_dir;
@@ -109,7 +109,7 @@ void main(){
     const daze = el('sense-daze'), dirt = document.createElement('canvas'), white = el('sense-flash'), dim = el('sense-dim'), out = el('sense-cold'), cold = {t: 9, d: 0}; dirt.className = 'sense-shade'; dirt.width = W; dirt.height = H; dirt.hidden = true; before.before(dirt);
     const dg = dirt.getContext('2d'), blast = {k: 0, blur: '', dirtT: 0, drips: []}, blind = {k: 0, t: 9, hold: 0, x: 0.5, y: 0.5};
     const css = el('sense-css');                              // no WebGL: plain gradients instead
-    const tg = twin.getContext('2d');
+    const tg = twin.getContext('2d'); all.push(() => { twin.width = W + 2; twin.height = H + 2; cv.width = W; cv.height = H; dirt.width = W; dirt.height = H; blast.dirtT = 0; blast.drips.length = 0; shot = null; });
     let gl = null, err = '', shot = null, shotG = null;
     try { gl = makeGL(cv); } catch (e) { err = String(e && e.message || e); gl = null; }
     cv.addEventListener('webglcontextlost', e => { e.preventDefault(); gl = null; });
@@ -209,5 +209,5 @@ void main(){
     };
     return api;
   }
-  global.Senses = {create};
+  global.Senses = {create, /** as big as the picture */ size(w, h) { if (w === W && h === H) return; W = w; H = h; for (const f of all) f(); }};
 })(typeof window !== 'undefined' ? window : globalThis);
