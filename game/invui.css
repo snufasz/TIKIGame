@@ -1,0 +1,253 @@
+/* Field kit UI: olive canvas, stitched borders, amber accents (the inventory and the HUD around your hand slot).
+   Everything is laid out in a 1920x1080 design space and scaled to the game view. */
+@font-face{font-family:Silkscreen;font-weight:400;src:url(fonts/silkscreen-400.woff2) format("woff2")}
+@font-face{font-family:Silkscreen;font-weight:700;src:url(fonts/silkscreen-700.woff2) format("woff2")}
+.iv-root{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+.iv-space{position:absolute;left:0;top:0;width:1920px;height:1080px;transform-origin:0 0;font:400 18px/1.3 Silkscreen,ui-monospace,monospace;color:#e2dcc4;letter-spacing:.5px}
+.iv-space *{box-sizing:border-box}
+.iv-space img,.iv-ico{image-rendering:pixelated;image-rendering:crisp-edges}
+.iv-weave{background:#3a4230 url("data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAARklEQVR4XmN08DT+9fP3r1+/GRgYeHi54GwmOIuNjRWZzcTGzsrAABIFkUhsli+fv0FEf/0CGQhnM/HwckFEIXbA2VS0AwAA7UKtmbV09gAAAABJRU5ErkJggg==") repeat;background-size:32px 32px;image-rendering:pixelated}
+.iv-ico{background-repeat:no-repeat}
+.iv-key{display:inline-block;font-weight:700;color:#f2b33d;border:3px solid #f2b33d;padding:0 8px;line-height:1.35}
+.iv-key.fill{color:#15180f;background:#f2b33d;border-color:#15180f}
+
+/* ---- HUD (panel closed): small hand slot, three vitals, key hints. Fades when you leave it alone. */
+.iv-hud{transition:opacity .8s ease}
+.iv-hud.idle{opacity:0;transition:opacity 1.4s ease .2s}
+/* you walked behind the hand slot: see through it */
+.iv-hud.under .iv-hand,.iv-hud.under .iv-hints{opacity:.28}
+.iv-hand{position:absolute;left:50%;bottom:48px;transform:translateX(-50%);transition:opacity .25s;display:flex;gap:12px;align-items:center;background:rgba(21,24,15,.55);padding:6px 12px 6px 6px;border:2px solid rgba(21,24,15,.7)}
+.iv-hand .iv-slot{width:76px;height:76px;border:3px solid #15180f;box-shadow:0 4px 0 rgba(0,0,0,.4);cursor:default}
+.iv-hand .iv-slot::before,.iv-hand .iv-slot::after{border-color:#f2b33d;width:10px;height:10px;border-width:3px}
+.iv-hand .iv-slot .iv-cnt{font-size:12px;right:5px;bottom:3px}
+.iv-hand .txt{display:flex;flex-direction:column;gap:4px;min-width:170px}
+.iv-hand .lab{font-size:11px;color:#a9a48c;text-shadow:1px 1px 0 #15180f}
+.iv-hand .nm{font-size:17px;font-weight:700;text-shadow:2px 2px 0 #15180f;white-space:nowrap}
+.iv-hand .nm.empty{color:#a9a48c}
+.iv-pips{display:flex;gap:7px;align-items:center;font-size:11px;color:#f2b33d;text-shadow:1px 1px 0 #15180f;min-height:14px}
+.iv-pips i{display:block;width:9px;height:13px;background:rgba(21,24,15,.85);border:2px solid #15180f}
+.iv-pips i.on{background:#f2b33d}
+.iv-pips .prog{display:block;width:120px;height:10px;background:rgba(21,24,15,.85);border:2px solid #15180f}
+.iv-pips .prog b{display:block;height:100%;background:#f2b33d;transition:width .1s linear}
+.iv-pips .k{color:#a9a48c}
+.iv-vit{display:flex;flex-direction:column;gap:4px;font-size:10px;color:#cfc9b0;border-left:2px dashed rgba(226,220,196,.2);padding-left:10px}
+.iv-vit div{display:flex;align-items:center;gap:6px}
+.iv-vit span{width:44px}
+.iv-vit i,.vb i{display:block;width:70px;height:8px;background:rgba(21,24,15,.85);border:2px solid #15180f}
+.iv-vit b,.vb b{display:block;height:100%;transition:width .3s ease}
+i.hp b{background:#d0553a}i.fd b{background:#e0a33a}i.wt b{background:#5aa7d8}
+.iv-vit .low span,.vb i.low+.n{color:#e0835a}
+.iv-vit .low i{animation:ivPulse 1s steps(2) infinite}
+.iv-hints{position:absolute;left:0;right:0;bottom:12px;height:24px;align-items:center;transition:opacity .25s;display:flex;justify-content:center;gap:14px;font-size:11px}
+.iv-hints span{display:flex;gap:7px;align-items:center;background:rgba(21,24,15,.75);padding:3px 7px;white-space:nowrap}
+.iv-hints .iv-key{border-width:2px;padding:0 5px}
+/* pickup prompt: small tag beside the item */
+.iv-prompt{position:absolute;display:flex;align-items:flex-start;pointer-events:none}
+.iv-prompt.in{animation:ivPrompt .16s ease-out}
+.iv-prompt .lead{width:18px;height:3px;background:#f2b33d;margin-top:22px}
+.iv-prompt .box{width:300px;border:3px solid #15180f;outline:2px dashed rgba(226,220,196,.25);outline-offset:-8px;box-shadow:0 6px 0 rgba(0,0,0,.4);padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.iv-prompt .t{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.iv-prompt .t b{font-size:17px;min-width:0}.iv-prompt .x{flex:none}
+.iv-prompt .x{font-size:15px;font-weight:700;color:#15180f;background:#f2b33d;padding:0 6px}
+.iv-prompt .c{font-size:10px;color:#a9a48c}
+.iv-prompt p{margin:0;font-size:11px;line-height:1.5;color:#cfc9b0}
+.iv-prompt .act{display:flex;gap:8px;align-items:center;font-size:13px}
+.iv-prompt .act .iv-key{border-width:2px;padding:0 6px}
+.iv-prompt .act.no{color:#e0835a}
+.iv-toast{position:absolute;left:0;right:0;top:150px;display:flex;justify-content:center;opacity:0;pointer-events:none}
+.iv-toast span{background:rgba(21,24,15,.9);border:2px solid #f2b33d;padding:6px 12px;font-size:14px}
+.iv-toast.on{animation:ivToast 1.9s ease forwards}
+
+/* ---- inventory panel */
+.iv-dim{position:absolute;inset:0;background:rgba(10,12,7,.62);pointer-events:auto;cursor:default}
+.iv-dim.opening{animation:ivFade .14s ease-out}.iv-dim.closing{animation:ivFade .13s ease-in reverse forwards;pointer-events:none}
+.iv-panel{position:absolute;left:100px;top:112px;width:1720px;height:856px;border:4px solid #15180f;box-shadow:0 12px 0 rgba(0,0,0,.45);outline:2px dashed rgba(226,220,196,.3);outline-offset:-14px;padding:30px 48px 32px;display:flex;flex-direction:column;gap:14px;pointer-events:auto;cursor:default;user-select:none}
+.iv-panel.opening{animation:ivOpen .17s cubic-bezier(.2,.8,.3,1)}
+.iv-panel.closing{animation:ivClose .13s ease-in forwards;pointer-events:none}
+.iv-head{display:flex;align-items:center;gap:24px}
+.iv-head h1{margin:0;font:700 40px Silkscreen,monospace;letter-spacing:3px;color:#e2dcc4}
+.iv-head .bar{width:4px;height:44px;background:#59653f}
+.iv-tabs{display:flex;gap:10px}
+.iv-tabs button{font:400 16px Silkscreen,monospace;color:#e2dcc4;background:#20251a;border:4px solid #15180f;padding:9px 12px;outline:2px dashed #4a5438;outline-offset:-8px;white-space:nowrap;cursor:pointer}
+.iv-tabs button[aria-selected=true]{font-weight:700;color:#15180f;background:#f2b33d;outline-color:#a8761a}
+.iv-tabs button.ok{outline:3px solid #8fb04a;outline-offset:-8px}
+.iv-tabs button:hover{filter:brightness(1.15)}
+.iv-tabs .tn{opacity:.75}.iv-tabs .tn.full{color:#e0835a;opacity:1}
+.iv-tabs button[aria-selected=true] .tn.full{color:#7a1d0c}
+.iv-load{display:flex;align-items:center;gap:12px;font-size:18px;white-space:nowrap}
+.iv-load .lab{color:#a9a48c}
+.iv-load .pips{display:flex;gap:4px}
+.iv-load .pips i{display:block;width:16px;height:24px;background:#2b3122;border:2px solid #15180f}
+.iv-load .pips i.g{background:#8fb04a}.iv-load .pips i.a{background:#f2b33d}.iv-load .pips i.r{background:#d0553a}
+.iv-main{display:flex;gap:40px;align-items:flex-start}
+.iv-body{width:470px;background:#20251a;border:4px solid #15180f;padding:16px 18px;display:flex;flex-direction:column;gap:10px}
+.iv-body h2,.iv-grid h2{margin:0;font:700 22px Silkscreen,monospace;color:#f2b33d}
+.iv-row{display:flex;justify-content:space-between;align-items:baseline}
+.iv-row .m{font-size:16px;color:#a9a48c;white-space:nowrap}
+.iv-doll{position:relative;height:380px}
+.iv-doll canvas{position:absolute;left:88px;top:36px;width:256px;height:320px;image-rendering:pixelated}
+.iv-doll .stripes{position:absolute;left:96px;top:30px;width:240px;height:330px;background:repeating-linear-gradient(0deg,rgba(226,220,196,.05) 0 4px,transparent 4px 16px)}
+.iv-bs{position:absolute;display:flex;flex-direction:column;gap:2px}
+.iv-bs .lab{font-size:14px;color:#a9a48c;white-space:nowrap}
+.iv-bs .lab.amb{color:#f2b33d}
+.iv-stats{display:flex;flex-direction:column;gap:6px;font-size:15px;border-top:2px dashed #4a5438;padding-top:8px}
+.iv-stats div{display:flex;justify-content:space-between;color:#a9a48c}
+.iv-stats b{color:#e2dcc4;font-weight:400;margin-left:8px}
+.iv-stats .bad{color:#e0835a}
+.iv-grid{display:flex;flex-direction:column;gap:12px;width:620px}
+.iv-cells{display:grid;grid-template-columns:repeat(6,95px);gap:10px}
+.iv-empty{grid-column:1/-1;color:#a9a48c;font-size:16px;padding:12px 4px}
+/* slots: corner brackets, amber when it's the one you picked, green/red while dragging */
+.iv-slot{position:relative;width:95px;height:95px;background:#2b3122;border:4px solid #15180f;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.iv-slot::before,.iv-slot::after{content:"";position:absolute;width:12px;height:12px;pointer-events:none}
+.iv-slot::before{left:4px;top:4px;border-left:4px solid #59653f;border-top:4px solid #59653f}
+.iv-slot::after{right:4px;bottom:4px;border-right:4px solid #59653f;border-bottom:4px solid #59653f}
+.iv-slot.big{width:92px;height:92px}
+.iv-slot{transition:transform .08s ease,background .08s}
+.iv-slot:hover{background:#343b28;transform:translateY(-2px)}
+.iv-slot.ground{cursor:default}.iv-slot.ground:hover{transform:none}
+.iv-slot.busy .iv-ico{animation:ivPulse .5s steps(2) infinite}
+.iv-slot.shake{animation:ivShake .28s steps(6)}
+.iv-cells.many{max-height:624px;overflow:hidden auto;margin-right:-20px;scrollbar-width:thin}
+.iv-cells.fresh{animation:ivFade .14s ease-out}
+.iv-tag.swap .top{animation:ivFade .12s ease-out}
+.iv-slot.hot{border-color:#f2b33d}
+.iv-slot.hot::before,.iv-slot.hot::after{border-color:#f2b33d}
+.iv-slot.ok{background:rgba(143,176,74,.22);border-color:#8fb04a}
+.iv-slot.no{background:rgba(208,85,58,.16)}
+.iv-slot.drag .iv-ico{opacity:.25}
+.iv-slot.hand{background:rgba(242,179,61,.10)}
+.iv-slot .ph{font-size:13px;color:#59653f}
+.iv-cnt{position:absolute;right:8px;bottom:4px;font-size:16px;font-weight:700;color:#e2dcc4;background:#15180f;padding:0 4px;pointer-events:none}
+.iv-tag{width:400px;position:relative;background:#d8cfb0;border:4px solid #15180f;box-shadow:0 10px 0 rgba(0,0,0,.45);padding:28px 24px 24px;color:#22261a;display:flex;flex-direction:column;gap:14px}
+.iv-tag::before{content:"";position:absolute;left:50%;top:-18px;width:28px;height:28px;margin-left:-14px;border-radius:50%;background:#15180f;box-shadow:inset 0 0 0 6px #8f8a72}
+.iv-tag .top{display:flex;gap:16px;align-items:center}
+.iv-tag .pic{width:132px;height:132px;flex-shrink:0;border:4px solid #22261a;background:#c5bc9b;display:flex;align-items:center;justify-content:center}
+.iv-tag h3{margin:0;font:700 26px/1.1 Silkscreen,monospace}
+.iv-tag .cat{font-size:15px;color:#4d4a3a}
+.iv-tag p{margin:0;font-size:17px;line-height:1.45}
+.iv-tag .st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;text-align:center}
+.iv-tag .st div{border:3px solid #22261a;padding:8px 0}
+.iv-tag .st small{display:block;font-size:13px;color:#4d4a3a}
+.iv-tag .st small.l{font-size:11px;letter-spacing:-.03em}
+.iv-tag .st b{display:block;font-size:20px;line-height:1.15;padding:0 4px;overflow-wrap:anywhere}
+.iv-tag .st b.long{font-size:15px}
+.iv-tag .st b.xlong{font-size:12px}
+.iv-tag .st b.up{color:#2f6b25}.iv-tag .st b.dn{color:#9a3b1c}
+.iv-tag .st.gun{grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.iv-tag .st.gun div{padding:4px 0;border-width:2px}
+.iv-tag .st.gun small{font-size:11px}
+.iv-tag .st.gun b{font-size:13px;overflow-wrap:normal;padding:0 2px}.iv-tag .st.gun b.long{font-size:11px}.iv-tag .st.gun b.xlong{font-size:9px}
+.iv-tag .hint{font-size:14px;color:#4d4a3a;line-height:1.5}
+/* a gun's card: facts, then bars against every other gun */
+.iv-tag.gun{gap:12px}
+.iv-tag.gun p{font-size:15px;line-height:1.4}
+.iv-tag .gfacts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;text-align:center}
+.iv-tag .gfacts span{border:2px solid #22261a;padding:4px 2px}
+.iv-tag .gfacts small{display:block;font-size:11px;color:#4d4a3a}
+.iv-tag .gfacts b{display:block;font-size:14px;line-height:1.15}
+.iv-tag .gfacts b.long{font-size:11px}
+.iv-tag .gbars{display:flex;flex-direction:column;gap:5px}
+.iv-tag .gb{display:grid;grid-template-columns:96px 1fr 122px;align-items:center;gap:8px}
+.iv-tag .gb small{font-size:12px;color:#4d4a3a;letter-spacing:.02em}
+.iv-tag .gb b{font-size:12px;text-align:right;white-space:nowrap}.iv-tag .gb b.long{font-size:10px}
+.iv-tag .gb i{position:relative;display:block;height:14px;border:2px solid #22261a;background:repeating-linear-gradient(90deg,#c9bf9c 0 9px,#b3a987 9px 11px)}
+.iv-tag .gb i::after{content:"";position:absolute;left:0;top:0;bottom:0;width:calc(var(--v) * 100%);background:repeating-linear-gradient(90deg,#3d5a2c 0 9px,#2b4120 9px 11px);animation:ivBar .35s ease-out}
+.iv-tag .gb.bad i::after{background:repeating-linear-gradient(90deg,#9a3b1c 0 9px,#7a2c14 9px 11px)}
+@keyframes ivBar{from{width:0}}
+.iv-tag.blank{align-items:center;justify-content:center;min-height:260px;color:#4d4a3a;text-align:center}
+.iv-foot{margin-top:auto;display:flex;gap:8px 20px;align-items:center;font-size:14px;border-top:2px dashed #4a5438;padding-top:10px;flex-wrap:wrap}
+.iv-foot span{display:flex;gap:8px;align-items:center;color:#cfc9b0;white-space:nowrap}
+.iv-foot .iv-key{padding:1px 6px}
+.iv-pop{position:absolute;z-index:5;width:220px;background:#15180f;border:3px solid #0c0e08;box-shadow:0 6px 0 rgba(0,0,0,.45);padding:5px 0;display:flex;flex-direction:column;pointer-events:auto;transform-origin:0 0;animation:ivPop .11s cubic-bezier(.2,.9,.3,1.3)}
+.iv-pop.out{animation:ivPopOut .09s ease-in forwards}
+.iv-pop .t{font-size:11px;color:#a9a48c;padding:3px 11px 6px;display:flex;justify-content:space-between;gap:8px}
+.iv-pop .t b{color:#15180f;background:#f2b33d;padding:0 5px}
+.iv-pop button{font:400 14px Silkscreen,monospace;text-align:left;color:#e2dcc4;background:transparent;border:0;border-left:5px solid transparent;padding:7px 10px;display:flex;justify-content:space-between;cursor:pointer;transition:background .06s}
+.iv-pop button span:last-child{color:#f2b33d}
+.iv-pop button:hover,.iv-pop button:focus-visible{color:#15180f;background:#f2b33d;border-left-color:#fff3cf;outline:none}
+.iv-pop button:hover span:last-child,.iv-pop button:focus-visible span:last-child{color:#15180f}
+.iv-ghost{position:absolute;width:80px;height:80px;pointer-events:none;z-index:9;transform:translate(-40px,-40px) rotate(-6deg) scale(1.08);filter:drop-shadow(4px 6px 0 rgba(0,0,0,.45))}
+.iv-ghost.lift{animation:ivLift .12s ease-out}
+.iv-carrying .iv-panel,.iv-carrying .iv-dim,.iv-carrying .iv-slot{cursor:grabbing}
+.iv-ghost .iv-cnt{right:2px;bottom:2px}
+.iv-open .iv-hud,.iv-open .iv-prompt{opacity:0;transition:opacity .12s}
+.iv-hand .iv-slot.bump{animation:ivBump .22s cubic-bezier(.2,.9,.3,1.4)}
+.iv-condition{border-top:2px dashed #4a5438;padding-top:8px;display:flex;flex-direction:column;gap:6px}
+.iv-condition h3{margin:0;font:700 16px Silkscreen,monospace;color:#f2b33d}
+.iv-condition .cbody{display:flex;gap:14px;align-items:center}
+.iv-cond{flex-shrink:0;width:64px;display:flex;justify-content:center;background:rgba(21,24,15,.5);border:2px solid #15180f;padding:4px 0}
+.iv-cond canvas{width:56px;height:88px;image-rendering:pixelated}
+.iv-gauges{flex-grow:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.iv-gauges .gg{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center}
+.iv-gauges canvas{width:64px;height:64px;image-rendering:pixelated}
+.iv-gauges .l{font-size:11px;color:#a9a48c}
+.iv-gauges .w{font-size:13px;color:#e2dcc4;white-space:nowrap}
+.iv-gauges .low .w{color:#e0835a;animation:ivPulse 1s steps(2) infinite}
+.iv-wounds{font-size:12px;line-height:1.3;color:#8fb04a}
+.iv-wounds.warn{color:#e0c03a}
+.iv-wounds.bad{color:#f07a5a;animation:ivPulse 1s steps(2) infinite}
+.vb{display:flex;align-items:center;gap:10px;font-size:14px}
+.vb span:first-child{width:90px;color:#a9a48c}
+.vb i{width:200px;height:12px}
+.vb .n{width:34px;text-align:right}
+@keyframes ivOpen{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes ivClose{to{opacity:0;transform:translateY(10px) scale(.985)}}
+@keyframes ivFade{from{opacity:0}to{opacity:1}}
+@keyframes ivPop{from{opacity:0;transform:scale(.88) translateY(-4px)}to{opacity:1;transform:none}}
+@keyframes ivPopOut{to{opacity:0;transform:scale(.94)}}
+@keyframes ivPrompt{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+@keyframes ivToast{0%{opacity:0;transform:translateY(-10px)}10%,80%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-4px)}}
+@keyframes ivBump{0%{transform:scale(1.14)}100%{transform:none}}
+@keyframes ivLift{from{transform:translate(-40px,-40px) scale(.8)}}
+@keyframes ivShake{0%,100%{transform:none}20%{transform:translateX(-5px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(3px)}}
+@keyframes ivPulse{50%{opacity:.45}}
+@media (prefers-reduced-motion:reduce){.iv-space *{animation:none!important;transition:none!important}}
+
+.iv-cnt.none{color:#e0835a}
+
+/* ---- magazine check (hold R or F with a gun): a small strip, no words ---- */
+.iv-mag{position:absolute;left:0;top:0;display:flex;align-items:center;gap:8px;padding:7px 9px;background:rgba(14,17,11,.82);border:3px solid #15180f;box-shadow:0 4px 0 rgba(0,0,0,.35);pointer-events:none;transform-origin:50% 100%}
+.iv-mag.in{animation:ivMagIn .1s linear both}
+.iv-mag.out{animation:ivMagOut .1s linear both}
+@keyframes ivMagIn{from{opacity:0}to{opacity:1}}
+@keyframes ivMagOut{to{opacity:0}}
+.iv-mag .pips{display:flex;flex-direction:row-reverse;gap:2px}
+.iv-mag .pips i{width:5px;height:13px;background:#454d38}
+.iv-mag .mstate{font:700 15px/1 Silkscreen,monospace;letter-spacing:1px;white-space:nowrap}
+.iv-mag .mstate.none{color:#e0835a}
+.iv-mag .pips.many{gap:1px}
+.iv-mag .pips.many i{width:3px}
+.iv-mag .pips i.on{background:linear-gradient(#f6d98a 0 30%,#c99a3a 30% 85%,#8a6224 85%)}
+.iv-mag .nomag{width:40px;height:13px;border:2px dashed #e0835a;box-sizing:border-box}
+.iv-mag .ch{width:7px;height:13px;border:2px solid #6a7356;box-sizing:border-box}
+.iv-mag .ch.on{background:#f6d98a;border-color:#f6d98a}
+.iv-mag .sp{display:flex;gap:3px;padding-left:8px;border-left:2px solid #3a4230;align-items:flex-end}
+.iv-mag .sp b{position:relative;width:7px;height:16px;background:#454d38;overflow:hidden}
+.iv-mag .sp b::after{content:'';position:absolute;left:0;right:0;bottom:0;height:calc(var(--f) * 100%);background:var(--c,#c99a3a)}
+
+
+/* weapon stamina: a plain white bar in the hand slot; the notch is what one swing costs */
+.iv-stam{display:flex;align-items:center;gap:7px;font-size:9px;color:#d9d9cf;text-shadow:1px 1px 0 #15180f}
+.iv-stam i{position:relative;display:block;flex:1;height:9px;border:2px solid #15180f;background:rgba(0,0,0,.6)}
+.iv-stam b{display:block;height:100%;width:100%;background:#f4f4ee}
+.iv-stam u{position:absolute;top:-2px;bottom:-2px;width:2px;background:#15180f}
+.iv-stam.deny i{outline:2px solid #f4f4ee}
+.iv-stam[hidden],.iv-stam u[hidden],.iv-parry[hidden]{display:none}
+.iv-parry.up .iv-key{background:#fff;color:#15180f}
+.iv-parry em{font-style:normal}
+
+/* what's fitted to a gun, on its card; an attachment's own card */
+.iv-tag .gatt{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}
+.iv-tag .gatt>div{border:2px solid #22261a;height:66px;display:flex;flex-direction:column;align-items:center;gap:2px;padding-top:3px}
+.iv-tag .gatt>div.on{background:#c5bc9b}.iv-tag .gatt [data-off]{cursor:pointer}.iv-tag .gatt [data-off]:hover{background:#e6c0a0}
+.iv-tag .gatt small{font-size:11px;color:#4d4a3a}.iv-tag .gatt i{display:block;width:14px;height:3px;margin-top:18px;background:#8f8a72}
+.iv-tag .gatt .ok{box-shadow:none}
+.iv-tag .agood{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;font-size:16px;line-height:1.3}
+.iv-tag .up{color:#2f6b25}.iv-tag .dn{color:#9a3b1c}
+.iv-tag .afits{border:3px solid #22261a;padding:9px 10px;display:flex;flex-direction:column;gap:4px}
+.iv-tag .afits small{font-size:12px;color:#4d4a3a}.iv-tag .afits b{font-size:16px;line-height:1.3}.iv-tag .afits em{font-style:normal;font-size:13px}
+.iv-tag .ghead{font-size:12px;color:#4d4a3a}.iv-tag .afits b.perk{font-size:14px;line-height:1.4}
+/* the launcher's chambers */
+.iv-tag .gtubes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.iv-tag .gtubes>div{border:2px solid #22261a;height:58px;display:flex;align-items:center;justify-content:center;background:#c5bc9b}
+.iv-tag .gtubes>div.up{box-shadow:inset 0 0 0 3px #f2b33d}.iv-tag .gtubes [data-tube]{cursor:pointer}.iv-tag .gtubes [data-tube]:hover{background:#e6c0a0}.iv-tag .gtubes i{width:14px;height:14px;border-radius:50%;background:#8f8a72}

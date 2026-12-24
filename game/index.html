@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Movement test</title>
+<meta name="claude:search" content="Movement, shooting and survival test for a top-down pixel-art tiki zombie game. Walk a grey survivor with WASD, sprint with Shift, aim and fire real guns with the mouse, swing, charge and parry with 12 melee weapons, shove zombies into walls with Q, and pick health or inventory from the Tab wheel. Sprains, bleeding, head injuries, hunger and thirst change how you move, aim and see; dying lets you respawn. Includes an arena, a 1,000-zombie horde stress test and test buttons.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Rubik:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="invui.css">
+<link rel="stylesheet" href="healthui.css">
+<style>
+:root{color-scheme:dark;--bg:#0f2218;--deep:#08150e;--wood:#8a4d22;--wood2:#c27a36;--ink:#f4ecd6;--mute:#c4bb9c;--accent:#ffb23a}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Rubik,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Pixelify Sans",Rubik,system-ui,sans-serif;line-height:1.05;margin:0;font-weight:700}
+.band{padding:clamp(18px,3vw,36px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+[hidden]{display:none!important}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,.screen:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.head{display:flex;flex-wrap:wrap;gap:10px 28px;align-items:flex-end;justify-content:space-between;margin-bottom:14px}
+.head h1{font-size:clamp(32px,4.6vw,48px)}
+.head p{margin:6px 0 0;color:var(--mute);max-width:62ch}
+.keys{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:15px;color:var(--mute);margin:0 0 12px}
+.keys b{display:inline-block;min-width:26px;padding:1px 7px;margin-right:5px;border:2px solid var(--wood);border-radius:6px;background:#1d3a27;color:var(--ink);font:600 13px "Pixelify Sans",Rubik,sans-serif;text-align:center}
+.stage{background:var(--deep);border:6px solid var(--wood);border-radius:14px;overflow:hidden}
+.stage:fullscreen{display:flex;align-items:center;justify-content:center;border:0;border-radius:0;background:#000}
+.screen{contain:strict;position:relative;overflow:hidden;margin:0 auto;background:#000;touch-action:none;cursor:none}
+.screen .sup{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 72% 64% at 50% 50%,transparent 42%,rgba(20,4,2,.32) 76%,rgba(8,0,0,.68) 100%)}
+.screen .adsvig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 78% 74% at 50% 50%,transparent 55%,rgba(0,0,0,.28) 82%,rgba(0,0,0,.55) 100%)}
+.stage.popout .screen:focus-visible{outline:0}
+.stage.popout{position:fixed;inset:0;z-index:1000;border:0;border-radius:0;background:#000;display:flex;align-items:center;justify-content:center}
+body.popped{overflow:hidden}
+.popbar{position:absolute;left:10px;top:10px;z-index:30;display:flex;gap:6px;opacity:.35;transition:opacity .15s}
+.popbar:hover,.popbar:focus-within{opacity:1}
+.vol{display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:15px;white-space:nowrap;cursor:default}.vol input{width:130px;accent-color:var(--accent);cursor:pointer}.vol output{min-width:2.2em;font-variant-numeric:tabular-nums}
+.screen .vol{position:absolute;left:10px;bottom:8px;z-index:50;color:#fff;background:rgba(0,0,0,.8);padding:2px 10px;font:400 14px/1.3 ui-monospace,Menlo,Consolas,monospace}.screen .vol[hidden]{display:none}.screen .vol input{accent-color:#fff}
+.vc-open{position:absolute;bottom:8px;z-index:50;min-height:36px;padding:2px 12px;border:0;border-radius:0;color:#fff;background:rgba(0,0,0,.8);font:400 14px/1.3 ui-monospace,Menlo,Consolas,monospace;cursor:pointer}.vc-open[aria-pressed=true]{background:#fff;color:#000}.vc-open[hidden],.vc-box[hidden]{display:none}
+.vc-box{position:absolute;left:10px;bottom:52px;z-index:51;width:min(320px,calc(100% - 20px));max-height:calc(100% - 62px);overflow:auto;box-sizing:border-box;display:flex;flex-direction:column;gap:10px;padding:12px;color:#fff;background:rgba(0,0,0,.9);font:400 14px/1.35 ui-monospace,Menlo,Consolas,monospace;cursor:default}
+.vc-box button,.vc-box select{box-sizing:border-box;min-height:34px;padding:4px 10px;border:1px solid #777;border-radius:0;color:#fff;background:#111;font:inherit;cursor:pointer}.vc-box button[aria-pressed=true]{background:#fff;color:#000;border-color:#fff}.vc-box select:disabled{color:#999;cursor:default}
+.vc-box :focus-visible{outline:2px solid #fff;outline-offset:2px}.vc-box label{display:flex;flex-direction:column;gap:4px}.vc-box select{width:100%;min-width:0;text-overflow:ellipsis}.vc-box p{margin:0;color:#ffb3a3}.vc-box p[hidden]{display:none}.vc-h{display:flex;justify-content:space-between;align-items:center}.vc-r{display:flex;gap:6px}.vc-r button{flex:1;padding:4px 6px}
+.vc-m{height:6px;flex:none;background:#333;overflow:hidden}.vc-m i{display:block;height:100%;background:#8a8a8a;transform:scaleX(0);transform-origin:0 0}.vc-m i.go{background:#fff}.vc-box .vc-v{flex-direction:row;align-items:center;gap:8px}.vc-v input{flex:1;min-width:0;accent-color:#fff}.vc-v output{min-width:2.2em}
+.popbar button{min-height:36px;padding:4px 12px;border-radius:8px;border:2px solid var(--wood);background:#1d3a27;font-size:14px}
+.con{position:absolute;left:0;right:0;top:0;z-index:60;display:flex;flex-direction:column;max-height:100%;background:rgba(0,0,0,.92);border-bottom:1px solid #fff;color:#fff;font:400 14px/1.45 ui-monospace,Menlo,Consolas,monospace;cursor:default;touch-action:auto}
+.con[hidden],.con-pos[hidden]{display:none}
+.con-pos{position:absolute;left:0;top:0;z-index:55;padding:1px 6px;background:rgba(0,0,0,.8);color:#fff;font:400 13px/1.4 ui-monospace,Menlo,Consolas,monospace;white-space:nowrap;pointer-events:none}
+.con-log{flex:0 1 auto;min-height:0;height:var(--log,190px);overflow:auto;padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.con-log.tall{height:var(--tall)}
+.con-log .me{color:#9a9a9a}.con-log .bad{color:#ff9a8a}
+.con-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,400px),1fr));gap:2px 24px;padding:2px 0 6px;white-space:normal}.con-head{grid-column:1/-1;margin-top:4px;color:#9a9a9a}
+.con-item{display:flex;align-items:center;gap:8px;min-width:0}.con-item b{flex:none;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:400}.con-note{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8a8a8a}
+.con-item button{flex:none;padding:1px 9px;border:1px solid #888;border-radius:0;background:none;color:#fff;font:inherit;cursor:pointer}.con-item button:hover{background:#fff;color:#000}
+.con-row{flex:none;display:flex;gap:8px;margin:0;padding:6px 12px;border-top:1px solid #555}
+.con-field{position:relative;flex:1;min-width:0;display:block;overflow:hidden}.con-ghost{position:absolute;inset:0;white-space:pre;pointer-events:none;color:transparent}.con-ghost i{font-style:normal;color:#8a8a8a}
+.con-row input{position:relative;display:block;width:100%;border:0;outline:0;padding:0;background:none;color:#fff;font:inherit;caret-color:#fff}
+.con-sug{flex:none;max-height:45%;overflow:hidden;padding:0 12px 6px}.con-sug:empty{display:none}
+.con-sug button{display:flex;gap:12px;width:100%;padding:1px 6px;border:0;border-radius:0;background:none;color:#bbb;font:inherit;text-align:left;cursor:pointer}
+.con-sug button b{flex:none;font-weight:400;color:#fff}.con-sug button span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.con-sug button.hot{background:#fff;color:#444}.con-sug button.hot b{color:#000}.con-sug i{display:block;padding:1px 6px;color:#999;font-style:normal}
+.cmds{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:4px 24px;margin:12px 0 0}
+.cmds div{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}.cmds dt{font:500 15px ui-monospace,Menlo,Consolas,monospace;color:var(--ink)}.cmds dd{margin:0;color:var(--mute);font-size:15px}
+.awaynote{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;background:rgba(10,22,15,.92);color:var(--ink);font-size:18px;text-align:center;padding:20px}
+.awaynote button{min-height:44px;padding:8px 18px;border-radius:10px;border:2px solid var(--accent);background:var(--accent);color:#2a1606;font-weight:700}
+.screen canvas#view,.screen canvas.layer{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges;will-change:transform;pointer-events:none}
+.screen canvas.light{image-rendering:auto;mix-blend-mode:multiply}
+.screen canvas.roof{image-rendering:auto;mix-blend-mode:multiply}
+.screen canvas.light.day{mix-blend-mode:screen;opacity:.5}   /* by day: only what lamps add, brightening */
+.hud{position:absolute;left:10px;top:8px;right:10px;display:flex;justify-content:space-between;gap:12px;pointer-events:none;font:700 15px "Pixelify Sans",Rubik,sans-serif;color:#fff;text-shadow:0 2px 0 #000}
+.meter{width:120px;height:8px;margin-top:4px;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.35)}
+.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd84d,#ff8a26)}
+#hudStats{white-space:pre;font:500 12px/1.45 ui-monospace,Menlo,Consolas,monospace;margin-top:8px;color:#e8f0d0;text-shadow:0 1px 0 #000}
+#mini{position:absolute;right:10px;bottom:10px;width:22%;image-rendering:pixelated;border:2px solid rgba(255,255,255,.55);background:#000;pointer-events:none;opacity:.92}
+.props{margin-top:18px;border:2px solid var(--wood);border-radius:12px;padding:12px 16px;background:rgba(14,30,20,.5)}
+.props summary{cursor:pointer;font:700 20px "Pixelify Sans",Rubik,sans-serif;min-height:32px}.props p{color:var(--mute);margin:8px 0 12px;max-width:70ch}
+.pv-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:10px}.pv-top input{min-height:40px;padding:4px 12px;border-radius:8px;border:2px solid var(--wood);background:#12261a;color:var(--ink);font:inherit;width:min(260px,100%)}
+.pv-cats{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.pv-cats button{min-height:38px;padding:4px 12px;border-radius:8px;border:2px solid var(--wood);background:#1d3a27}.pv-cats button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#2a1606}
+.pv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:10px;max-height:640px;overflow:auto}
+.pv-item{margin:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px;padding:12px 8px 10px;background:#968c6e;border-radius:8px;color:#1b1420;min-height:170px;text-align:center}
+.pv-item canvas{image-rendering:pixelated;image-rendering:crisp-edges;margin:auto}.pv-item figcaption{font-weight:600;font-size:15px;line-height:1.2;overflow-wrap:anywhere}.pv-item small{font-size:13px;color:#3a3226}
+</style>
+<section class="band">
+  <div class="wrap">
+    <div class="head">
+      <div>
+        <h1>Movement test</h1>
+        <p>You always face the mouse. Walking backwards is slower, strafing a little slower, and you can only sprint forwards. Click the game first so it gets your keys.</p>
+      </div>
+    </div>
+    <div class="keys"><span><b>WASD</b>move</span><span><b>Shift</b>sprint</span><span><b>Mouse</b>aim + look ahead</span><span><b>Tab</b>menu: health / inventory / attachments</span><span><b>M</b>map</span><span><b>Q</b>shove</span><span><b>E</b>pick up / doors (hold: menu)</span><span><b>T</b>drop (hold: throw)</span><span><b>LMB</b>fire / swing (hold: heavy swing) / switch a lamp</span><span><b>RMB</b>aim down the sights / parry (hold: block)</span><span><b>R</b>reload</span><span><b>Hold R / F</b>check the mag</span><span><b>V</b>fire mode</span><span><b>X</b>goggles on / off</span><span><b>U</b>sound on / off</span><span><b>Hold LMB</b>eat / drink / use what you hold</span><span><b>I</b>inventory</span><span><b>G</b>attachments (with a gun in your hand)</span><span><b>H</b>gun light and laser on / off</span><span><b>O</b>own window</span><span><b>Left of 1</b>console</span><span><b>N</b>time of day</span><span><b>C</b>a zombie</span></div>
+    <div class="stage" id="stage">
+      <div class="screen" id="screen" tabindex="0" aria-label="Game view: click, then use WASD to move, Shift to sprint, mouse to aim">
+        <canvas id="view"></canvas>
+        <div class="hud">
+          <div><span id="hudState">Idle</span><div class="meter"><i id="hudBar"></i></div><div id="hudStats"></div></div>
+          <div id="hudArmor"></div>
+        </div>
+        <canvas id="mini" width="140" height="90" hidden></canvas>
+      </div>
+      <div class="popbar" id="popBar" hidden>
+        <button id="popExit">Show the page (Esc)</button>
+        <button id="popCon">Console</button>
+        <label class="vol">Volume <input type="range" min="0" max="100" step="1" value="100" data-vol><output>100</output></label>
+        <button id="vcPop">Voice chat</button>
+      </div>
+      <div class="awaynote" id="awayNote" hidden>
+        <p>The game is running in its own window.</p>
+        <button id="awayBack">Bring it back here</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+.tools a.btn{color:var(--ink);text-decoration:none;display:inline-flex;align-items:center}
+.tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tools button,.tools a.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:2px solid var(--wood);background:#1d3a27}
+.tools button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#2a1606}
+.tools span{color:var(--mute);font-size:14px;margin-left:6px}
+.panel{margin-top:16px;padding:14px;border:2px solid #2c4a33;border-radius:12px;background:#122a1c}
+.panel h2{font-size:22px;color:var(--accent);margin-bottom:10px}
+.panel p{margin:10px 0 0;color:var(--mute);font-size:15px;max-width:80ch}
+.try{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px;margin-top:18px}
+.try div{background:#173322;border:2px solid #2c4a33;border-radius:12px;padding:12px 14px}
+.try h2{font-size:20px;color:var(--accent);margin-bottom:4px}
+.try p{margin:0;color:var(--mute);font-size:15px}
+</style>
+<section class="band" style="padding-top:0">
+  <div class="wrap">
+
+    <div class="tools" id="toolsMain">
+      <button id="conBtn">Console</button>
+      <button id="soundBtn">Sound: on (U)</button>
+      <label class="vol">Volume <input type="range" min="0" max="100" step="1" value="100" data-vol><output>100</output></label>
+      <button id="vcPage">Voice chat</button>
+      <button id="fsBtn">Fullscreen</button>
+      <a id="popBtn" class="btn" target="_blank" rel="noopener" href="#">Open in its own window (O)</a>
+      <button id="fillBtn">Fill the page</button>
+      <span id="scaleLabel"></span>
+    </div>
+    <div class="panel" id="conHelp">
+      <h2>Console</h2>
+      <p>The key left of 1 opens it (F2 does too). Start typing and it shows what fits: Tab fills it in, Enter runs it, the up arrow brings back what you typed before, and Esc closes it. The game keeps running behind it.</p>
+      <dl class="cmds">
+        <div><dt>help</dt><dd>every command</dd></div>
+        <div><dt>give ak47</dt><dd>a gun with ammo; works for every item</dd></div>
+        <div><dt>list guns</dt><dd>every gun with buttons to give or spawn it; list on its own shows what there is</dd></div>
+        <div><dt>give planks 40</dt><dd>that many of something</dd></div>
+        <div><dt>face nightvision</dt><dd>puts it on your face</dd></div>
+        <div><dt>armour riot</dt><dd>drops a set at your feet</dd></div>
+        <div><dt>kit</dt><dd>construction hammer and materials</dd></div>
+        <div><dt>place bookcase</dt><dd>any furniture or decoration: R turns it, click puts it down, right click stops</dd></div>
+        <div><dt>spawn zombie 100</dt><dd>or armoured, enemy, player, any item; the amount is always needed</dd></div>
+        <div><dt>remove zombies</dt><dd>or enemies, player, built, blood</dd></div>
+        <div><dt>spawn enemy 3 team 0 mouse</dt><dd>on your side, where the mouse points (or: at 12 8)</dd></div>
+        <div><dt>show coords</dt><dd>where the mouse is, for at</dd></div>
+        <div><dt>show teams</dt><dd>team numbers over their heads: 0 players, 1 zombies, 2 enemies</dd></div>
+        <div><dt>team me 1</dt><dd>changes your side; different numbers fight</dd></div>
+        <div><dt>pause</dt><dd>stops all AI, and again to go on</dd></div>
+        <div><dt>hide</dt><dd>no AI notices you</dd></div>
+        <div><dt>freecam</dt><dd>WASD flies the camera, Esc comes back</dd></div>
+        <div><dt>enemies hard</dt><dd>how good enemy survivors are</dd></div>
+        <div><dt>hurt ankle</dt><dd>any injury, to try things on</dd></div>
+        <div><dt>heal</dt><dd>good as new</dd></div>
+        <div><dt>light midnight</dt><dd>day, dusk, night or midnight</dd></div>
+        <div><dt>map horde</dt><dd>the open map for big hordes</dd></div>
+        <div><dt>map village big</dt><dd>city, town, village, suburbs, industrial, base or resort, in small, medium, big or huge; add a number for the same one again</dd></div>
+        <div><dt>weather rain 70</dt><dd>rain, snow, ash, embers, spores and more; weather off lets it stop</dd></div>
+        <div><dt>explore all</dt><dd>shows the whole map on M; explore forget blanks it again</dd></div>
+        <div><dt>volume 60</dt><dd>how loud the game is, 0 to 100 (the slider is in the Tab menu too)</dd></div>
+        <div><dt>bind z spawn enemy 5</dt><dd>puts any command on a key</dd></div>
+      </dl>
+    </div>
+
+    <details class="props" id="propShelf"><summary>Props, storage, floors and doors</summary>
+      <p>Everything the towns are furnished with. Click one to turn it. To put one down in the game, type <b>place</b> and its name in the console: R turns it, click puts it down.</p>
+      <div class="pv-top"><input type="search" placeholder="Search" aria-label="Search the props"><span class="pv-count"></span></div>
+      <div class="pv-cats"></div><div class="pv-grid"></div></details>
+
+    <div class="panel" id="hordePanel" hidden>
+      <h2>Tiki horde stress test</h2>
+      <p>Tiki zombies use the same movement rules as you, at 72% speed, each with its own speed modifier. Five roles are mixed through the horde: <b style="color:#fff">chasers</b> take the shortest path and spread out to surround you, <b style="color:#3fe0ff">flankers</b> take a wider route to your side, <b style="color:#ff4fd8">cutters</b> take the longest route round to your back, <b style="color:#ffe14a">predictors</b> head for where you are going, and <b style="color:#ff5a3c">lungers</b> burst into a run when close. In the console, show roles colours each zombie and marks the side and prediction targets, and zombies roles off switches everyone back to plain chasing for comparison. Zombies physically block you.</p>
+      <p><b>Crowds:</b> zombies steer around the ones in front of them, and crowded tiles cost more in the shared path, so a horde spreads over parallel routes instead of one conga line. A zombie stuck in a clot may switch to an alternative path around the jam for a few seconds (green marks in the Roles view). <b>Sprinters:</b> about one in five zombies can run, using stamina (the bar under the role colour in the Roles view: orange while running). Fast zombies skid to a stop before they can turn around, like you.</p>
+      <p><b>Lively:</b> zombies other than chasers react to where you were a moment ago (0.1–0.4 s late, each its own), weave as they shamble, turn with some weight instead of snapping, surge and slow, and now and then stumble. Chasers still track you exactly.</p>
+      <p><b>Stains:</b> every kill leaves a pool and sprays blood away from the hit: onto the floor where it lands, onto any wall face it reaches, top to bottom (runs drip down and pool at the foot), onto zombies standing close and onto you. Clicking a zombie without killing it leaves a wound. Blood goes on the side of a body that faced the kill and stays on that bit of body as it moves: a splash on a shin swings with the leg. stain moss and stain mud in the console show the same system with other materials, on walls, ground and bodies.</p>
+      <p><b>Ragdolls:</b> with empty hands, click to kill the zombies under the cursor (click in the console changes what it does). They fall as sprite ragdolls thrown away from the hit; clicking a pile kicks the bodies again. Bodies that stop moving are painted into the floor after a few seconds, so they cost nothing to draw. The console command zombies ragdolls off lets you compare with the old death animation. Warm heatmap colours are close to you, dark tiles are unreachable.</p>
+    </div>
+
+    <div class="try" id="arenaTips">
+      <div><h2>Voice chat</h2><p>The Voice chat button (also beside the volume in the Tab menu) turns your microphone on and lets you choose it, your speakers and noise suppression. Voices go through the same rules as every other sound: they fade with distance, walls muffle them, they come round through doorways, and a blast deafens you to them too. There is no other player yet, so the fake one says what you say: type <b>spawn player 1</b>, then talk. While the microphone is on everything you say goes out, however quiet; <b>B</b> mutes you and lets you speak again. Wear headphones, or turn echo cancelling on (it can cut into your voice). Nobody dead or unconscious can speak. Zombies in earshot go to whoever is talking, and enemies learn where that was; whispering carries five metres, a shout about forty.</p></div>
+      <div><h2>Walkie talkie</h2><p>Hold it while you speak and everybody else who has one on them hears you, however far away. It also picks up whatever makes a sound around you, shots and zombies too, even if you say nothing. You hear others from yours anywhere in your bags. One lying on the ground plays too, and draws zombies. To try it: <b>give walkie</b>, and <b>player2 radio</b> puts one in the fake player's hand.</p></div>
+      <div><h2>Sound</h2><p>Sound travels: something far off arrives late (sound is slower than a bullet, so a rifle round can crack past before you hear the shot), quieter and duller, and a far gunshot comes back off distant walls as echoes. Every wall between you and a sound muffles it more; if there's a way round (a doorway), it also comes round, from the opening. Rooms ring: a small room briefly, a big hall long, the open air hardly. Shots near me fires an AK at you from off screen to hear it. U or the Sound button switches sound off; it starts on your first key press or click.</p></div>
+      <div><h2>Glock 17</h2><p>You start with it in your hand and three spare mags in your vest (one half empty). Left click fires, right click aims down the sights: you look further ahead and the spread tightens. You can't aim through walls: the crosshair stops at the first wall. Tap R to reload; hold R or F to check the mag, which is the only way to know what's left (the spare mags you swap out go back in your vest). Bullets fly as real projectiles at their real speed, hurt and knock back zombies, go through bodies and walls if the round can, leave holes in walls and can glance off at shallow angles.</p></div>
+      <div><h2>25 real guns</h2><p>In the console, give and a gun's name swaps the gun in your hand for another (with spare magazines and rounds; the old one's spares go). Each has its real calibre, muzzle velocity, rate of fire, capacity and fire modes: V switches mode (semi, burst, auto; the Benelli between semi-auto and pump; the double barrel between one barrel and both). Pump and bolt guns work their action after every shot. Shotguns and the M24 load a round at a time from loose ammo (click to stop early), the revolver takes a speedloader or a round at a time, the double barrel breaks open, the Garand's empty clip pings out. Open-bolt guns (Uzi, MAC-10, Thompson, AA-12) have no round in the chamber.</p></div>
+      <div><h2>Lamps, by day too</h2><p>A flashlight or torch in your hand lights things in daylight as well (softer than at night), and so does a muzzle flash. Left click switches the lamp in your hand on or off. A flashlight needs a battery: you start with an empty one in your pocket and two batteries in your pack (one nearly flat). Drag a battery onto the flashlight in the inventory to put it in (the old one comes out); a battery lasts about six minutes, and the beam dims and flickers when it's nearly flat.</p></div>
+      <div><h2>Blood</h2><p>Bodies leave pools that spread over a few seconds and dry darker; step through a fresh one and you leave bloody boot prints for a dozen steps. Blood that hits a wall runs down it. Shoot a zombie up close (within about 3 m) and its blood splashes onto you, on the side facing it: the closer and the harder the hit, the more. Blood, mud and dirt splashed on you dry darker and wear off bit by bit over a minute or so; your own wounds and bandages stay.</p></div>
+      <div><h2>Hip fire or sights</h2><p>From the hip the gun sits low and shots go wide. Hold right click to bring the sights up: the crosshair tightens, the edges darken, you see much further, walk slower and recoil is about half. Heavier guns come up slower. Through a sniper scope the view slides far out toward the crosshair: push it to the edge of the screen to look 40 to 55 metres away (the AWM furthest), so you can pick off zombies long before they reach you. You still can't see past a wall.</p></div>
+      <div><h2>Melee</h2><p>Click to swing: you step into it, and if it hits, the next swing can follow almost at once. Hold the left button to wind up a heavy swing and let go once the arc in front of you is full and flashing (sooner gives a normal swing). It costs the same stamina as a normal swing, and stamina keeps refilling while you wind up, so heavies are how you avoid running dry. It throws zombies back and always stuns, with its damage and stun shared between everyone it hits. Getting hit breaks your wind-up (the arc in front of you snaps into red pieces), but once a heavy is fully charged nothing stops it. Miss with one and it costs a third more stamina and slows you badly for a second. Right click parries: get hit in that moment and you take half, the zombie is thrown back and sometimes stunned, and nothing can hit you for 0.75 seconds. A white arc shows the parry: shrinking while it's up, broken grey when you missed it, filling as it comes back, a flash when it's ready. The white bar under your feet and in your hand slot is weapon stamina: swings, heavies, parries and shoves all use it, and the notch marks what one swing costs. Swings come from a different side each time.</p></div>
+      <div><h2>12 melee weapons</h2><p>Knife: more than double damage from behind or on a stunned zombie. Switchblade: each hit makes the next one faster, and cuts keep bleeding. Machete: takes arms off (no arms, no claws), and a kill makes the next swings harder. Katana: cuts through four; the heavy dashes through them and they fall apart a moment later. Hammer: three hits in a row on one zombie always stun it. Bat: a home run sends one flying through the rest. Spiked bat: the nails tear again on the way out. Fire axe: finishes anything nearly dead. Sledgehammer: the heavy slams the ground and floors everyone near it. Spear: longest reach, and a zombie running at you runs onto the point; its sweep trips them. Fly swatter: stuns all the time, and now and then one goes flying. Riot shield: the best block there is, and the only thing that stops bullets; bash to make room, or charge through a crowd with the heavy. It hurts very little.</p></div>
+      <div><h2>Blocking</h2><p>Keep the right button held and the parry turns into a block. Anything that hits you from the front only does a small part of its damage and never knocks you over, but every hit costs weapon stamina, rams nearly twice as much, and no stamina comes back while you hold it. The arc in front of you is as wide as the stamina you have left and blinks red when it's nearly gone. Run out and the block breaks: you're knocked flat and your weapon flies out of your hand. Big weapons block best (riot shield, sledgehammer, fire axe, bat), small ones badly, a fly swatter hardly at all.</p></div>
+      <div><h2>Knocked down</h2><p>The bat, spiked bat, fire axe, sledgehammer, hammer and spear can knock a zombie off its feet (the fly swatter very rarely). It lies there for a second or two, then gets up. Any weapon can hit it on the ground, for extra damage, most with an overhead chop.</p></div>
+      <div><h2>Riposte and bad wrists</h2><p>After a parry the arc turns gold for a moment: swing then and it comes at once and hits much harder. Sprained wrists make your swings weaker, slower and more tiring, shorten your parry and make the weapon shake; swinging on them makes them worse, so strap them up. One-handed weapons mostly need the right wrist, two-handed ones both.</p></div>
+      <div><h2>Doors and windows</h2><p>The house right of the start has one of each. Next to a door, tap E to open or close it, or hold E for the circle: open or close, kick, and lock or unlock when you are on the inside. Point and let go. Doors hang on real hinges: they swing, coast, bang off their stop, and anyone in the way pushes them or gets hit by them. A kick stuns every zombie near the door, and floors the ones right behind it if it flies open. Once you have kicked a locked door, tapping E kicks it again until it gives: one tap, one kick. Shooting it open works too, a lot faster near the lock. Neither ruins the lock.</p><p>Zombies treat a shut door as a way in, a locked one slightly less so. If it isn't locked, a punch or a lunge flings it open. If it is, they hammer at it until it breaks, and then the lock is gone. Stand against the inside to brace it: it holds 1.5 times as long, but every blow shifts you back, and if it breaks it knocks you flat. From weakest to strongest: plastic, wood, metal, diamond plate. Bullets go through plastic and wood.</p><p>Windows let light, sight and bullets through. Nobody can climb in. Glass shatters when it's shot, hit, shoved or has something thrown at it.</p></div>
+      <div><h2>Building</h2><p>Hold the construction hammer (kit in the console gives you one, with plenty to build from) and right click for the list. Pick something and it follows your mouse: white corners mean it can go there. Left click builds it, R turns it: storage faces all four ways, and what it blocks turns with it. Everything costs materials and hunger. Fences are low: you see and shoot over them, feet can't pass. Next to something you built, tap or hold E to open it, set it again, repair it or take it apart, which gives part of the cost back. Fences and boards show their E with the hammer in your hand. Zombies, bullets, blasts and fire all wear it down.</p></div>
+      <div><h2>Traps</h2><p>Fourteen of them, and they don't care who you are. Barbed wire cuts and slows. A bear trap breaks a leg and holds on. A tripwire throws you down and you limp for a while. An armed tripwire pulls the pin of whatever you tied to it. A landmine has a short fuse, sometimes fails, and sometimes goes off while you set it again. There is also an alarm, a nail board, a shell trap, a swinging log, petrol, a radio that draws the dead, a spore jar, a shock mat and a covered pit. The console command traps puts one of each near you.</p></div>
+      <div><h2>On your face</h2><p>There is a slot for your face, unless your helmet has a face of its own (riot, bomb suit, tiki mask, football, juggernaut, hazmat). Night vision, heat vision, distance goggles and the digital visor each show the world their own way; X switches or lifts them, and all but the distance goggles run on batteries. Night vision turns a flash or a lamp into a white wall. Heat shows people and tikis through smoke and dark. The distance goggles let you look 34 metres out. The visor marks only what moves. A gas mask keeps spores out, lets you see much more in smoke and gas, and fogs up when you run, and a welding mask lets you stare into a flashbang. The other masks and glasses each do one small thing: their cards say what.</p></div>
+      <div><h2>Throwables</h2><p>Hold the left button to pull the pin and aim, let go to throw at the mouse. Right click while you hold it puts the pin back. Frag grenade: goes off 3.2 seconds after you let go. Impact grenade: goes off on whatever it touches first. Dynamite: burns down in your hand (the bar over your head), so throw it in time. Smoke bomb: 15 seconds of cover; inside it you see nothing, the smoke stops at walls, fills small rooms and goes out through open doors and broken windows. Zombies inside or behind it lose you and go to where they last saw you. Flashbang: stuns zombies, and blinds you if you are looking at it. Grenades and dynamite blow doors open; only dynamite is sure to get through security doors. Molotov: breaks on whatever it hits and burns there for a while. Incendiary grenade: a real blast with smoke that throws burning bits about, then a bigger, hotter fire that also burns wooden doors through. Spore bomb: a cloud that gets into anyone who breathes it. Zombies it touches are stunned, then turn on their own kind: the longer they were in it, the longer they rage, and every claw passes a smaller dose on. It wears off by itself. Close to a blast your hearing goes dull and rings, the picture blurs and dirt lands on it. Walls and bomb suits protect you.</p></div>
+      <div><h2>Attachments</h2><p>A gun has up to five places for them: muzzle, sight, under the barrel, the rail and one extra. Lasers and weapon lights go on any gun (H switches them). Suppressors, red dots, scopes, brakes, grips, bipods, chokes and bayonets go on the guns they make sense on, and some pieces fit one gun only: the full-auto switch for the Glock, the burst kit for the Beretta, the long barrel for the Desert Eagle, the sniper scope for the Garand, the big suppressors for the MAC-10 and the AWM, the Thompson's compensator. Seven guns also take a bigger magazine or a drum, which reloads like any other. Press G with a gun in your hand to put them on and take them off: click a place on the gun, point at a piece to see what it changes. Dragging a piece onto a gun works too. With a suppressor, enemies have to be much closer to hear you, and in the dark your shots no longer light you up. A laser's beam and a light can be seen by everybody. Enemies carry them too, so search them.</p></div>
+      <div><h2>Sights</h2><p>Each sight has its own crosshair while you aim. The red dot is quick. The holographic sight outlines enemies in front of you, but not in the dark or in smoke. The thermal sight shows body heat in the dark and through smoke, only straight ahead and never through walls or closed doors. The 4x and 10x scopes tell the distance, and the 10x puts a yellow mark where to aim at somebody who is running.</p></div>
+      <div><h2>Grenade launcher</h2><p>Six shells, any mix. Nothing reloads it for you: open the inventory (R does it) and drag shells onto the gun one at a time. V turns the cylinder to the next one. Explosive, high explosive (bigger, and hard on doors), stun, smoke, cluster (seven small ones), shrapnel (fills people with splinters) and flare (lights the place up and burns).</p></div>
+      <div><h2>Weather</h2><p>In the console, weather rain 70 makes it rain at 70%. There is rain, drizzle, storm, snow, blizzard, hail, ash, embers, spores, spore rain (sporerain), blood, acid rain (acid), leaves, sand and fog. weather add ash 40 puts one on top of another, weather here spores 80 10 keeps it to ten tiles round the mouse, and weather off lets it stop. The ground gets wet slowly, puddles grow and dry again, snow settles and keeps your footprints, and water runs off the roofs. Rain puts out fires and washes off dirt and blood. Acid burns, hail hurts without a helmet, spores make you ill and turn some of the zombies.</p></div>
+      <div><h2>Out in the weather</h2><p>None of this reaches you under a roof. Wind in a storm, a blizzard or a sandstorm shoves you, enemies and zombies about, spoils your aim and carries off light things and smoke; behind a wall you feel little of it. Snow, storms and above all a blizzard chill you: you slow down, your hands shake, and frozen through you lose health. Clothes help, going inside helps more, a fire most. Deep snow slows you too. Sand and ash get in your eyes unless you wear goggles or a gas mask, which also let you see further in them. In spore rain wear a mask. What falls sticks to you and to the walls, and rain washes it off. Enemies can't see any further in it than you.</p></div>
+      <div><h2>Your own weather</h2><p>weather show lists everything you can change about it, and weather set changes it: weather set colors #ff00aa, weather set speed 90, weather set wind 200, weather set sound.rain 0. weather save slime keeps the result as a kind of its own. Indoors you hear it through the walls: dull and quiet, clearer by an open door or a broken window and from that side.</p></div>
+      <div><h2>Kinds of place</h2><p>Every one has a huge building in the middle and looks different each time. <b>map city</b>: shops, offices and homes round a warehouse. <b>map town</b>: a shopping centre. <b>map village</b>: winding lanes, gardens and fields round a manor house. <b>map suburbs</b>: rows of homes round a high school. <b>map industrial</b>: workshops round a factory. <b>map base</b>: a fenced army camp round its headquarters, with the best guns. <b>map resort</b>: tiki bars, bungalows and sand round a grand hotel. Most rooms have a lamp burning; about one in seven is dark.</p></div>
+      <div><h2>The land</h2><p>The console command map city small (or medium, big, huge) makes a whole piece of country, new each time: a big city in the middle, small towns, hamlets, farms, cabins and camps, in the bigger ones more cities, with winding roads from one to the next, dirt tracks and woods. In the middle of every city stands a huge warehouse: loading halls, a gate seven metres wide, dozens of rooms and doors on every side. You can walk into every building; its rooms are furnished for what it is. Cupboards, shelves, fridges and the like open with E. Big furniture stops you and most bullets. Under a roof it's darker by day, and smoke and spores hang there longer. The number is shown in the console: type it at the end to get the same land again. map city small original gives the older kind, one city on an even grid. map arena brings you back.</p></div>
+      <div><h2>Your map</h2><p>M opens the map. It shows only what you've had in sight, and fills in as you go; the game goes on meanwhile and you can walk with it open. Drag to move it, the wheel zooms, C finds you. Waypoint puts a sign down that you can name, drag and change; the ones you follow are shown at the edge of the screen while you play, with how far they are. Draw and Write are for your own notes, Erase takes off what you drag over, Ctrl+Z undoes it. Everything is kept in this browser for the last few maps.</p></div>
+      <div><h2>Enemy survivors</h2><p>People like you, on one side together, against you and the tikis. They play by your rules: the same guns, recoil, reloading, stamina, wounds, bandages, doors, parries and grenades. Each one has a job, a temper and a skill of their own, and fights the way their weapon wants: shotguns close in, rifles hold cover and lean out, marksmen stay far back, blades run at you. All of them carry something to hit with, and use it when they run dry or when one or two tikis aren't worth the bullets. They fight by hand the way you can: they parry, block, step out of reach, wind up heavies, shove a guard open and back off when they're out of breath. Tikis are after them as much as after you, and they fight back. Together they pin you down while others go round the side, watch the doors you could leave by, drag their fallen into cover and bring them round. Some would rather hold a building than chase you: they shut and lock the doors, take a window each and wait for you to come. Sometimes they dig in instead and pour fire at wherever you are. They throw whatever they carry: frags to move you, flashbangs before they rush, smoke to cross open ground. If they can see you from off your screen they shoot, but only marksmen hit much from there. Against tikis they have a plan too: a few of them they meet side by side in a line, giving ground half at a time; when there are too many they run for a house, one holds the door until the last is in, and they lock it and shoot out of the windows. When something beats on a door, one of them locks it and puts a shoulder to it, which holds half as long again; a door that is only shut then takes two kicks. You can brace a door the same way. When tikis get hold of one of them, the nearest two or three come and help. The ones with blades keep to the edge of a crowd and pick off the first to reach them, and don't charge anybody through one. When it's too much, or they're badly hurt, they run: somewhere the tikis can't cut them off, rather indoors or near friends with guns. There they shut the door, bandage up, load, get their breath back, and return. Survivors of different teams (spawn enemy 3 team 3) go for each other on sight. Take a sniper rifle or a long scope to them and they stop trading shots: their own marksman answers from cover, the rest come at you out of your sight, cross open ground just after you've fired or behind smoke, and close in from two sides. They always know roughly where you are. The darker it is where you stand, the worse they shoot. In pitch black they can't see you at all unless they bump into you or something lights you up: a lamp in your hand, a torch nearby, your own gun going off. Then they stay out of the dark you are in, spread round it, and fire blind at about where you must be. The console command enemies (easy, normal or hard) changes how fast and how straight they shoot. Dead or unconscious ones can be searched like players: point at them from close by and press F.</p></div>
+      <div><h2>Knocked out</h2><p>A big blast close by or a really hard hit to the head can put you out for a few seconds. It is rare, it can't happen twice within a minute and a half, and most of what hits you meanwhile does very little. But if you are alone, an enemy survivor who gets to you will finish you off. While you are out, or dead, everything sounds muffled and far away.</p></div>
+      <div><h2>Tikis in armour</h2><p>Now and then a tiki wears some of a dead survivor's kit. It stops bullets and softens blows until it breaks, and there is nothing left of it to pick up.</p></div>
+      <div><h2>Other players</h2><p>Until the game is online, spawn player 1 in the console gives you someone to try things on (zombies and enemy survivors will go for him too). He can stand still, follow you or walk about. Everyone but you has a faint name over their head. Point the mouse at another player from close by and press E for their health panel, where you can use your own medical items on them. If they are dead or unconscious, press F to search them: double click, E or drag moves a thing into your own bags. C lifts anybody who is unconscious or dead over your shoulders; it works on enemies too. T puts them down, hold it and let go to throw them. The more they have on them, the shorter the throw. You walk slower and can't use your hands meanwhile. With a medical item in your hand, holding the right mouse button treats them straight away. Smelling salts wake someone who is unconscious; the defibrillator brings back someone who has just died.</p></div>
+      <div><h2>Shove (Q)</h2><p>You dash the way you aim and slow down again; every zombie caught in front of you is thrown back with its own speed gone, digs its heels in and brakes. It breaks off whatever it was doing, and nothing can hit you for 0.35 seconds. Shoved into a wall it takes damage and is stunned for about two seconds. Costs weapon stamina. Zombies shoved into others take them along. The push is shared between everyone it hits: one flies, five barely stumble. A run-up shoves harder. Debug view (G) shows every hitbox.</p></div>
+      <div><h2>Their attacks</h2><p>Claw swipe: the arm goes up, then rakes across. Mask ram: from a few steps away it crouches, then charges head first; step aside and it runs past, or into the wall and stuns itself. The ram often knocks you off your feet. Armour counts per body part: it can stop claws outright, and it cuts the damage, bleeding, sprains, head injuries and knockdowns that get through (a vest covers your arms only half). On the ground they drop on you and eat you alive until you get up. A bullet breaks off its attack; so does a normal swing, but only once every five seconds for each zombie. Once you're dead they feed for a few seconds, then wander off. The Zombie attacks button turns them off.</p></div>
+      <div><h2>Health (Tab)</h2><p>A bandage stops bleeding, or straps up a sprain so it heals three times faster. Bad ankles slow you and get worse if you sprint; bad wrists shake your aim; a head injury dims your sight and makes you see and hear things. The health panel lists what's wrong, worst first, with a button for what helps. Painkillers dull all of it for a minute. Under 12 hunger or thirst costs health; above 45 of both, health comes back slowly. The My body buttons set each of these off.</p></div>
+      <div><h2>Injuries and what cures them</h2><p>Cut artery: bleeds very fast, only a tourniquet stops it. Shrapnel: that part can't be bandaged and won't heal until it's out; tweezers are quick, fingers slow. Fracture: a splint, or a bone regrow syringe. Dislocation: put it back by hand, which takes a while, or faster with a blunt weapon in your hand. Burn: a burn kit, or it becomes an open wound. Open wounds close by themselves in a few minutes, faster under a bandage, slower when dirty. Until then they can get infected, sooner if you're covered in mud or blood (pour a bottle of water over yourself). Antiseptic cures an early infection. Left alone it spreads to the next part of the body, the head last, weakens each part it's in and brings a fever; if it reaches the head it knocks you out and then kills you. Antibiotics push a severe one back. Spores spread through the whole body at once, lower what every part can heal to, cause infections and make you see things that look real. Antifungal pills or antibiotics clear them.</p></div>
+      <div><h2>What each armour is for</h2><p>Plate carrier: arteries and shrapnel, and the most rifle rounds. Chest rig: treats and reloads faster. Soft vest: bleeding, and cheaper swings. Heavy: fractures, and hits stagger you less. Flak: shrapnel and blasts. Riot: broken and twisted limbs, and you keep your feet. Bomb suit: fire, blasts and shrapnel. Scrap: burns and cuts, and it hurts tikis that claw you, but dirties wounds. Bamboo: spores and infection, and tikis take no notice of you from a distance. Sports: joints and head blows, and harder shoves. The card of each piece has the numbers. <b>Newer sets.</b> SWAT: near misses rattle you half as much. Recon: aimed shots 30% tighter. Ghillie: enemies notice you from half as far, less still if you don't move, but you burn easily. Medic: medical things take 40% less time. Machine gunner: guns kick 35% less. Juggernaut: nothing knocks you down, and nothing is slower. Hazmat: no spores at all. Desert: 8% faster sprint. Hoodie: shoves and kicks ready 35% sooner. Leathers: claws and bites do 30% less. Lumberjack: melee hits 20% harder. Tourist: hunger and thirst come 40% slower.</p></div>
+      <div><h2>Stuns</h2><p>A hit a zombie survives can stun it for a moment: it stands there dazed, swaying, with stars circling its head, and can't move or attack. Shotguns (every pellet that hits has a chance, so up close it's likely; a pellet that only whizzes past a zombie can stun it too, and a pellet hitting one can stun the zombies standing next to it) and sniper rifles stun most and longest; the .44 Magnum sometimes; other pistols, rifles and SMGs rarely and briefly. Head and leg hits stun more often, far shots less. Hitting a stunned zombie doesn't keep it down much longer, and once it comes round it can't be stunned again for a moment. The STUN bar on a gun's card shows its chance with one shot up close, and how long. C (spawn zombie 1 in the console) brings one zombie to the map to try it on.</p></div>
+      <div><h2>Under fire</h2><p>Shots near me fires an AK burst past you from off screen: the screen edges close in, you flinch, close impacts throw dirt on you. Shoot me fires straight at you: armour on the part that's hit stops the round if it's strong enough (a metal clang and sparks), otherwise you're wounded.</p></div>
+      <div><h2>Its own window (O)</h2><p>In the Claude desktop app this installs the game as an app with its own window, then opens it. In a browser it opens in a new tab where the game fills everything; hold Shift while clicking to get a separate window. This copy pauses meanwhile. Fill the page only makes the game cover this page (Esc brings it back). The buttons are under Tools there.</p></div>
+      <div><h2>Your kit (I, or Tab)</h2><p>Drag items between pockets and bags, onto your body to wear them, onto Main hand to hold them, or out of the panel to drop them. Right-click for Wear, Hold, Drop and Throw.</p></div>
+      <div><h2>Eat, drink, patch up</h2><p>Put food, a drink, a bandage, a shot or pills in your main hand and hold the left mouse button (let go to stop), or right-click it in a bag, or click it at the bottom of the health panel. You can walk slowly while you use it; sprinting or T stops it. A bottle of water can also be poured over yourself: right click with it in your hand, right-click it in a bag, or Pour water in the health panel. It washes off blood and mud and puts you out if you are burning.</p></div>
+      <div><h2>Light (N)</h2><p>Day, dusk, night or midnight (pitch black: only lights show anything). The dark is grainy; stay out of the light for a few seconds and your eyes adjust, so you make out a little through heavier grain. At night the torches light their corner and walls throw real shadows; a flashlight in your hand throws a beam where you aim, a tiki torch glows around you. Characters are lit by the light where they stand.</p></div>
+      <div><h2>Gore and ragdoll tests</h2><p>Wound me puts a bleeding wound on a random part of your body (a bandage stops it). Knock me down and Blast me turn you into a ragdoll with your current outfit. On the horde map with empty hands, the console command click makes a click wound, cut limbs off, behead or blow zombies apart.</p></div>
+      <div><h2>Pick up and throw</h2><p>Walk up to anything on the ground and press E. Tap T to drop what you hold, hold T and let go to throw it: the longer you hold, the harder it flies. Thrown things knock zombies back.</p></div>
+      <div><h2>Backpacks</h2><p>Ten of them. Each has its slots, the extra kilos it lets you carry before you slow down, and an encumbrance rating: how much it gets in your way, a third of it when empty and all of it when full. Sling bag: none. Drawstring bag and daypack: light. Medic backpack, assault pack and hiking pack: medium. Woven basket and army rucksack: heavy. Duffel bag and expedition pack: very heavy. The biggest frames carry the most weight for you, the basket and the duffel hardly any.</p></div>
+      <div><h2>Armour pieces</h2><p>Every set is now a helmet, a torso piece and trousers or pads. Mix them. The console command armour drops a whole set at your feet.</p></div>
+      <div><h2>Sprint and reverse</h2><p>Hold Shift and run toward the mouse, then press the opposite key: skid, plant, then backpedal. The bar over your head fills orange while you brake and turns green once you've turned.</p></div>
+      <div><h2>Which way you're going</h2><p>The half ring at your feet points where you're actually moving. It shows when you start, turn or brake (stronger when running) and fades once you hold a direction.</p></div>
+      <div><h2>Backpedal and strafe</h2><p>Keep the mouse ahead and walk away from it, or sideways: slower steps with their own animation.</p></div>
+      <div><h2>Let go at full speed</h2><p>Release the keys mid-sprint for a short braking slide with scuff marks.</p></div>
+      <div><h2>Stand still</h2><p>Breathing and blinking while you keep aiming.</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- never shown: the tests press these. Players use the console (console.js) -->
+<div id="benchBtns" hidden>
+      <div class="tabs" id="modeTabs" role="group" aria-label="Mode">
+        <button data-mode="arena">Movement arena</button>
+        <button data-mode="horde">Horde stress test</button>
+      </div>
+    <div class="tools">
+      <button id="menuBtn">Menu wheel (Tab)</button>
+      <button id="invBtn">Inventory (I)</button>
+      <button id="healthBtn">Health</button>
+      <button data-view="debug">Debug view</button>
+      <button id="resetBtn">Back to start</button>
+      <button id="rendBtn">Renderer</button>
+      <button id="detailBtn">Sprite detail</button>
+      <button id="lightBtn">Light: Day</button>
+      <span class="sep">Stains:</span>
+      <button data-stain="moss">Moss on walls</button>
+      <button data-stain="mud">Mud on me</button>
+      <button data-stain="clear">Clean</button>
+      <span class="sep">Gore:</span>
+      <button id="woundBtn">Wound me</button>
+      <span class="sep">Ragdoll:</span>
+      <button id="fallBtn">Knock me down</button>
+      <button id="blastMeBtn">Blast me</button>
+      <span class="sep">Guns:</span>
+      <button id="shotsBtn">Shots near me</button>
+      <button id="shootMeBtn">Shoot me</button>
+      <button id="pierceBtn">Pierce</button>
+      <button id="wallBtn">Wall pierce</button>
+      <span class="sep">Zombies:</span>
+      <button id="summonBtn">Summon zombie (C)</button>
+      <button id="atkBtn">Zombie attacks</button>
+      <span class="sep">My body:</span>
+      <button data-body="ankle">Sprain ankle</button>
+      <button data-body="wrist">Sprain wrist</button>
+      <button data-body="head">Hit my head</button>
+      <button data-body="artery">Cut an artery</button>
+      <button data-body="break">Break a bone</button>
+      <button data-body="joint">Dislocate a joint</button>
+      <button data-body="shrap">Shrapnel</button>
+      <button data-body="burn">Burn me</button>
+      <button data-body="dirt">Get filthy</button>
+      <button data-body="infect">Infect a wound</button>
+      <button data-body="severe">Severe infection</button>
+      <button data-body="spores">Spores</button>
+      <button data-body="meds">Give me every medicine</button>
+      <button data-body="low">Badly hurt</button>
+      <button data-body="hungry">Starving</button>
+      <button data-body="thirsty">Parched</button>
+      <button data-body="heal">Heal me</button>
+      <button data-body="die">Kill me</button>
+    </div>
+    <div class="pick" id="armorPick" role="group" aria-label="Drop an armour set at your feet"></div>
+    <div class="pick" id="gunPick" role="group" aria-label="Put a test gun in your hand">
+      <span class="gunhead">Test weapons (swaps the one in your hand, guns come with spare ammo):</span>
+      <span class="guncat">Melee</span><button data-gun="knife">Knife</button><button data-gun="switchblade">Switchblade</button><button data-gun="machete">Machete</button><button data-gun="katana">Katana</button><button data-gun="hammer">Hammer</button><button data-gun="bat">Bat</button><button data-gun="spikedbat">Spiked bat</button><button data-gun="fireaxe">Fire axe</button><button data-gun="sledgehammer">Sledgehammer</button><button data-gun="spear">Spear</button><button data-gun="swatter">Fly swatter</button><button data-gun="riotshield">Riot shield</button>
+      <span class="guncat">Pistols</span><button data-gun="g17">Glock 17</button><button data-gun="magnum">S&amp;W M29 .44</button><button data-gun="colt">Colt M1911</button><button data-gun="beretta">Beretta 92FS</button><button data-gun="deagle">Desert Eagle</button>
+      <span class="guncat">SMGs</span><button data-gun="mp5">MP5</button><button data-gun="uzi">Uzi</button><button data-gun="vector">KRISS Vector</button><button data-gun="thompson">Thompson</button><button data-gun="mac10">MAC-10</button>
+      <span class="guncat">Shotguns</span><button data-gun="doublebarrel">Double barrel</button><button data-gun="mossberg">Mossberg 590</button><button data-gun="benelli">Benelli M3</button><button data-gun="remington">Remington 870</button><button data-gun="aa12">AA-12</button>
+      <span class="guncat">Snipers</span><button data-gun="svd">SVD Dragunov</button><button data-gun="m24">M24</button><button data-gun="dsr1">DSR-1</button><button data-gun="awm">AWM</button>
+      <span class="guncat">Rifles</span><button data-gun="m16">M16A4</button><button data-gun="ak47">AK-47</button><button data-gun="bren2">CZ BREN 2</button><button data-gun="aug">Steyr AUG</button><button data-gun="garand">M1 Garand</button><button data-gun="fal">FN FAL</button>
+      <span class="guncat">Launcher</span><button data-gun="mgl">Grenade launcher</button><button data-gun="shellhe">Explosive shell</button><button data-gun="shellstun">Stun shell</button><button data-gun="shellsmoke">Smoke shell</button><button data-gun="shellcluster">Cluster shell</button><button data-gun="shellshrap">Shrapnel shell</button><button data-gun="shellhigh">High explosive shell</button><button data-gun="shellflare">Flare shell</button>
+      <span class="guncat">Attachments</span><button id="attAll">Fit the gun out at random</button><button id="attNone">Take everything off</button><button data-gun="laser">Laser</button><button data-gun="light">Weapon light</button><button data-gun="suppistol">Pistol suppressor</button><button data-gun="suprifle">Rifle suppressor</button><button data-gun="compistol">Pistol compensator</button><button data-gun="brake">Muzzle brake</button><button data-gun="choke">Choke</button><button data-gun="reddot">Red dot</button><button data-gun="holo">Holo sight</button><button data-gun="thermal">Thermal sight</button><button data-gun="scope4">4x scope</button><button data-gun="hscope">Handgun scope</button><button data-gun="bigscope">10x scope</button><button data-gun="vgrip">Vertical grip</button><button data-gun="bipod">Bipod</button><button data-gun="bayonet">Bayonet</button><button data-gun="shellcarrier">Shell carrier</button><button data-gun="tubeext">Tube extension</button><button data-gun="supmac">MAC-10 suppressor</button><button data-gun="supawm">AWM suppressor</button><button data-gun="cutts">Thompson compensator</button><button data-gun="longbarrel">Deagle 10&Prime; barrel</button><button data-gun="m84">Garand scope</button><button data-gun="kit93r">Beretta burst kit</button><button data-gun="autosear">Glock auto switch</button><button data-gun="g17mag33">Glock 33-rd mag</button><button data-gun="mp5drum50">MP5 drum</button><button data-gun="thompsondrum100">Thompson 100-rd drum</button><button data-gun="akdrum75">AK drum</button><button data-gun="m16drum60">M16 drum</button><button data-gun="augmag42">AUG 42-rd mag</button><button data-gun="falmag30">FAL 30-rd mag</button>
+      <span class="guncat">Throwables</span><button data-gun="grenade">Grenade</button><button data-gun="impact">Impact grenade</button><button data-gun="smoke">Smoke bomb</button><button data-gun="flashbang">Flashbang</button><button data-gun="dynamite">Dynamite</button><button data-gun="molotov">Molotov</button><button data-gun="incendiary">Incendiary grenade</button><button data-gun="sporebomb">Spore bomb</button>
+      <span class="guncat">Medical</span><button data-gun="bandage">Bandage</button><button data-gun="medkit">First aid kit</button><button data-gun="tourniquet">Tourniquet</button><button data-gun="splint">Splint</button><button data-gun="morphine">Morphine</button><button data-gun="bloodbag">Blood bag</button><button data-gun="salts">Smelling salts</button><button data-gun="defib">Defibrillator</button><button data-gun="antiseptic">Antiseptic</button><button data-gun="antibiotics">Antibiotics</button><button data-gun="antifungal">Antifungal</button><button data-gun="burnkit">Burn kit</button><button data-gun="tweezers">Tweezers</button><button data-gun="bonegrow">Bone regrow</button>
+      <span class="guncat">On your face</span><button data-face="nightvision">Night vision</button><button data-face="heatvision">Heat vision</button><button data-face="farsight">Distance goggles</button><button data-face="digivisor">Digital visor</button><button data-face="gasmask">Gas mask</button><button data-face="surgmask">Surgical mask</button><button data-face="bandana">Bandana</button><button data-face="balaclava">Balaclava</button><button data-face="skullmask">Skull mask</button><button data-face="weldmask">Welding mask</button><button data-face="sunglasses">Sunglasses</button><button data-face="swimgoggles">Swimming goggles</button><button data-face="">Nothing</button>
+      <span class="guncat">Building</span><button id="kitBtn">Hammer and materials</button><button id="fortBtn">Fence me in</button><button id="trapsBtn">Set out every trap</button><button id="storeBtn">Put down a chest</button><button id="unbuildBtn">Clear what is built</button>
+      <span class="guncat">Enemy survivors</span><button id="foe1">Add one</button><button id="foe2">Add two</button><button id="foe5">Add a squad (5)</button><button id="foeLevel">Skill: Normal</button><button id="foeGone">Remove all</button>
+      <span class="guncat">Fake player</span><button id="mateAdd">Add</button><button id="mateBtn">Hurt</button><button id="mateKO">Knock out</button><button id="mateKill">Kill</button><button id="mateWalk">He stands still</button><button id="mateGone">Remove</button>
+    </div>
+      <div class="tools" id="hordeTools">
+        <button id="tikiArm">+1 in armour</button>
+        <button data-spawn="100">+100</button>
+        <button data-spawn="1000">+1,000</button>
+        <button data-spawn="5000">+5,000</button>
+        <button id="clearBtn">Clear</button>
+        <button data-view="heat">Heatmap</button>
+        <button data-view="arrows">Flow arrows</button>
+        <button data-view="mini">Minimap</button>
+        <button id="sepBtn">Separation</button>
+        <button id="walkBtn">Agents walk</button>
+        <button id="behBtn">Behaviours</button>
+        <button id="avoidBtn">Crowd avoidance</button>
+        <button id="sprintBtn">Sprinters</button>
+        <button id="ragBtn">Ragdolls</button>
+        <button id="liveBtn">Lively</button>
+        <button data-view="roles">Roles</button>
+      </div>
+      <div class="tools" id="clickTools" role="group" aria-label="What a click does">
+        <span class="sep">Click:</span>
+        <button data-click="kill" aria-pressed="true">Kill</button>
+        <button data-click="wound">Wound</button>
+        <button data-click="cut">Cut a limb</button>
+        <button data-click="behead">Behead</button>
+        <button data-click="blast">Blast</button>
+      </div>
+</div>
+<script src="movement.js"></script>
+<script src="particles.js"></script>
+<script src="maps.js"></script>
+<script src="pathfield.js"></script>
+<script src="nav.js"></script>
+<script src="horde.js"></script>
+<script src="hitbox.js"></script>
+<script src="health.js"></script>
+<script src="senses.js"></script>
+<script src="ragdoll.js"></script>
+<script src="stains.js"></script>
+<script src="glsprites.js"></script>
+<script src="gore.js"></script>
+<script src="lighting.js"></script>
+<script src="sounds.js"></script>
+<script src="audio.js"></script>
+<script src="voicedsp.js"></script>
+<script src="voice.js"></script>
+<script src="guns.js"></script>
+<script src="attachart.js"></script>
+<script src="attach.js"></script>
+<script src="meleeart.js"></script>
+<script src="melee.js"></script>
+<script src="items.js"></script>
+<script src="invui.js"></script>
+<script src="gunui.js"></script>
+<script src="healthui.js"></script>
+<script src="doors.js"></script>
+<script src="doorui.js"></script>
+<script src="boom.js"></script>
+<script src="squad.js"></script>
+<script src="props.js"></script>
+<script src="city.js"></script>
+<script src="propview.js"></script>
+<script src="build.js"></script>
+<script src="buildui.js"></script>
+<script src="optics.js"></script>
+<script src="floorart.js"></script>
+<script src="weather.js"></script>
+<script src="mapui.js"></script>
+<script src="console.js"></script>
+<script src="sprites.js"></script>
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,133 @@
+/*
+ * voice.js — voice chat you hear by distance. Your microphone, cleaned up (voicedsp.js), comes out of whoever is speaking,
+ * and gets to your ears the way every other sound does (Snd.live: distance, walls, the way round through a doorway, the
+ * ring of the room, your ears after a blast, under water while you're out cold).
+ *
+ * There is no other player yet, so the fake one says what you say: his mouth is where another player's voice will come out.
+ *
+ *   walkie   in your hand while you speak: everybody else who has one on them hears you, however far. Yours plays what
+ *            others send from anywhere in your bags. One lying on the ground plays it too, for whoever is near. It picks up everything
+ *            round it, not only the voice: shots, steps, zombies (Snd.taps), with the microphone on or off.
+ *   always   nothing waits for you to be loud enough: while the microphone is open, all of it goes out. Only the icon and the ears of
+ *            zombies and enemies depend on whether somebody is speaking
+ *   muted    by you (B, the button, voice mute), and nobody who is dead or unconscious can speak, whatever their microphone picks up
+ *   heard    C.noise(who, x, y, how far, by radio) a few times a second while somebody speaks: for zombies and enemies
+ */
+(function (global) {
+  'use strict';
+  const clamp = (v, a, b) => v < a ? a : v > b ? b : v, KEY = 'tikiVoice';
+  // a small loudspeaker, the dots of the picture in rows (# white, . black edge)
+  const ICON = ['...##....', '..###..#.', '#####.#.#', '#####..##', '#####..##', '#####.#.#', '..###..#.', '...##....'];
+  const NOICON = ['...##....', '..###....', '#####.#.#', '#####..#.', '#####..#.', '#####.#.#', '..###....', '...##....'];
+  function icon(off) {
+    let d = '', o = ''; (off ? NOICON : ICON).forEach((r, y) => [...r].forEach((c, x) => { if (c !== '#') return; d += `M${x + 1} ${y + 1}h1v1h-1z`; o += `M${x} ${y + 1}h3v1h-3zM${x + 1} ${y}h1v3h-1z`; }));
+    return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="11" height="10" viewBox="0 0 11 10" shape-rendering="crispEdges"><path fill="#000" d="${o}"/><path fill="${off ? '#ff6a5a' : '#fff'}" d="${d}"/></svg>`)}")`;
+  }
+
+  /** C: {Snd, me(), echo() the fake player, folk(), items() on the ground, has(w) a walkie anywhere on him, holds(w) in his hand, out(w) dead or unconscious, noise(w, x, y, r, radio), away()} */
+  function create(C) {
+    const Snd = C.Snd, set = {on: false, mic: '', out: '', mode: 'open', nr: true, echo: false, mute: false, vol: 100}; try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* storage may be off */ }
+    const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch (e) { /* storage may be off */ } };
+    let stream = null, src = null, dsp = null, soft = null, feed = null, run = 0, state = 'off', why = '', key = false, sim = null, dev = {mic: [], out: []}, now = 0, posT = 0, noiseT = 0, hadT = 0, hissT = 0, bangT = 0;
+    const heard = {speaking: false, loud: 0, level: 0}, mouths = new Map(), radios = new Map(), tx = new Map(), chains = new Map(), has = new Set(); let onChange = () => {};
+    const tell = (s, w = '') => { state = s; why = w; onChange(); };
+
+    // ---------------------------------------------------------------- the microphone
+    async function devices() { try { const L = await navigator.mediaDevices.enumerateDevices(); dev = {mic: L.filter(d => d.kind === 'audioinput' && d.deviceId), out: L.filter(d => d.kind === 'audiooutput' && d.deviceId)}; } catch (e) { dev = {mic: [], out: []}; } onChange(); }
+    function stop(s = 'off', w = '') {
+      run++; if (stream) for (const t of stream.getTracks()) { t.onended = null; t.stop(); } if (dsp && dsp.port) try { dsp.port.postMessage('stop'); } catch (e) {} for (const n of [src, dsp, feed]) if (n) try { n.disconnect(); } catch (e) {}
+      stream = src = dsp = soft = feed = null; for (const h of mouths.values()) Snd.hush(h.live); mouths.clear(); for (const c of chains.values()) c.fed = false; heard.speaking = false; heard.loud = heard.level = 0; tell(s, w);
+    }
+    async function start() {
+      if (state === 'asking') return; stop('asking'); const me = ++run; Snd.unlock(); const ctx = Snd.ctx;
+      if (!ctx || !global.navigator || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return tell('no', 'There is no microphone access here.');
+      const want = id => navigator.mediaDevices.getUserMedia({audio: Object.assign({echoCancellation: !!set.echo, noiseSuppression: false, autoGainControl: false, channelCount: 1}, id ? {deviceId: {exact: id}} : {})}); let s = null;
+      try { try { s = await want(set.mic); } catch (e) { if (!set.mic || !/Overconstrained|NotFound/.test(e.name)) throw e; s = await want(''); } }
+      catch (e) { if (me !== run) return; return tell('no', /NotAllowed|Security/.test(e.name) ? 'The microphone wasn\u2019t allowed.' : /NotFound|Overconstrained/.test(e.name) ? 'No microphone found.' : /NotReadable|Abort/.test(e.name) ? 'Another program is using the microphone.' : 'The microphone didn\u2019t start.'); }
+      if (me !== run) { for (const t of s.getTracks()) t.stop(); return; }
+      stream = s; for (const t of s.getTracks()) t.onended = () => stop('no', 'The microphone was unplugged.');
+      try {
+        src = ctx.createMediaStreamSource(s);
+        try { if (!ctx.voiceMod) ctx.voiceMod = ctx.audioWorklet.addModule('voicedsp.js'); await ctx.voiceMod; if (me !== run) return; dsp = new AudioWorkletNode(ctx, 'voice-dsp', {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit'}); dsp.port.onmessage = e => { [heard.speaking, heard.loud, heard.level] = e.data; }; dsp.port.postMessage({nr: set.nr}); }
+        catch (e) { if (me !== run) return; ctx.voiceMod = null; soft = new global.VoiceDSP(ctx.sampleRate); soft.nr = set.nr; dsp = ctx.createScriptProcessor(512, 1, 1); dsp.onaudioprocess = q => { soft.run(q.inputBuffer.getChannelData(0), q.outputBuffer.getChannelData(0)); heard.speaking = soft.speaking; heard.loud = soft.loud; heard.level = soft.level; }; }
+        feed = ctx.createGain(); feed.gain.value = 0; src.connect(dsp); dsp.connect(feed); const still = ctx.createGain(); still.gain.value = 0; feed.connect(still); still.connect(ctx.destination);           // (it only runs if it leads somewhere)
+      } catch (e) { return stop('no', 'The microphone didn\u2019t start.'); }
+      tell('on'); setOut(set.out, true); devices();
+    }
+    /** which loudspeakers or headphones the game plays through */
+    async function setOut(id, quiet) { const ctx = Snd.ctx; if (!ctx || !ctx.setSinkId) return false; if (quiet && !id) return true; try { await ctx.setSinkId(id); set.out = id; if (!quiet) save(); return true; } catch (e) { if (!quiet) why = 'That output didn\u2019t work.'; set.out = ''; onChange(); return false; } }
+
+    // ---------------------------------------------------------------- the radio: a narrow, driven sound with a breath of hiss
+    function makeRadio() {
+      const ctx = Snd.ctx, inn = ctx.createGain(), hp = ctx.createBiquadFilter(), hp2 = ctx.createBiquadFilter(), lp = ctx.createBiquadFilter(), mid = ctx.createBiquadFilter(), sh = ctx.createWaveShaper(), out = ctx.createGain(), hiss = ctx.createGain(); inn.gain.value = 0; hiss.gain.value = 0;
+      for (const f of [hp, hp2]) { f.type = 'highpass'; f.frequency.value = 480; } lp.type = 'lowpass'; lp.frequency.value = 2700; lp.Q.value = 0.9; mid.type = 'peaking'; mid.frequency.value = 1500; mid.gain.value = 6; mid.Q.value = 0.8;
+      const c = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; c[i] = Math.round(Math.tanh(x * 5) * 40) / 40 * 0.62; } sh.curve = c;
+      const n = ctx.sampleRate * 2, b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0); let k = 0; for (let i = 0; i < n; i++) { k = Math.max(0, k * 0.99 - 0.0001); if (Math.random() < 0.0001) k = 1; d[i] = (Math.random() * 2 - 1) * (0.5 + k); } const noise = ctx.createBufferSource(); noise.buffer = b; noise.loop = true;
+      inn.connect(hp); hp.connect(hp2); hp2.connect(mid); mid.connect(sh); noise.connect(hiss); hiss.connect(sh); sh.connect(lp); lp.connect(out); noise.start();
+      return {inn, out, hiss, end() { noise.stop(); for (const x of [inn, hp, hp2, mid, sh, noise, hiss, lp, out]) x.disconnect(); }};
+    }
+    const FX = {radioon: ['radio', 0.09, (t, r) => (t < 0.012 ? r() * 0.9 : 0) + (t > 0.02 ? r() * 0.22 * Math.exp(-(t - 0.02) * 30) : 0)], radiooff: ['radio', 0.2, (t, r) => (t < 0.13 ? r() * 0.34 : r() * 0.6 * Math.exp(-(t - 0.13) * 90))]};
+    const beep = (k, o) => { if (Snd.make && !Snd.has(k)) Snd.make(k, ...FX[k]); Snd.play(k, o); };
+
+    // ---------------------------------------------------------------- every frame
+    const gain = (n, v, t = 0.02) => n.gain.setTargetAtTime(v, Snd.ctx.currentTime, t);
+    /** the sound comes out here from now on */
+    function from(map, w, node, cls) { let h = map.get(w); if (!h && node && Snd.ctx) { h = {live: Snd.live(node, cls)}; map.set(w, h); } return h; }
+    function tick(dt) {
+      now += dt; const me = C.me(), mate = C.echo(), D = sim || heard, muted = C.out(me) || C.away() || set.mute, open = (sim || state === 'on') && !muted && (set.mode === 'open' || key), speaks = open && D.speaking;
+      if (feed) { const g = open ? 1 : 0; if (feed.want !== g) { feed.want = g; gain(feed, g, g ? 0.008 : 0.015); } }
+      if ((hadT -= dt) <= 0) { hadT = 0.25; has.clear(); for (const w of C.folk()) if (C.has(w)) has.add(w); }
+      const folk = C.folk(), mine = C.holds(me), mateOn = mate && !C.out(mate), says = new Set(), byRadio = mine && mateOn && has.has(mate) && !C.holds(mate); if (speaks) says.add(me);
+      if (speaks && mateOn && !byRadio) says.add(mate);             // (you're on the radio to him: then it comes out of his radio, not his mouth)
+      me.muted = set.mute && !C.out(me) && !!(sim || state === 'on') && D.speaking && (set.mode === 'open' || key);                 // talking to nobody
+      for (const w of folk) { w.talking = says.has(w); if (w.talking) w.talkLoud = D.loud; }
+      // who is sending: whoever has one in his hand. You, unless you're muted (or, holding B to talk, while you do)
+      const sends = w => C.holds(w) && !C.out(w) && (w !== me || !C.away() && !set.mute && (set.mode === 'open' || key));
+      for (const w of [me, mate]) if (w && sends(w)) { if (!tx.has(w)) squelch('radioon', w); tx.set(w, now + 0.15); } for (const [w, t] of tx) if (now > t || !folk.includes(w) || C.out(w) || !C.holds(w)) { tx.delete(w); squelch('radiooff', w); }
+      const spots = [];           // where it comes out: k whose radio, s who is sending
+      for (const s of tx.keys()) { for (const w of has) if (w !== s && !(tx.has(w) && w !== me)) spots.push({k: w, s, x: w.x, y: w.y, own: w === me, hand: C.holds(w)}); for (const g of C.items()) if (spots.length < 8) spots.push({k: g, s, x: g.x, y: g.y, hand: true}); }
+      if (speaks) hissT = now + 0.6;
+      if (Snd.ctx) {
+        const place = (posT -= dt) <= 0; if (place) posT = 0.06; const vol = Math.pow(set.vol / 100, 1.7) * 1.5, taps = [];
+        for (const s of tx.keys()) { let c = chains.get(s); if (!c) { c = makeRadio(); c.tap = {node: c.inn, heard: g => { if (g > 0.02) hissT = Math.max(hissT, now + 0.5); if (g > 0.25) bangT = now + 0.4; }}; c.inn.gain.value = 1; chains.set(s, c); } c.last = now; if (feed && !c.fed) { c.fed = true; feed.connect(c.inn); } Object.assign(c.tap, {x: s.x, y: s.y, own: s === me}); taps.push(c.tap); const hs = now < hissT ? 1 : 0; if (c.hs !== hs) { c.hs = hs; gain(c.hiss, hs ? 0.02 : 0.0015, 0.06); } }
+        Snd.taps = taps; for (const [s, c] of chains) if (now - c.last > 1.2) { if (c.fed && feed) try { feed.disconnect(c.inn); } catch (e) {} for (const [q, h] of radios) if (h.s === s) { Snd.hush(h.live); radios.delete(q); } const old = c; setTimeout(() => old.end(), 300); chains.delete(s); }
+        if (mateOn && feed) from(mouths, mate, feed, 'voice'); for (const [w, h] of mouths) { if (!folk.includes(w)) { Snd.hush(h.live); mouths.delete(w); continue; } const v = open && w === mate && mateOn && !byRadio ? vol : 0; if (place || h.v !== v) { Snd.place(h.live, w.x, w.y, v); h.v = v; } }
+        for (const s of spots) { let h = [...radios.values()].find(q => q.k === s.k && q.s === s.s); if (!h && chains.has(s.s)) { h = {live: Snd.live(chains.get(s.s).out, 'radio'), k: s.k, s: s.s}; radios.set(h, h); } if (h) h.spot = s; }
+        for (const h of radios.values()) { const s = spots.find(q => q.k === h.k && q.s === h.s); if (!s) { if (h.gone === undefined) { h.gone = now; Snd.place(h.live, h.spot.x, h.spot.y, 0, h.spot.own); } else if (now - h.gone > 0.8) { Snd.hush(h.live); radios.delete(h); } continue; } h.gone = undefined; if (place) Snd.place(h.live, s.x, s.y, vol * (s.own ? s.hand ? 0.62 : 0.45 : s.hand ? 1.1 : 0.75), s.own, s.hand ? 0 : 1900); }
+      }
+      // what the zombies and the enemies hear: 5 metres for a whisper, 14 for talking, 40 for a shout
+      if ((noiseT -= dt) <= 0 && (says.size || now < bangT && spots.length)) { noiseT = 0.3; const r = 70 + 620 * D.loud * D.loud; for (const w of says) C.noise(w, w.x, w.y, r, false); for (const s of spots) if (says.has(me) || now < bangT) C.noise(s.s, s.x, s.y, s.own && !s.hand ? 40 : 110, true, s.k); }
+      if (!says.size && now >= bangT) noiseT = Math.min(noiseT, 0.05);
+    }
+    const squelch = (k, w) => { if (!Snd.ctx) return; const v = set.vol / 100; if (w === C.me()) beep(k, {vol: 0.16 * v}); for (const q of has) if (q !== w) beep(k, q === C.me() ? {vol: 0.35 * v} : {x: q.x, y: q.y, vol: 0.7 * v}); for (const g of C.items()) beep(k, {x: g.x, y: g.y, vol: 0.7 * v}); };
+
+    const A = {
+      set, tick, start, stop, setOut, devices, ICON: icon(), NOICON: icon(true), get state() { return state; }, get why() { return why; }, get dev() { return dev; }, get heard() { return sim || heard; }, get sending() { return tx.size > 0; }, get senders() { return [...tx.keys()]; }, chains, get radios() { return radios; }, get mouths() { return mouths; }, get node() { return dsp; }, get soft() { return !!soft; },
+      set onChange(f) { onChange = f; }, get canOut() { return !!(global.AudioContext && AudioContext.prototype.setSinkId); },
+      turn(on) { set.on = !!on; save(); if (on) start(); else stop(); }, change(k, v) { set[k] = v; save(); if (k === 'nr') { if (dsp && dsp.port) dsp.port.postMessage({nr: v}); if (soft) soft.nr = v; } if ((k === 'mic' || k === 'echo') && state === 'on') start(); if (k === 'out') setOut(v); onChange(); },
+      /** the first click or key: on again if it was on last time */
+      wake() { if (set.on && state === 'off') start(); }, press(on) { key = on; }, mute(v) { set.mute = v === undefined ? !set.mute : !!v; save(); onChange(); return set.mute; }, get held() { return key; },
+      /** (tests) as if somebody spoke: {speaking, loud}, or null */
+      pretend(o) { sim = o; },
+    };
+    if (global.navigator && navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => { if (state === 'on') devices(); });
+    return A;
+  }
+
+  /** the settings, in a box in the corner of the game */
+  function panel(V, box, back) {
+    box.innerHTML = '<div class="vc-h"><b>Voice chat</b><button type="button" data-x aria-label="Close">Close</button></div><button type="button" class="vc-on" data-on></button><button type="button" data-mute></button><p data-why role="status"></p><label>Microphone<select data-mic></select></label><div class="vc-m" aria-hidden="true"><i></i></div><label>Speakers<select data-out></select></label><div class="vc-r" role="group" aria-label="When it listens"><button type="button" data-mode="open">Always on</button><button type="button" data-mode="hold">Hold B to talk</button></div><button type="button" data-nr></button><button type="button" data-echo></button><label class="vc-v">Voices<input type="range" min="0" max="100" data-vol2><output></output></label>';
+    const q = s => box.querySelector(s), on = q('[data-on]'), why = q('[data-why]'), mic = q('[data-mic]'), out = q('[data-out]'), nr = q('[data-nr]'), mute = q('[data-mute]'), echo = q('[data-echo]'), vol = q('[data-vol2]'), vo = q('.vc-v output'), bar = q('.vc-m i');
+    const fill = (sel, L, cur, first) => { const sig = L.map(d => d.deviceId + d.label).join('|') + first; if (sel.sig !== sig) { sel.sig = sig; sel.textContent = ''; const add = (v, t) => { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.appendChild(o); }; add('', first); L.forEach((d, i) => { if (d.deviceId !== 'default') add(d.deviceId, d.label || 'Device ' + (i + 1)); }); } sel.value = [...sel.options].some(o => o.value === cur) ? cur : ''; };
+    const show = () => {
+      on.textContent = V.state === 'on' ? 'Microphone on' : V.state === 'asking' ? 'Starting\u2026' : 'Turn the microphone on'; on.setAttribute('aria-pressed', String(V.state === 'on')); why.textContent = V.why; why.hidden = !V.why;
+      fill(mic, V.dev.mic, V.set.mic, 'System default'); fill(out, V.canOut ? V.dev.out : [], V.set.out, 'System default'); mic.disabled = !V.dev.mic.length; out.disabled = !(V.canOut && V.dev.out.length);
+      for (const b of box.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', String(b.dataset.mode === V.set.mode)); nr.textContent = 'Noise suppression: ' + (V.set.nr ? 'on' : 'off'); nr.setAttribute('aria-pressed', String(V.set.nr)); echo.textContent = 'Echo cancelling: ' + (V.set.echo ? 'on' : 'off'); echo.setAttribute('aria-pressed', String(!!V.set.echo)); mute.textContent = V.set.mute ? 'Muted' : V.set.mode === 'open' ? 'Mute (B)' : 'Mute'; mute.setAttribute('aria-pressed', String(!!V.set.mute)); vol.value = V.set.vol; vo.textContent = V.set.vol;
+    };
+    on.addEventListener('click', () => V.turn(V.state !== 'on')); mic.addEventListener('change', () => V.change('mic', mic.value)); out.addEventListener('change', () => V.change('out', out.value)); nr.addEventListener('click', () => V.change('nr', !V.set.nr)); echo.addEventListener('click', () => V.change('echo', !V.set.echo)); mute.addEventListener('click', () => V.mute()); vol.addEventListener('input', () => V.change('vol', +vol.value)); for (const b of box.querySelectorAll('[data-mode]')) b.addEventListener('click', () => V.change('mode', b.dataset.mode));
+    const P = {show, toggle(v) { box.hidden = v === undefined ? !box.hidden : !v; if (!box.hidden) { show(); on.focus({preventScroll: true}); } else back(); }, frame() { if (box.hidden) return; const h = V.heard, w = clamp(V.state === 'on' ? 1 + Math.log10(Math.max(1e-5, h.level)) / 3.4 : 0, 0, 1); bar.style.transform = `scaleX(${w.toFixed(3)})`; bar.className = h.speaking ? 'go' : ''; }};
+    q('[data-x]').addEventListener('click', () => P.toggle(false)); box.addEventListener('keydown', e => { if (e.key === 'Escape') P.toggle(false); e.stopPropagation(); }); for (const k of ['pointerdown', 'pointermove', 'pointerup', 'click', 'wheel', 'contextmenu', 'keyup']) box.addEventListener(k, e => e.stopPropagation());
+    V.onChange = () => { show(); if (P.also) P.also(); }; show(); return P;
+  }
+  global.Voice = {create, panel};
+})(typeof window !== 'undefined' ? window : globalThis);
