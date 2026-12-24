@@ -94,7 +94,7 @@
       startIntro, get intro() { return !!show; },
       update(dt) {
         if (!on) return; size(); if (show) { const [vw, vh, s] = A.view(), e = show.el; show.size(vw, vh); e.style.width = vw * s + 'px'; e.style.height = vh * s + 'px'; const t = t0 ? (performance.now() - t0) / 1000 : 0; show.frame(t); if (t > show.len) endIntro(false); return; }
-        if (art && first && !(sub2 = !sub2)) art.frame(clock += dt * 2); if (live) live(); if (who) { if (!drag) turn += dt; const q = turn % 7, dir = [0, 1, 3, 2][((Math.round(spin) + (q < 4 ? 0 : q < 5 ? 1 : q < 6 ? 2 : 3)) % 4 + 4) % 4]; /* mostly from the front */ A.drawLook(who, dir, turn, turnBare); } }};
+        if (art && first && !(sub2 = !sub2)) art.frame(clock += dt * 2, A.music && A.music.on === 'theme' && A.music.live !== false ? A.music.beat() : -1); if (live) live(); if (who) { if (!drag) turn += dt; const q = turn % 7, dir = [0, 1, 3, 2][((Math.round(spin) + (q < 4 ? 0 : q < 5 ? 1 : q < 6 ? 2 : 3)) % 4 + 4) % 4]; /* mostly from the front */ A.drawLook(who, dir, turn, turnBare); } }};
   }
   global.MainMenu = {create};
 })(typeof window !== 'undefined' ? window : globalThis);

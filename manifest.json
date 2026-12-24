@@ -1,7 +1,7 @@
 {
-"v": 4,
-"date": "2026-12-24 23:05",
-"label": "Tiki Invasion: studio intro, theme music, one Settings page with tabs",
+"v": 5,
+"date": "2026-12-24 23:14",
+"label": "The theme rebuilt round the game's own motif, quieter guitar; the tikis move to the beat",
 "files": {
 "attach.js": [
 "dfb58f7e4fbd0cb845e78e84f40b34f4d9cd8cbeafa202e2a270ad44bda8de8c",
@@ -120,8 +120,8 @@
 13377
 ],
 "mainmenu.js": [
-"7ecf24acc7444b32387e54c0714dd4ca12de7c1e5ca8a697df91edfc716ae413",
-19279
+"f123ae251cf66a3ce1b9cbeb2f3d53597d6ec284997421f68b4b861851390fa3",
+19362
 ],
 "maps.js": [
 "0ca2c1667cf695059f1f90ef6fd69d35993ee15d6eeda59b834a7ba20a757db6",
@@ -144,15 +144,15 @@
 1634
 ],
 "music.js": [
-"ac60c80cc13a7d57c2dd6e6296c11ec313ff8b734215d174afec124297dc3e88",
-2435
+"ea3f487d99efe59b348704792c17f68340e5558422b195ab34a9d8f02b0713b3",
+2754
 ],
 "music/intro.mp3": [
-"b45f174e647db447f968a63b9be362435003dcc0eec7c48ef2eeb04db5850e55",
+"2025b999b6be60163ec6093e78cb76884f8746240fd3676190af528d336680e8",
 113416
 ],
 "music/theme.mp3": [
-"255e6858a6bcb7329cdc380f8f32adfba667537d2cf3ab1a6446f781ec5a86d5",
+"dc6115fa8e284897831ae093ce67b9620b2245be9af419de2cd291c5ad39e273",
 1344200
 ],
 "nav.js": [
@@ -208,8 +208,8 @@
 31181
 ],
 "title.js": [
-"1a8dbe9a7b130665bda8ed924cb7358a6dbb14c2ebf580376d7cb0c6a6d87363",
-31358
+"428117e4f713ccf47a415a7ffcb26980e187577ab3fecb5364f6c4728ce3576c",
+32446
 ],
 "voice.js": [
 "77af011072ae342fee72e6a817e17206cc9f57ce22db7d3bab6687651ccd2881",
