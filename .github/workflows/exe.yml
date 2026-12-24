@@ -32,7 +32,7 @@ jobs:
         shell: pwsh
         working-directory: desktop
         run: |
-          $dir = "$env:RUNNER_TEMP\Tiki Zombies here"
+          $dir = "$env:RUNNER_TEMP\Tiki Invasion here"
           $setup = (Get-ChildItem "dist/$env:CH/*Setup.exe")[0].FullName
           Start-Process $setup -ArgumentList '/S', "/D=$dir" -Wait
           Start-Sleep 5
@@ -46,6 +46,7 @@ jobs:
         working-directory: desktop
         env: {GH_TOKEN: "${{ github.token }}"}
         run: |
-          gh release view exe >/dev/null 2>&1 || gh release create exe --prerelease --title "Tiki Zombies" --notes "Installers. The game updates itself every time it starts."
+          gh release view exe >/dev/null 2>&1 || gh release create exe --prerelease --title "Tiki Invasion" --notes "Installers. The game updates itself every time it starts."
+          gh release edit exe --title "Tiki Invasion"
           rm -f dist/$CH/builder-debug.yml
           gh release upload exe dist/$CH/*.exe dist/$CH/*.blockmap dist/$CH/*.yml --clobber

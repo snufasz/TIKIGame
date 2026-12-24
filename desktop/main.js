@@ -1,6 +1,8 @@
 /* The game's exe: a window, the newest files (updater.js), and the few things a web page can't do by itself. */
 const {app, BrowserWindow, protocol, net, session, ipcMain, shell, Menu} = require('electron'); const path = require('path'), fs = require('fs'), {pathToFileURL} = require('url'); const {Updater} = require('./updater');
 const CONF = {...JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'))}, TEST = CONF.channel === 'test', TITLE = CONF.name;
+// (it was called Tiki Zombies: what somebody already had goes along with the new name)
+if (!process.env.TIKI_DATA) { const a = app.getPath('appData'), was = path.join(a, TITLE.replace('Invasion', 'Zombies')), is = path.join(a, TITLE); if (was !== is && fs.existsSync(was) && !fs.existsSync(is)) try { fs.renameSync(was, is); } catch (e) { /* starts afresh */ } }
 app.setName(TITLE); if (process.env.TIKI_DATA) app.setPath('userData', process.env.TIKI_DATA);
 app.commandLine.appendSwitch('ignore-gpu-blocklist'); app.commandLine.appendSwitch('force_high_performance_gpu'); app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required'); app.commandLine.appendSwitch('disable-background-timer-throttling'); app.commandLine.appendSwitch('disable-renderer-backgrounding');
 protocol.registerSchemesAsPrivileged([{scheme: 'tiki', privileges: {standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true}}]);

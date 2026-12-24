@@ -1,8 +1,8 @@
 {
-  "name": "tiki-zombies",
-  "version": "1.0.0",
-  "description": "Tiki Zombies",
-  "author": "Tiki Zombies",
+  "name": "tiki-invasion",
+  "version": "1.0.1",
+  "description": "Tiki Invasion",
+  "author": "Tiki Invasion",
   "main": "main.js",
   "private": true,
   "scripts": {
