@@ -1,0 +1,41 @@
+# makes the Windows installer of the test build, tries it, and puts it in the "exe" release
+name: exe
+on:
+  workflow_dispatch:
+    inputs:
+      channel: {description: 'test or stable', default: test}
+  push:
+    branches: [main]
+    paths: ['desktop/**', '.github/workflows/exe.yml']
+permissions: {contents: write}
+concurrency: {group: exe, cancel-in-progress: true}
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env: {CH: "${{ inputs.channel || 'test' }}"}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: "${{ inputs.channel || 'test' }}", path: desktop/bundled}
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - run: npm ci --no-audit --no-fund
+        working-directory: desktop
+      - run: node build.js ${{ env.CH }}
+        working-directory: desktop
+      - name: does it start?
+        shell: bash
+        working-directory: desktop
+        run: node smoke.js "$(ls dist/$CH/win-unpacked/Tiki*.exe | head -1)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: smoke, path: desktop/smoke.png, if-no-files-found: ignore}
+      - name: release
+        shell: bash
+        working-directory: desktop
+        env: {GH_TOKEN: "${{ github.token }}"}
+        run: |
+          gh release view exe >/dev/null 2>&1 || gh release create exe --prerelease --title "Tiki Zombies" --notes "Installers. The game updates itself every time it starts."
+          rm -f dist/$CH/builder-debug.yml
+          gh release upload exe dist/$CH/*.exe dist/$CH/*.blockmap dist/$CH/*.yml --clobber

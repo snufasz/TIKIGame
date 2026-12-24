@@ -1,0 +1,7 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Tiki Zombies</title><style>
+html,body{margin:0;height:100%;background:#0d130f;color:#e8ead9;font:16px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
+main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
+img{width:132px;height:132px;image-rendering:pixelated}p{margin:0;min-height:22px;color:#aab39b}
+div{width:260px;height:6px;background:#1f2a20}i{display:block;height:100%;width:0;background:#f0a23c}
+</style></head><body><main><img src="icon.png" alt=""><p id="t"></p><div id="b" style="visibility:hidden"><i id="i"></i></div></main>
+<script>const show=s=>{if(!s)return;document.getElementById('t').textContent=s.text||'';const b=document.getElementById('b');b.style.visibility=s.k===null||s.k===undefined?'hidden':'visible';document.getElementById('i').style.width=Math.round((s.k||0)*100)+'%'};tiki.onStart(show);tiki.info().then(i=>i&&show(i.start))</script></body></html>
