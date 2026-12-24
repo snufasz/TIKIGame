@@ -53,6 +53,9 @@
   const GROUP_CLASS = {sup: 'sup', fire: 'gun', hitwall: 'impact', hitmetal: 'impact', hitbody: 'body', swing: 'act', melee: 'body', parry: 'act', door: 'body', boom: 'boom', hiss: 'act', groan: 'groan', gore: 'gore', drip: 'drip', step: 'step', reload: 'foley', equip: 'foley', foley: 'foley', ui: 'ui', item: 'item', mouth: 'mouth', act: 'act', vox: 'vox', self: 'self'};
   // levels of each bus (gunshots all sit at one level, well above everything else)
   const BUS = {groan: 0.8, gun: 0.66, blast: 1.05, impact: 1, gore: 0.95, step: 0.4, foley: 0.68, synth: 0.6, ui: 0.9, item: 0.95, act: 1, self: 0.9, voice: 1};
+  // the sounds you can set the level of, each some of the buses: [key, name, what to play to hear how loud that is, how]
+  const KINDS = [['fight', 'Weapons and hits', 'g17fire', {vol: 0.5}], ['zombies', 'Zombies', 'zombieidle', {}], ['world', 'World and weather', 'concretestep', {}], ['voice', 'Voice chat'], ['ui', 'Menus', 'uipick', {}]];
+  const KIND = {gun: 'fight', synth: 'fight', foley: 'fight', blast: 'fight', impact: 'fight', gore: 'fight', act: 'fight', groan: 'zombies', step: 'world', item: 'world', self: 'world', voice: 'voice', ui: 'ui'};
   const GUN_WET = 1.7;                                  // (rooms and echo tails are fed past the bus: turned up to match the guns)
   // the reverbs: [ring time s, first reflections spread s, brightness]
   const ROOMS = [[0.42, 0.012, 0.6], [0.95, 0.03, 0.45], [1.8, 0.05, 0.35], [2.8, 0.09, 0.18]];
@@ -180,12 +183,18 @@
       this.ctx = null; this.buf = {}; this.sets = {}; this.ready = false; this.loading = false; this.muted = false; this.userMuted = false;
       this.listener = {x: 0, y: 0}; this.A = new Acoustics(); this.voices = []; this.lastPick = {}; this.recent = [];
       this.stats = {played: 0, culled: 0, voices: 0, stolen: 0, merged: 0, decoded: 0, failed: 0};
-      this.shapers = {}; this.volume = 1;
+      this.shapers = {}; this.volume = 1; this.levels = {}; this.mix = {}; for (const [k] of KINDS) { this.levels[k] = 100; this.mix[k] = 1; } this.KINDS = KINDS;
     }
     setMap(m) { this.A.setMap(m.mw, m.mh, m.solid, m.tile || 16); }
     setListener(x, y) { this.listener.x = x; this.listener.y = y; if (this.A.solid) this.A.computeField(x, y); }
     /** 0..100. Halfway sounds half as loud (ears don't hear in straight lines) */
     setVolume(v) { this.level = Math.max(0, Math.min(100, Math.round(v))); this.volume = Math.pow(this.level / 100, 1.7); if (this.out && !this.muted) this.out.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.03); }
+    /** 0..100 for one kind of sound (KINDS), on top of the volume */
+    kind(k) { return this.levels[k]; }
+    setKind(k, v) {
+      if (!(k in this.levels)) return; this.levels[k] = Math.max(0, Math.min(100, Math.round(v))); this.mix[k] = Math.pow(this.levels[k] / 100, 1.7); if (!this.bus) return; const t = this.ctx.currentTime;
+      for (const b in this.bus) if (KIND[b] === k) this.bus[b].gain.setTargetAtTime(BUS[b] * this.mix[k], t, 0.03); if (k === 'world') this.clean.gain.setTargetAtTime(this.mix[k], t, 0.03);
+    }
     setMuted(on) { this.muted = !!on; if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03); }
     /** start the sound engine (call from a key press or click) and load the bank */
     unlock(useCtx) {
@@ -216,7 +225,7 @@
       this.earGain = ctx.createGain(); this.earGain.gain.value = 1; this.lim = lim;
       pixels(this.master, this.ear); this.clean = ctx.createGain(); this.clean.connect(this.ear); this.ear.connect(this.earGain); this.earGain.connect(this.out); this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.5; this.dullGain = ctx.createGain(); this.dullGain.gain.value = 1; this.out.connect(this.dull); this.dull.connect(this.dullGain); this.dullGain.connect(lim); if (this.isNumb) this.numb(true); lim.connect(ctx.destination);
       this.bus = {};
-      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k]; g.connect(this.master); this.bus[k] = g; }
+      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world;
       // blasts skip your ears closing (that is what closes them) and are driven a little: full and rough, not just peaks
       { const d = ctx.createWaveShaper(), c = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i / 1024 - 1) * 1.7; c[i] = Math.tanh(x) / Math.tanh(1.7); } d.curve = c; this.bus.blast.disconnect(); this.bus.blast.connect(d); pixels(d, this.out); }
       // rooms: made-up impulse responses (decaying noise, duller as it rings), small to huge
@@ -375,6 +384,7 @@
       const v = {key, t0: now, srcs: [], nodes: [], end: 0, keep: !!o.follow, live: o.follow ? {cls, vol, br: []} : null};
       const t0 = now + (o.delay || 0), part = {offset: o.offset || 0, dur: o.dur, loop: o.loop};
       const bus = this.bus[C.bus] || this.bus.foley;
+      const room = this.mix[KIND[C.bus] || 'fight']; if (room < 1) P.verb = P.verb.map(w => w * room);          // (rooms ring past the bus)
       const shaper = P.far > 0.05 ? this._shaper(1 + P.far * 1.2) : null;
       let first = true;
       for (const br of P.branches) {
@@ -448,7 +458,7 @@
     _ring(k, secs, t0) {
       const ctx = this.ctx; if (this.ringing) { try { this.ringing.gain.cancelScheduledValues(t0); this.ringing.gain.linearRampToValueAtTime(0, t0 + 0.1); } catch (e) {} }
       if (this.muted) return;
-      const out = ctx.createGain(), top = 0.012 + 0.04 * k; out.gain.setValueAtTime(0.0001, t0); out.gain.linearRampToValueAtTime(top, t0 + 0.25); out.gain.setValueAtTime(top, t0 + 0.25 + secs * 0.2); out.gain.exponentialRampToValueAtTime(0.0002, t0 + secs * 1.15);
+      const out = ctx.createGain(), top = Math.max(1e-4, (0.012 + 0.04 * k) * this.mix.world); out.gain.setValueAtTime(0.0001, t0); out.gain.linearRampToValueAtTime(top, t0 + 0.25); out.gain.setValueAtTime(top, t0 + 0.25 + secs * 0.2); out.gain.exponentialRampToValueAtTime(0.0002, t0 + secs * 1.15);
       const base = 3300 + Math.random() * 900, nodes = [out];
       for (const [f, a] of [[base, 1], [base * 1.0045, 0.7], [base * 1.51, 0.28]]) { const o = ctx.createOscillator(), g = ctx.createGain(); o.type = 'sine'; o.frequency.value = f; o.frequency.linearRampToValueAtTime && o.frequency.linearRampToValueAtTime(f * 0.985, t0 + secs * 1.2); g.gain.value = a; o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + secs * 1.2); nodes.push(o, g); if (a === 1) o.onended = () => { for (const n of nodes) { try { n.disconnect(); } catch (e) {} } if (this.ringing === out) this.ringing = null; }; }
       out.connect(this.out); this.ringing = out;

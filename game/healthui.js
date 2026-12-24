@@ -10,9 +10,9 @@
   const PN = {head: 'Head', torso: 'Chest', armL: 'Right arm', armR: 'Left arm', legL: 'Right leg', legR: 'Left leg'};
   // your own sprite (the plain body, facing you), big: each part goes red the more it's hurt, and blinks while it bleeds
   function drawFigure(g, F, who, t) {
-    const {w, h, map, codes} = F;
-    if (!F.px) {
-      try { const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d'); q.drawImage(F.img, 0, 0, w, h, 0, 0, w, h); F.px = q.getImageData(0, 0, w, h); F.part = {}; for (const p in codes) F.part[codes[p][0]] = p; } catch (e) { return; }
+    const {w, h, map, codes} = F, L = F.look ? F.look(who) : null, im = L ? L.c : F.img;
+    if (!F.px || F.from !== im) {
+      try { F.from = im; const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d'); q.drawImage(im, 0, 0, w, h, 0, 0, w, h); F.px = q.getImageData(0, 0, w, h); F.part = {}; for (const p in codes) F.part[codes[p][0]] = p; } catch (e) { return; }
     }
     const out = g.createImageData(w, h), s = F.px.data, d = out.data, blink = Math.floor(t * 2.5) % 2;
     for (let k = 0; k < w * h; k++) {

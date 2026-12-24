@@ -1,7 +1,7 @@
 {
-"v": 2,
-"date": "2026-12-24 21:58",
-"label": "Main menu, character, options and settings; no more web buttons; fills the whole screen",
+"v": 3,
+"date": "2026-12-24 22:31",
+"label": "A real main menu; scars, eyes, brows, facial hair and paint; no human skin colours; sound levels; the mouse no longer gets stuck while firing",
 "files": {
 "attach.js": [
 "dfb58f7e4fbd0cb845e78e84f40b34f4d9cd8cbeafa202e2a270ad44bda8de8c",
@@ -12,8 +12,8 @@
 6911
 ],
 "audio.js": [
-"260a03a9d580504f4058381c03c71c017954e6f913558231f867e7b154f7409c",
-41564
+"e6463b341c093c8a28e22cc700327fef7ecad8595ce6e8771767b5fb911bc9b9",
+43009
 ],
 "boom.js": [
 "19c78b555747c7a9a8ef9bbcd3d27c0c5ea547d0eeac37cf93e6c6cf2c717ff0",
@@ -56,8 +56,8 @@
 7524
 ],
 "game.js": [
-"cecdfe0efcf96dab838bb16d7b71947d87d46eac69d27fb576791982e1d27277",
-608830
+"71b190ae69ba6ce2356437ee8d2f13accb474b385b9eb90301916123f9a1ef70",
+611233
 ],
 "glsprites.js": [
 "171f91f9f6516537545cff21b7fba5e3633764ed7a0c332f608a754636e943c6",
@@ -84,8 +84,8 @@
 13074
 ],
 "healthui.js": [
-"4ee81f2a79e6f78a75d5e74ecaacf5c4b81c3af121ea0adeb13f941836ac1c5f",
-19206
+"ce0b961e650363c6c207cac38436722627cfb1f43cab51f1c48ac28e70cf2e15",
+19288
 ],
 "hitbox.js": [
 "30f43f58b4b8e3bea136023967dd237dc90bb5dcd484c2bf32fa9904ca04cd2f",
@@ -96,8 +96,8 @@
 78441
 ],
 "index.html": [
-"391696f60b3bdbc8f99c235fde078a107bd05fb073e9068e938e007862405d8f",
-64287
+"0848a6c0b56eda77837be2a1607663a270534c0853b9a91808252b4a909d8efa",
+64362
 ],
 "invui.css": [
 "9803bc2392451926214d27146320da261ca9eee65e7657b8fe4cd38d38b4739d",
@@ -116,12 +116,12 @@
 18349
 ],
 "looks.js": [
-"bb6e08d150d7b3898101538daf9732ec78f4bf45de41e77167710aca88198c9b",
-7120
+"a00c4efcc404dea1a47c6165ab0a7cb52482278b9a4ce54e69577ed1c5930a52",
+13377
 ],
 "mainmenu.js": [
-"08353fe79ec9d24bfd56fa39e29acca6da20885c2879ad87b002a0948ddfee40",
-14427
+"2dcc5b337d33f7b3a3772d00355e045329c01ae8936ca5a2b94e558c53f42dc8",
+16647
 ],
 "maps.js": [
 "0ca2c1667cf695059f1f90ef6fd69d35993ee15d6eeda59b834a7ba20a757db6",
@@ -194,6 +194,10 @@
 "stains.js": [
 "8250d14f2efbc66d227ad3cda22ae88bc417f638c67273de1a1a5a027fa14d2d",
 31181
+],
+"title.js": [
+"c87a13df084ff96d71d5b58a484bce7c2e6181a5b33812d135567d5a8a7764e8",
+20325
 ],
 "voice.js": [
 "77af011072ae342fee72e6a817e17206cc9f57ce22db7d3bab6687651ccd2881",

@@ -40,7 +40,7 @@ button:focus-visible,.screen:focus-visible{outline:3px solid var(--accent);outli
 .screen .adsvig{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 78% 74% at 50% 50%,transparent 55%,rgba(0,0,0,.28) 82%,rgba(0,0,0,.55) 100%)}
 .stage.popout .screen:focus-visible{outline:0}
 .stage.popout{position:fixed;inset:0;z-index:1000;border:0;border-radius:0;background:#000;display:flex;align-items:center;justify-content:center}
-body.popped{overflow:hidden;background:#000}body.popped .band{visibility:hidden}body.popped .stage{visibility:visible}
+body.popped{overflow:hidden;user-select:none;-webkit-user-select:none;background:#000}body.popped .band{visibility:hidden}body.popped .stage{visibility:visible}
 .screen.nohints .iv-hints{display:none}
 .vol{display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:15px;white-space:nowrap;cursor:default}.vol input{width:130px;accent-color:var(--accent);cursor:pointer}.vol output{min-width:2.2em;font-variant-numeric:tabular-nums}
 .screen .vol{position:absolute;left:10px;bottom:8px;z-index:50;color:#fff;background:rgba(0,0,0,.8);padding:2px 10px;font:400 14px/1.3 ui-monospace,Menlo,Consolas,monospace}.screen .vol[hidden]{display:none}.screen .vol input{accent-color:#fff}
@@ -376,6 +376,7 @@ body.popped{overflow:hidden;background:#000}body.popped .band{visibility:hidden}
 <script src="mapui.js"></script>
 <script src="console.js"></script>
 <script src="looks.js"></script>
+<script src="title.js"></script>
 <script src="mainmenu.js"></script>
 <script src="sprites.js"></script>
 <script src="game.js"></script>
