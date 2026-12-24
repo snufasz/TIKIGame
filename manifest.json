@@ -1,7 +1,7 @@
 {
-"v": 3,
-"date": "2026-12-24 22:31",
-"label": "A real main menu; scars, eyes, brows, facial hair and paint; no human skin colours; sound levels; the mouse no longer gets stuck while firing",
+"v": 4,
+"date": "2026-12-24 23:05",
+"label": "Tiki Invasion: studio intro, theme music, one Settings page with tabs",
 "files": {
 "attach.js": [
 "dfb58f7e4fbd0cb845e78e84f40b34f4d9cd8cbeafa202e2a270ad44bda8de8c",
@@ -12,8 +12,8 @@
 6911
 ],
 "audio.js": [
-"e6463b341c093c8a28e22cc700327fef7ecad8595ce6e8771767b5fb911bc9b9",
-43009
+"5c9099ed2c49432b7012fccfcbaedd854e7b3337a831dbeb7a89fe0e9c180998",
+43259
 ],
 "boom.js": [
 "19c78b555747c7a9a8ef9bbcd3d27c0c5ea547d0eeac37cf93e6c6cf2c717ff0",
@@ -56,8 +56,8 @@
 7524
 ],
 "game.js": [
-"71b190ae69ba6ce2356437ee8d2f13accb474b385b9eb90301916123f9a1ef70",
-611233
+"b01206711336075aa9d3f8d9be1c1e99c929d9ecda0d84ac0075215d7d9874ad",
+611200
 ],
 "glsprites.js": [
 "171f91f9f6516537545cff21b7fba5e3633764ed7a0c332f608a754636e943c6",
@@ -96,8 +96,8 @@
 78441
 ],
 "index.html": [
-"0848a6c0b56eda77837be2a1607663a270534c0853b9a91808252b4a909d8efa",
-64362
+"ded9742f04b04b0ecfbb15378fb141d9e023d76562306cab5c5244a6246b9bff",
+64395
 ],
 "invui.css": [
 "9803bc2392451926214d27146320da261ca9eee65e7657b8fe4cd38d38b4739d",
@@ -120,8 +120,8 @@
 13377
 ],
 "mainmenu.js": [
-"2dcc5b337d33f7b3a3772d00355e045329c01ae8936ca5a2b94e558c53f42dc8",
-16647
+"7ecf24acc7444b32387e54c0714dd4ca12de7c1e5ca8a697df91edfc716ae413",
+19279
 ],
 "maps.js": [
 "0ca2c1667cf695059f1f90ef6fd69d35993ee15d6eeda59b834a7ba20a757db6",
@@ -142,6 +142,18 @@
 "movement.js": [
 "202d387082bb6b1e37e26cc217def109e9f06a11a26d6eee4c6172d7397b5e94",
 1634
+],
+"music.js": [
+"ac60c80cc13a7d57c2dd6e6296c11ec313ff8b734215d174afec124297dc3e88",
+2435
+],
+"music/intro.mp3": [
+"b45f174e647db447f968a63b9be362435003dcc0eec7c48ef2eeb04db5850e55",
+113416
+],
+"music/theme.mp3": [
+"255e6858a6bcb7329cdc380f8f32adfba667537d2cf3ab1a6446f781ec5a86d5",
+1344200
 ],
 "nav.js": [
 "b338b1db93392692e19950ab8049a937aacd8418d05328a4d5fe946d0446e1bd",
@@ -196,8 +208,8 @@
 31181
 ],
 "title.js": [
-"c87a13df084ff96d71d5b58a484bce7c2e6181a5b33812d135567d5a8a7764e8",
-20325
+"1a8dbe9a7b130665bda8ed924cb7358a6dbb14c2ebf580376d7cb0c6a6d87363",
+31358
 ],
 "voice.js": [
 "77af011072ae342fee72e6a817e17206cc9f57ce22db7d3bab6687651ccd2881",

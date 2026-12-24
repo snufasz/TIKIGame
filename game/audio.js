@@ -54,7 +54,7 @@
   // levels of each bus (gunshots all sit at one level, well above everything else)
   const BUS = {groan: 0.8, gun: 0.66, blast: 1.05, impact: 1, gore: 0.95, step: 0.4, foley: 0.68, synth: 0.6, ui: 0.9, item: 0.95, act: 1, self: 0.9, voice: 1};
   // the sounds you can set the level of, each some of the buses: [key, name, what to play to hear how loud that is, how]
-  const KINDS = [['fight', 'Weapons and hits', 'g17fire', {vol: 0.5}], ['zombies', 'Zombies', 'zombieidle', {}], ['world', 'World and weather', 'concretestep', {}], ['voice', 'Voice chat'], ['ui', 'Menus', 'uipick', {}]];
+  const KINDS = [['music', 'Music'], ['fight', 'Weapons and hits', 'g17fire', {vol: 0.5}], ['zombies', 'Zombies', 'zombieidle', {}], ['world', 'World and weather', 'concretestep', {}], ['voice', 'Voice chat'], ['ui', 'Menus', 'uipick', {}]];
   const KIND = {gun: 'fight', synth: 'fight', foley: 'fight', blast: 'fight', impact: 'fight', gore: 'fight', act: 'fight', groan: 'zombies', step: 'world', item: 'world', self: 'world', voice: 'voice', ui: 'ui'};
   const GUN_WET = 1.7;                                  // (rooms and echo tails are fed past the bus: turned up to match the guns)
   // the reverbs: [ring time s, first reflections spread s, brightness]
@@ -193,7 +193,7 @@
     kind(k) { return this.levels[k]; }
     setKind(k, v) {
       if (!(k in this.levels)) return; this.levels[k] = Math.max(0, Math.min(100, Math.round(v))); this.mix[k] = Math.pow(this.levels[k] / 100, 1.7); if (!this.bus) return; const t = this.ctx.currentTime;
-      for (const b in this.bus) if (KIND[b] === k) this.bus[b].gain.setTargetAtTime(BUS[b] * this.mix[k], t, 0.03); if (k === 'world') this.clean.gain.setTargetAtTime(this.mix[k], t, 0.03);
+      for (const b in this.bus) if (KIND[b] === k) this.bus[b].gain.setTargetAtTime(BUS[b] * this.mix[k], t, 0.03); if (k === 'music') this.tune.gain.setTargetAtTime(0.8 * this.mix.music, t, 0.03); if (k === 'world') this.clean.gain.setTargetAtTime(this.mix[k], t, 0.03);
     }
     setMuted(on) { this.muted = !!on; if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03); }
     /** start the sound engine (call from a key press or click) and load the bank */
@@ -225,7 +225,7 @@
       this.earGain = ctx.createGain(); this.earGain.gain.value = 1; this.lim = lim;
       pixels(this.master, this.ear); this.clean = ctx.createGain(); this.clean.connect(this.ear); this.ear.connect(this.earGain); this.earGain.connect(this.out); this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.5; this.dullGain = ctx.createGain(); this.dullGain.gain.value = 1; this.out.connect(this.dull); this.dull.connect(this.dullGain); this.dullGain.connect(lim); if (this.isNumb) this.numb(true); lim.connect(ctx.destination);
       this.bus = {};
-      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world;
+      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world; this.tune = ctx.createGain(); this.tune.gain.value = 0.8 * this.mix.music; this.tune.connect(this.out);          // (music: straight to the volume)
       // blasts skip your ears closing (that is what closes them) and are driven a little: full and rough, not just peaks
       { const d = ctx.createWaveShaper(), c = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i / 1024 - 1) * 1.7; c[i] = Math.tanh(x) / Math.tanh(1.7); } d.curve = c; this.bus.blast.disconnect(); this.bus.blast.connect(d); pixels(d, this.out); }
       // rooms: made-up impulse responses (decaying noise, duller as it rings), small to huge

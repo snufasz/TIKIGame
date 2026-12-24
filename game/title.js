@@ -16,11 +16,15 @@
     T: ['###########', '###########', '###########', '#...###...#', '....###....', '....###....', '....###....', '....###....', '....###....', '....###....', '....###....', '...#####...', '...#####...'],
     I: ['#######', '#######', '..###..', '..###..', '..###..', '..###..', '..###..', '..###..', '..###..', '..###..', '..###..', '#######', '#######'],
     K: ['####...####', '####..####.', '.###.####..', '.#######...', '.######....', '.#####.....', '.#####.....', '.######....', '.#######...', '.###.####..', '.###..####.', '####...####', '####...####'],
+    N: ['####...####', '#####..####', '#####...###', '######..###', '######..###', '#######.###', '###.###.###', '###.#######', '###..######', '###..######', '###...#####', '####..#####', '####...####'],
+    V: ['####...####', '####...####', '.###...###.', '.###...###.', '.###...###.', '.####.####.', '..###.###..', '..###.###..', '..#######..', '...#####...', '...#####...', '....###....', '....###....'],
+    A: ['...#####...', '...#####...', '..#######..', '..###.###..', '..###.###..', '.####.####.', '.###...###.', '.#########.', '.#########.', '###########', '###.....###', '####...####', '####...####'],
+    L: ['####......', '####......', '.###......', '.###......', '.###......', '.###......', '.###......', '.###......', '.###....##', '.###....##', '##########', '##########', '##########'],
+    P: ['#########..', '##########.', '.##########', '.###....###', '.###....###', '.##########', '.#########.', '.########..', '.###.......', '.###.......', '.###.......', '#####......', '#####......'],
     Z: ['###########', '###########', '###########', '#.....#####', '.....####..', '....####...', '...####....', '..####.....', '.####......', '#####.....#', '###########', '###########', '###########'],
+    U: ['####...####', '####...####', '.###...###.', '.###...###.', '.###...###.', '.###...###.', '.###...###.', '.###...###.', '.###...###.', '.####.####.', '.#########.', '..#######..', '...#####...'],
+    D: ['#########..', '##########.', '.###...####', '.###....###', '.###....###', '.###....###', '.###....###', '.###....###', '.###....###', '.###....###', '.###...####', '##########.', '#########..'],
     O: ['..#######..', '.#########.', '###########', '####...####', '###.....###', '###.....###', '###.....###', '###.....###', '###.....###', '####...####', '###########', '.#########.', '..#######..'],
-    M: ['####...####', '####...####', '#####.#####', '###########', '###########', '###.###.###', '###.###.###', '###..#..###', '###.....###', '###.....###', '###.....###', '####...####', '####...####'],
-    B: ['#########..', '##########.', '.##########', '.###....###', '.###....###', '.#########.', '.########..', '.#########.', '.###....###', '.###....###', '.##########', '##########.', '#########..'],
-    E: ['##########', '##########', '.#########', '.###....##', '.###......', '.#######..', '.#######..', '.#######..', '.###......', '.###....##', '.#########', '##########', '##########'],
     S: ['..########.', '.##########', '###########', '####....###', '#####......', '.########..', '..########.', '...########', '......#####', '###....####', '###########', '##########.', '.########..'],
   };
   /** a word as a set of filled pixels, k times as big, with the stairs taken off its corners */
@@ -48,13 +52,66 @@
       const n = soft(x + seed * 3, 7, 5); if (n < 0.42) continue; for (let y = 0; y < h; y++) if (f(x, y) && !f(x, y - 1)) { const L = Math.round((n - 0.36) * 11 + at(x, y) * 3); for (let q = 0; q < L && f(x, y + q); q++) px(x, y + q, q === 0 ? moss[0] : q === L - 1 ? moss[2] : moss[1]); }
     }
   }
+  const wood = Object.assign(['#ffd569', '#f8ba42', '#ea9a30', '#d67c26', '#b9601f'], {light: '#fff0ad', dark: '#8a3f16', low: '#a9541b'}), bone = Object.assign(['#f4ecd3', '#e6dfbd', '#cfd0a0', '#b0bd84', '#8ea56b'], {light: '#fffbe9', dark: '#5a6f42', low: '#7c935c'});
   let nameC = null;
   function logo() {
-    if (nameC) return nameC; const A = word('TIKI', 2, 2), B = word('ZOMBIES', 3, 1), c = mk(B.w + 12, A.h + B.h + 20), g = c.getContext('2d');
-    const wood = Object.assign(['#ffd569', '#f8ba42', '#ea9a30', '#d67c26', '#b9601f'], {light: '#fff0ad', dark: '#8a3f16', low: '#a9541b'}), bone = Object.assign(['#f4ecd3', '#e6dfbd', '#cfd0a0', '#b0bd84', '#8ea56b'], {light: '#fffbe9', dark: '#5a6f42', low: '#7c935c'});
+    if (nameC) return nameC; const A = word('TIKI', 2, 2), B = word('INVASION', 3, 1), c = mk(B.w + 12, A.h + B.h + 20), g = c.getContext('2d');
     carve(g, A, Math.round((c.width - A.w) / 2), 3, wood, 5, null); const X = 6, Y = A.h + 10; carve(g, B, X, Y, bone, 11, ['#a7d15a', '#6fa53c', '#4c7a2e']);
-    const [ox, ow] = B.starts[1], cx = X + ox + ow / 2; c.eyes = [[Math.round(cx - 6), Y + 17], [Math.round(cx + 2), Y + 17]];                       // something looks out of the O
+    const [ox, ow] = B.starts[6], cx = X + ox + ow / 2; c.eyes = [[Math.round(cx - 6), Y + 17], [Math.round(cx + 2), Y + 17]];                       // something looks out of the O
     return (nameC = c);
+  }
+
+  /** flames: columns of light, each jumping on its own */
+  function flame(q, x, y, w, h, t, seed) { for (let i = -w; i <= w; i++) { const e = 1 - Math.pow(Math.abs(i) / (w + 0.6), 1.7), n = 0.55 + 0.45 * Math.sin(t * 11 + i * 1.9 + seed) * Math.sin(t * 7.3 - i * 1.1 + seed * 2.7), L = Math.max(1, Math.round(h * e * (0.55 + 0.6 * n))); for (let k = 0; k < L; k++) { const u = k / L + Math.abs(i) / (w + 1) * 0.35; q.fillStyle = u < 0.26 ? '#fff6c4' : u < 0.5 ? '#ffd24a' : u < 0.76 ? '#f7902a' : '#c9421c'; q.fillRect(Math.round(x + i + Math.sin(t * 5 + k * 0.5 + seed) * k / h * 1.6), Math.round(y - k), 1, 1); } } }
+
+  // ---------------------------------------------------------------- the studio: a mask comes down in the dark, two torches catch, the name is hammered in under it
+  function mask() {
+    const c = mk(96, 118), g = c.getContext('2d'), P = [[0, 20], [5, 25], [16, 30], [38, 30], [56, 26], [70, 19], [80, 11]], X0 = 48, Y0 = 34, hw = y => { if (y < 0 || y > 80) return -1; for (let i = 1; i < P.length; i++) if (y <= P[i][0]) { const [a, b] = P[i - 1], [d, e] = P[i]; return b + (e - b) * (y - a) / (d - a); } return -1; }, px = (x, y, k) => { g.fillStyle = k; g.fillRect(x, y, 1, 1); };
+    const R = rnd(31), leaf = (a, L, k) => { const [d, m, l] = k; for (let q = 0; q < L; q++) { const u = q / L, w = Math.sin(Math.PI * Math.min(1, u * 1.08 + 0.06)) * 5.4 + 0.6, x = X0 + Math.sin(a) * (10 + q) + Math.sin(a) * u * u * 9, y = Y0 + 8 - Math.cos(a) * q + u * u * Math.abs(Math.sin(a)) * 12; for (let i = -Math.ceil(w) - 1; i <= Math.ceil(w) + 1; i++) { const e = Math.abs(i) > w; if (e && Math.abs(i) > w + 1.4) continue; px(Math.round(x + i * Math.cos(a) * 0.95), Math.round(y + i * Math.sin(a) * 0.95), e ? '#14100d' : Math.abs(i) < 0.8 ? l : i < 0 ? m : d); } } };
+    for (const [a, L] of [[-1.15, 30], [1.15, 30], [-0.78, 34], [0.78, 34], [-0.4, 36], [0.4, 36], [0, 38]]) leaf(a, L + (R() * 3 | 0), Math.abs(a) > 0.9 ? ['#2c5a30', '#3b7540', '#59994f'] : ['#377038', '#4d9147', '#86c562']);
+    for (let y = -2; y <= 83; y++) for (let x = -34; x <= 34; x++) { const u = Math.abs(x), w = hw(Math.max(0, Math.min(80, y))); if (u <= w + 2 && !(y >= 0 && y <= 80 && u <= w)) px(X0 + x, Y0 + y, '#14100d'); }
+    const W = ['#59311a', '#6d3f20', '#814d28', '#965d32', '#aa6e3d', '#bd814c'];
+    for (let y = 0; y <= 80; y++) for (let x = -31; x <= 31; x++) {
+      const u = Math.abs(x), w = hw(y); if (u > w) continue; const grain = soft(x * 1.1 + 60, y * 0.32 + 9, 3.4), yb = 20 + (26 - u) * 0.34; let k = 3.4 - Math.pow(u / w, 3) * 2.6 + (grain - 0.5) * 2.4 - (y > 66 ? 0.7 : 0), col = W[Math.max(0, Math.min(5, Math.round(k)))];
+      if (u > w - 1.5) col = W[0]; if (y < 2) col = '#c98f58';
+      const d = u * 0.9 + Math.abs(y - 11) * 1.15; if (d < 7.4) col = d < 2.6 ? '#fff0c4' : d < 5 ? '#f0922e' : '#7a2d18';                                    // the sun on its forehead
+      if (u >= 3 && u <= 28 && y >= yb && y < yb + 7 && u < w - 1) col = y < yb + 1.2 ? '#ffb25a' : y > yb + 5.4 ? '#7a2d18' : '#d9682a';                // brows
+      if (u >= 6 && u <= 24 && y >= yb + 7 && y < yb + 16 - Math.abs(u - 14) * 0.22) col = y < yb + 8 ? '#2a1610' : '#0f0a09';                              // eyes: holes, lit from inside later on
+      const nw = (y - 34) * 0.42 + 2; if (y >= 32 && y <= 50 && u <= nw) col = u > nw - 1.4 ? W[0] : u < 1.6 ? '#d59a62' : '#b0713f'; if (y >= 46 && y <= 49 && u >= 3 && u <= 6) col = '#1d110c';
+      for (let q = 0; q < 3; q++) { const s = 43 + q * 4 + (30 - u) * 0.35; if (u > 14 + q && u < w - 3 && y >= s && y < s + 2) col = q === 1 ? '#efe3c3' : '#2f9a8a'; }                                                // paint on its cheeks
+      const mw = Math.min(w - 6, 19); if (y >= 57 && y <= 71 && u <= mw) { const row = y - 57, edge = row === 0 || row === 14 || u > mw - 1; col = edge ? '#2a1610' : '#120b09'; const tx = (u + 1) % 6; if (!edge && tx !== 0 && (row >= 1 && row <= 5 - (tx === 1 || tx === 5 ? 1 : 0) || row <= 13 && row >= 9 + (tx === 1 || tx === 5 ? 1 : 0))) col = row === 1 || row === 13 ? '#c3b48c' : '#f3e8c9'; }
+      px(X0 + x, Y0 + y, col);
+    }
+    for (let k = 0; k < 9; k++) { let x = X0 - 26 + R() * 52 | 0, y = Y0 + 6 + R() * 66 | 0; for (let n = 4 + R() * 8; n > 0; n--) { const u = Math.abs(x - X0), v = y - Y0; if (u < hw(v) - 2 && v < 78) { g.globalAlpha = 0.5; px(x, y, '#2a1610'); g.globalAlpha = 1; } y++; if (R() < 0.3) x += R() < 0.5 ? 1 : -1; } }
+    c.eyes = []; for (let y = 24; y < 46; y++) for (let x = -24; x <= 24; x++) { const u = Math.abs(x), yb = 20 + (26 - u) * 0.34; if (u >= 7 && u <= 23 && y >= yb + 8 && y < yb + 15 - Math.abs(u - 14) * 0.22) c.eyes.push([X0 + x, Y0 + y, Math.hypot((u - 14) / 7, (y - yb - 11) / 3.6)]); } return c;
+  }
+  const HIT = 1.05, TORCH = [1.42, 1.58], NAME = 1.95, STEP = 0.13, ALL = 2.6, OUT = 4.35, LEN = 5.1;
+  function intro() {
+    const el = mk(480, 270), g = el.getContext('2d'); el.className = 'title-art'; let W = 480, H = 270, L = null, l = null, F = null, f = null, C = null, c = null; const M = mask(), A = word('KLOPSZ', 3, 2), B = word('STUDIOS', 1, 5), nameC2 = [], sub = mk(B.w + 8, B.h + 10); carve(sub.getContext('2d'), B, 3, 3, wood, 8, null);
+    A.starts.forEach(([x, w], i) => { const k = mk(w + 8, A.h + 10), one = word('KLOPSZ'[i], 3, 0); carve(k.getContext('2d'), one, 3, 3, bone, 20 + i * 7, ['#a7d15a', '#6fa53c', '#4c7a2e']); const white = mk(k.width, k.height), q = white.getContext('2d'); q.drawImage(k, 0, 0); q.globalCompositeOperation = 'source-atop'; q.fillStyle = '#fff6d8'; q.fillRect(0, 0, k.width, k.height); nameC2.push([k, x, white]); });
+    return {el, len: LEN,
+      size(w, h) { if (F && w === W && h === H) return; W = w; H = h; el.width = w; el.height = h; F = mk(w, h); f = F.getContext('2d'); C = mk(w, h); c = C.getContext('2d'); L = mk(w >> 1, h >> 1); l = L.getContext('2d'); g.imageSmoothingEnabled = f.imageSmoothingEnabled = false; },
+      frame(t) {
+        if (!F) this.size(W, H); const cx = W / 2, my = Math.round(H * 0.5 - 132), down = t < HIT ? Math.pow(Math.max(0, (t - HIT + 0.17) / 0.17), 2.2) : 1, bump = t > HIT ? Math.round(Math.abs(Math.sin((t - HIT) * 22)) * 5 * Math.exp(-(t - HIT) * 9)) : 0; let shake = t > HIT ? 7 * Math.exp(-(t - HIT) * 8) : 0; for (let k = 0; k < 6; k++) { const s = t - NAME - k * STEP; if (s > 0) shake += 2.2 * Math.exp(-s * 16); } if (t > ALL) shake += 4 * Math.exp(-(t - ALL) * 10);
+        const sx = Math.round((at(t * 60 | 0, 1) * 2 - 1) * shake), sy = Math.round((at(t * 60 | 0, 2) * 2 - 1) * shake), mx = Math.round(cx - 48) + sx, y0 = Math.round(my - (1 - down) * 150) - bump + sy, ground = my + 121 + sy, eyes = Math.min(1, Math.max(0, (t - HIT - 0.1) * 5)) * (0.82 + 0.18 * Math.sin(t * 9)) + (t > ALL ? 0.9 * Math.exp(-(t - ALL) * 3) : 0);
+        g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.fillStyle = '#050508'; g.fillRect(0, 0, W, H); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, W, H);
+        // what stands there
+        const tx = [cx - 118, cx + 118]; tx.forEach((x, k) => { x = Math.round(x) + sx; f.fillStyle = '#14100d'; f.fillRect(x - 3, ground - 52, 7, 54); f.fillStyle = '#7a4a26'; f.fillRect(x - 2, ground - 51, 5, 52); f.fillStyle = '#a0683a'; f.fillRect(x - 2, ground - 51, 2, 52); f.fillStyle = '#d9b06a'; for (let q = 0; q < 3; q++) f.fillRect(x - 3, ground - 49 + q * 3, 7, 1); void k; });
+        if (t > HIT - 0.17) f.drawImage(M, mx, y0);
+        nameC2.forEach(([k, x, w], i) => { const s = t - NAME - i * STEP; if (s < 0) return; const X = Math.round(cx - A.w / 2) + x - 3 + sx, Y = Math.round(H * 0.5 + 6) - 3 + sy - Math.round(9 * Math.exp(-s * 26)); f.drawImage(s < 0.05 ? w : k, X, Y); });
+        if (t > ALL) f.drawImage(sub, Math.round(cx - B.w / 2) - 3 + sx, Math.round(H * 0.5 + 54) - 3 + sy);
+        // and what light there is on it
+        c.clearRect(0, 0, W, H); c.drawImage(F, 0, 0); l.globalCompositeOperation = 'source-over'; const am = Math.min(1, Math.max(0, (t - NAME) / 0.7)); l.fillStyle = `rgb(${16 + 74 * am | 0},${15 + 68 * am | 0},${28 + 58 * am | 0})`; l.fillRect(0, 0, L.width, L.height); l.globalCompositeOperation = 'lighter';
+        const lamp = (x, y, r, a, k) => { if (a <= 0) return; const G = l.createRadialGradient(x / 2, y / 2, 0, x / 2, y / 2, r / 2); G.addColorStop(0, `rgba(${k},${Math.min(1, a)})`); G.addColorStop(0.4, `rgba(${k},${Math.min(1, a) * 0.42})`); G.addColorStop(1, `rgba(${k},0)`); l.fillStyle = G; l.fillRect(0, 0, L.width, L.height); };
+        if (t > HIT) lamp(cx, my + 80, 190, Math.exp(-(t - HIT) * 7) * 1.1, '255,236,200'); TORCH.forEach((T0, k) => { const s = t - T0; if (s > 0) lamp(tx[k], ground - 62, 230, (0.82 + 0.1 * Math.sin(t * 9 + k * 2)) * Math.min(1, s * 5) + 0.6 * Math.exp(-s * 6), '255,176,92'); }); lamp(cx, my + 66, 90, eyes * 0.5, '255,120,50'); lamp(cx, H * 0.5 + 34, 300, Math.min(1, Math.max(0, t - NAME) * 3) * 0.75, '255,226,190');
+        f.globalCompositeOperation = 'multiply'; f.imageSmoothingEnabled = true; f.drawImage(L, 0, 0, L.width * 2, L.height * 2); f.imageSmoothingEnabled = false; f.globalCompositeOperation = 'destination-in'; f.drawImage(C, 0, 0); g.drawImage(F, 0, 0);
+        if (t > HIT - 0.17) for (const [x, y, d] of M.eyes) { const e = eyes - d * 0.35; if (e <= 0.05) continue; g.globalAlpha = Math.min(1, e * 1.4); g.fillStyle = d < 0.34 ? '#fff3b8' : d < 0.68 ? '#ffb03a' : '#e4491c'; g.fillRect(mx + x, y0 + y, 1, 1); } g.globalAlpha = 1;
+        TORCH.forEach((T0, k) => { const s = t - T0; if (s > 0) flame(g, Math.round(tx[k]) + sx, ground - 52, 5, Math.round(18 * Math.min(1, s * 6) + 16 * Math.exp(-s * 5)), t, 2 + k * 5); });
+        // embers before it, dust when it lands, sparks after
+        for (let k = 0; k < 46; k++) { const p = at(k, 21), q = at(k, 22), life = 1.4 + p * 1.8, u = ((t + q * 9) / life) % 1, s = t > TORCH[1] && k % 2 ? tx[k % 4 < 2 ? 0 : 1] : cx + (at(k, 23) - 0.5) * W * 0.8; g.globalAlpha = (1 - u) * Math.min(1, t * 1.6) * 0.8; g.fillStyle = u < 0.3 ? '#ffd96b' : u < 0.65 ? '#f7902a' : '#b8391a'; g.fillRect(Math.round(s + Math.sin(t * 1.5 + k) * 6 + (at(k, 24) - 0.5) * 16), Math.round(t > TORCH[1] && k % 2 ? ground - 58 - u * 90 : H - u * H * 0.75), 1, 1); }
+        const s = t - HIT; if (s > 0 && s < 1.1) for (let k = 0; k < 90; k++) { const d = k % 2 ? 1 : -1, v = 40 + at(k, 31) * 150, x = cx + d * (14 + v * (1 - Math.exp(-s * 3.4)) * 0.62), y = ground - Math.max(0, at(k, 32) * 60 * s - 34 * s * s) - at(k, 33) * 4, r = 1 + (at(k, 34) * 3 | 0); g.globalAlpha = Math.max(0, 0.6 - s * 0.6); g.fillStyle = k % 3 ? '#6b5f55' : '#93857a'; g.fillRect(Math.round(x), Math.round(y), r, r); }
+        g.globalAlpha = 1; if (t > OUT) { g.globalAlpha = Math.min(1, (t - OUT) / (LEN - OUT - 0.15)); g.fillStyle = '#000'; g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
+      }};
   }
 
   // ---------------------------------------------------------------- the picture
@@ -74,7 +131,7 @@
       // ---- the sky: dusk going out, in bands, their edges broken up
       back = mk(W, H); let q = back.getContext('2d'); const sky = ['#0a0e24', '#0d1330', '#131a3d', '#1b2149', '#272752', '#372c58', '#4b325b', '#64395b', '#824256', '#a24f4f', '#c26447', '#dc8044']; for (let y = 0; y < hz + 14; y++) for (let x = 0; x < W; x++) { const v = Math.pow(y / (hz + 8), 1.25) * (sky.length - 1) + ((x + y) % 2 ? 0.24 : -0.24) + (soft(x, y * 3, 46) - 0.5) * 0.9; q.fillStyle = sky[Math.max(0, Math.min(sky.length - 1, Math.round(v)))]; q.fillRect(x, y, 1, 1); }
       stars = []; for (let k = 0; k < W / 4.4; k++) { const x = R() * W | 0, y = Math.pow(R(), 1.6) * hz * 0.72 | 0; stars.push([x, y, R(), R() < 0.12]); }
-      const mx = Math.round(cx + Math.min(150, W * 0.33)), my = 58, r = 31; for (let y = -r - 22; y <= r + 22; y++) for (let x = -r - 22; x <= r + 22; x++) {
+      const mx = Math.round(cx + Math.min(176, W * 0.36)), my = 58, r = 31; for (let y = -r - 22; y <= r + 22; y++) for (let x = -r - 22; x <= r + 22; x++) {
         const d = Math.hypot(x, y); if (d > r) { if (d < r + 20 && (x + y) % 2 === 0) { q.fillStyle = `rgba(246,226,176,${(0.13 * (1 - (d - r) / 20)).toFixed(3)})`; q.fillRect(mx + x, my + y, 1, 1); } continue; }
         const n = soft(x + 90, y + 40, 9) * 0.6 + soft(x + 20, y + 80, 4) * 0.4, rim = d > r - 3 && x + y > 6; q.fillStyle = rim ? '#d9b98a' : n > 0.62 ? '#e2c795' : n > 0.55 ? '#ecd6a6' : '#f7e8c1'; q.fillRect(mx + x, my + y, 1, 1); }
       // ---- the town they come from, far off, a light on here and there
@@ -97,8 +154,6 @@
       // darker towards the top and the edges: the name and the buttons stand on it
       dark = mk(W, H); q = dark.getContext('2d'); let v = q.createLinearGradient(0, 0, 0, H); v.addColorStop(0, 'rgba(6,8,20,.5)'); v.addColorStop(0.35, 'rgba(6,8,20,.12)'); v.addColorStop(1, 'rgba(6,8,12,.12)'); q.fillStyle = v; q.fillRect(0, 0, W, H); v = q.createRadialGradient(cx, H * 0.52, H * 0.35, cx, H * 0.52, W * 0.62); v.addColorStop(0, 'rgba(4,5,10,0)'); v.addColorStop(1, 'rgba(4,5,10,.5)'); q.fillStyle = v; q.fillRect(0, 0, W, H);
     }
-    /** flames: columns of light, each jumping on its own */
-    function flame(q, x, y, w, h, t, seed) { for (let i = -w; i <= w; i++) { const e = 1 - Math.pow(Math.abs(i) / (w + 0.6), 1.7), n = 0.55 + 0.45 * Math.sin(t * 11 + i * 1.9 + seed) * Math.sin(t * 7.3 - i * 1.1 + seed * 2.7), L = Math.max(1, Math.round(h * e * (0.55 + 0.6 * n))); for (let k = 0; k < L; k++) { const u = k / L + Math.abs(i) / (w + 1) * 0.35; q.fillStyle = u < 0.26 ? '#fff6c4' : u < 0.5 ? '#ffd24a' : u < 0.76 ? '#f7902a' : '#c9421c'; q.fillRect(Math.round(x + i + Math.sin(t * 5 + k * 0.5 + seed) * k / h * 1.6), Math.round(y - k), 1, 1); } } }
     let shade = null; function shades() { if (shade) return shade; if (!A.zombies.every(ready)) return null; shade = A.zombies.map(im => { const c = mk(im.naturalWidth || im.width, im.naturalHeight || im.height), q = c.getContext('2d'); q.drawImage(im, 0, 0); q.globalCompositeOperation = 'source-atop'; q.fillStyle = 'rgba(17,13,30,.93)'; q.fillRect(0, 0, c.width, c.height); return c; }); return shade; }
     const T = {el, logo,
       size(w, h) { if (w === W && h === H && back) return; W = w; H = h; el.width = w; el.height = h; g.imageSmoothingEnabled = false; back = null; },
@@ -123,5 +178,5 @@
       }};
     return T;
   }
-  global.Title = {create, logo};
+  global.Title = {create, logo, intro};
 })(typeof window !== 'undefined' ? window : globalThis);
