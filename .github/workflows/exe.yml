@@ -28,6 +28,16 @@ jobs:
         shell: bash
         working-directory: desktop
         run: node smoke.js "$(ls dist/$CH/win-unpacked/Tiki*.exe | head -1)"
+      - name: does it install where it's told?
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $dir = "$env:RUNNER_TEMP\Tiki Zombies here"
+          $setup = (Get-ChildItem "dist/$env:CH/*Setup.exe")[0].FullName
+          Start-Process $setup -ArgumentList '/S', "/D=$dir" -Wait
+          Start-Sleep 5
+          Get-ChildItem -Recurse -Depth 1 "$env:RUNNER_TEMP" -Filter 'Tiki*.exe' | ForEach-Object { $_.FullName }
+          if (-not (Get-ChildItem -Recurse $dir -Filter 'Tiki*.exe')) { throw 'not installed there' }
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: smoke, path: desktop/smoke.png, if-no-files-found: ignore}
