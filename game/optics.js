@@ -125,9 +125,9 @@ void main(){
     return moved;
   }
   function overlay(key, uv, w, h, ref) {
-    if (cache.has(key)) return cache.get(key); if (!uv || !ART[key] || !ref) return null; const M = heads(uv, w, h, ref), cols = Math.floor(uv.w / w), c = document.createElement('canvas'); c.width = uv.w; c.height = h * 4; const g = c.getContext('2d');
-    for (let v = 0; v < 4; v++) { const L = []; for (let y = 7; y < 20; y++) for (let x = 7; x < 25; x++) if (ref[v][y * w + x] === 'h' || !ART[key].fill && !ART[key].on) { const s = colour(key, v, x, y); if (s) L.push([x, y, s]); } L.sort((a, b) => a[2] < b[2] ? -1 : 1); for (let k = 0; k < cols; k++) { const o = M[v * cols + k]; if (!o) continue; let was = ''; for (const [x, y, s] of L) { const X = x + o[0], Y = y + o[1]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; if (s !== was) g.fillStyle = was = s; g.fillRect(k * w + X, v * h + Y, 1, 1); } } }
-    cache.set(key, c); return c;
+    if (cache.has(key)) return cache.get(key); if (!uv || !ART[key] || !ref) return null; const M = heads(uv, w, h, ref), W = uv.w, cols = Math.floor(W / w), c = document.createElement('canvas'); c.width = W; c.height = h * 4; const g = c.getContext('2d'), I = g.createImageData(W, h * 4), o32 = new Uint32Array(I.data.buffer), num = s => { const v = parseInt(s.slice(1), 16); return (255 << 24 | (v & 255) << 16 | v & 0xff00 | v >> 16 & 255) >>> 0; };
+    for (let v = 0; v < 4; v++) { const L = []; for (let y = 7; y < 20; y++) for (let x = 7; x < 25; x++) if (ref[v][y * w + x] === 'h' || !ART[key].fill && !ART[key].on) { const s = colour(key, v, x, y); if (s) L.push([x, y, num(s)]); } for (let k = 0; k < cols; k++) { const o = M[v * cols + k]; if (!o) continue; for (const [x, y, s] of L) { const X = x + o[0], Y = y + o[1]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; o32[(v * h + Y) * W + k * w + X] = s; } } }
+    g.putImageData(I, 0, 0); cache.set(key, c); return c;
   }
-  global.Optics = {create, overlay, ART, MODES, WHOLE, /** as big as the picture */ size(w, h) { if (w === W && h === H) return; W = w; H = h; for (const f of all) f(); }};
+  global.Optics = {create, overlay, heads, ART, MODES, WHOLE, /** as big as the picture */ size(w, h) { if (w === W && h === H) return; W = w; H = h; for (const f of all) f(); }};
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -136,7 +136,7 @@
       inv.ver++; return inv;
     }
     function add(x, y, role) {
-      const likes = R() < ROLES[role].blade, w = C.add(x, y, {id: 'foe' + (MINE === 2 ? '' : MINE + '_') + ++seq, name: 'Survivor', team: MINE, inv: kit(role, likes)}); if (!w) return null;
+      const likes = R() < ROLES[role].blade, gear = kit(role, likes), w = C.add(x, y, {id: 'foe' + (MINE === 2 ? '' : MINE + '_') + ++seq, name: 'Survivor', team: MINE, inv: gear, look: C.looks ? C.looks(R, gear.wear) : null}); if (!w) return null;
       const skill = clamp(0.5 + (R() + R() - 1) * 0.5, 0.05, 0.98), aggr = clamp(0.45 + ROLES[role].aggr + (R() - 0.5) * 0.55, 0.05, 1), b = {
         w, role, skill, aggr, likes, camps: R() < ROLES[role].camp, nerve: clamp(rnd(0.2, 1) * 0.7 + aggr * 0.3, 0, 1), patience: rnd(0.4, 1.7), burst: rnd(0.7, 1.4), sway: rnd(0.2, 1), hand: R() < 0.5 ? -1 : 1, tidy: R(), hip: R() < 0.25, pace: rnd(0.6, 1.3), greed: R(), side: R() < 0.5 ? -1 : 1,      // style
         duty: 'base', until: 0, path: null, pi: 0, goal: null, goalT: 0, stuck: 0, lx: x, ly: y, think: R() * 0.2, eyeT: R() * 0.1, sees: new Map(), foe: null, zed: -1, spotT: 0, err: [0, 0], errW: R() * 9, aim: rnd(0, TAU), shots: 0, restT: 0, trigT: 0, peek: 0, spot: null, out: false, cool: rnd(2, 6), hurtHp: 100, reactT: 0, pressT: 0, want: null, tries: 0, parryT: 0, foeWas: null, dry: false, noise: 0};

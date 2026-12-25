@@ -2,6 +2,7 @@
  * looks.js — what somebody looks like under their clothes: the colour of their skin and what's on their face. Looks only.
  *   Looks.SKINS: [[key, name, colour], ...]   Looks.PARTS: [[key, name, [[key, name], ...]], ...]: eyes, brows, facial hair, paint, scars   Looks.fair({skin, eyes, ...}) -> the same with anything unknown put right
  *   Looks.body(sheet, uv, ref, w, h, skin) -> canvas    the plain survivor's sheet with head, forearms and hands in that colour (the rest is his shirt and trousers)
+ *   Looks.worn(look, ...) -> {hat, specs, ears, neck, arms}   the same for accessories (accessories.js)      Looks.chance(R) -> a look at random, for enemies
  *   Looks.face(look, uv, w, h, ref) -> [canvas, ...]    what's painted, grown or stitched on the face, on every frame (drawn like the face gear in optics.js)
  */
 (function (global) {
@@ -26,13 +27,12 @@
     raised: ['One up', {k: K}, [13, ['.......kkk..', '............', '..kkk.......']], [13, ['..kkk........']], [15, ['..kkk........']]],
     thick: ['Thick', H, [13, ['..bbb..bbb..', '.bbB....Bbb.']], [13, ['..bbbb.......', '.bb..b.......']]],
     long: ['One long one', H, [14, ['..bbbbbbbb..', '.bb......bb.']], [14, ['.bbbbb.......', '.....b.......']]],
-  }, HAIR = {
+  }, HAIR = {                                          // (moustaches only: the user wants no other facial hair)
     none: ['None'],
-    stubble: ['Stubble', {s: 'dark'}, [17, ['.s........s.', '..s.s.ss.s..', '...s.ss.s...']], [17, ['......s......', '..s.s.s......', '..s.s........']]],
-    moustache: ['Moustache', H, [17, ['....bbbb....', '..bbb..bbb..', '.bb......bb.']], [17, ['.bbb.........', '..bbb........', '....b........']]],
-    sides: ['Sideburns', H, [14, ['b..........b', 'b..........b', 'bB........Bb', 'bb........bb', '.bb......bb.']], [13, ['.......bb....', '.......bb....', '......Bbb....', '......bbb....', '.....bbbb....', '.....bbb.....']]],
-    beard: ['Beard', H, [16, ['b..........b', 'bB........Bb', '.bbbbbbbbbb.', '..bbbbbbbb..']], [16, ['......bb.....', '.....Bbb.....', '.bbbbbb......', '..bbbbb......']]],
-    full: ['Full beard', H, [14, ['b..........b', 'b..........b', 'bB........Bb', 'bbb......bbb', 'bbbbbbbbbbbb', '.bbbbbbbbbb.']], [14, ['.......bb....', '.......bb....', '......Bbbb...', '.bbbbbbbbb...', 'bbbbbbbbb....', '.bbbbbbb.....']]],
+    moustache: ['Full', H, [17, ['....bbbb....', '..bbb..bbb..', '.bb......bb.']], [17, ['.bbb.........', '..bbb........', '....b........']]],
+    thin: ['Thin', H, [18, ['...bbbbbb...']], [18, ['.bbb.........']]],
+    curled: ['Curled', H, [16, ['.b........b.', '.bb......bb.', '..bbbbbbbb..']], [16, ['....b........', '...bb........', '.bbb.........']]],
+    bushy: ['Bushy', H, [17, ['....bBBb....', '..bbBbbBbb..', '..bBb..bBb..']], [17, ['.bBb.........', '.bbBbb.......', '..bBb........']]],
   }, PAINT = {
     none: ['None'],
     freckles: ['Freckles', {s: 'dot'}, [17, ['.s........s.', '...s....s...']], [17, ['....s........', '..s..........']]],
@@ -64,7 +64,7 @@
   const LIGHT = v => v > 185 ? 1.32 : v > 150 ? 1 : v > 118 ? 0.86 : v > 96 ? 0.7 : v > 78 ? 0.58 : 0.44;
   const skinOf = k => SKINS[k] && SKINS[k][1] ? rgb(SKINS[k][1]) : [160, 162, 167];
   /** what can be on a face, in the order it goes on, each its own thing: [key, name, what there is] */
-  const PARTS = [['paint', 'Paint', PAINT], ['scar', 'Scars', SCARS], ['eyes', 'Eyes', EYES], ['hair', 'Facial hair', HAIR], ['brows', 'Brows', BROWS]];
+  const WORN = global.Acc ? [['hat', 'Headwear'], ['specs', 'Glasses'], ['ears', 'Ears'], ['neck', 'Neck'], ['arms', 'Arms']].map(([k, n]) => [k, n, global.Acc.LISTS[k]]) : [], PARTS = [['paint', 'Paint', PAINT], ['scar', 'Scars', SCARS], ['eyes', 'Eyes', EYES], ['hair', 'Moustache', HAIR], ['brows', 'Brows', BROWS], ...WORN], WORNS = new Set(WORN.map(q => q[0]));
   const fair = q => { const o = {skin: q && SKINS[q.skin] ? q.skin : 'grey'}; for (const [k, , L] of PARTS) o[k] = q && Object.prototype.hasOwnProperty.call(L, q[k]) ? q[k] : 'none'; return o; }, plain = q => !q || q.skin === 'grey' && PARTS.every(([k]) => q[k] === 'none'), sig = q => [q.skin, ...PARTS.map(([k]) => q[k])].join(), bodies = new Map();
   /** which pixels of the plain pose are bare: the head, and the arms from the elbow down */
   const bare = (p, y) => p === 'h' || /[abnm]/.test(p || '') && y >= 25;
@@ -88,6 +88,13 @@
     return global.Optics.overlay(key, uv, w, h, ref);
   }
   /** everything on that face, one sheet each */
-  const face = (q, uv, w, h, ref) => PARTS.map(([k, , O]) => layer(k, O[q[k]], q[k], q, uv, w, h, ref)).filter(Boolean);
-  global.Looks = {SKINS: Object.keys(SKINS).map(k => [k, SKINS[k][0], SKINS[k][1] || '#9ea1a6']), PARTS: PARTS.map(([k, n, O]) => [k, n, Object.keys(O).map(q => [q, O[q][0]])]), fair, plain, sig, body, face};
+  const face = (q, uv, w, h, ref) => PARTS.filter(([k]) => !WORNS.has(k)).map(([k, , O]) => layer(k, O[q[k]], q[k], q, uv, w, h, ref)).filter(Boolean);
+  /** what's worn for the look of it, one sheet each: {hat, specs, ears, neck, arms} */
+  const worn = (q, uv, w, h, ref, body) => Object.fromEntries(WORN.map(([k]) => [k, q[k] && q[k] !== 'none' ? global.Acc.layer(k, q[k], uv, w, h, ref, body) : null]));
+  /** somebody made up at random (enemies): always grey, seldom with everything. R: random numbers */
+  function chance(R, gear = {}) {
+    const pick = (O, p) => { const K = Object.keys(O).filter(k => k !== 'none'); return R() < p ? K[(R() * K.length) | 0] : 'none'; }, o = {skin: 'grey', scar: pick(SCARS, 0.4), eyes: pick(EYES, 0.38), brows: pick(BROWS, 0.5), hair: pick(HAIR, 0.2), paint: pick(PAINT, 0.12)};
+    if (global.Acc) { const A = global.Acc.LISTS, tough = {...A.hat}; for (const k of ['bunny', 'unicorn', 'party', 'halo', 'propeller', 'santa', 'cone', 'mushroom', 'antenna', 'witch', 'chef', 'crown', 'bow', 'cat']) delete tough[k]; o.hat = pick(tough, 0.4); o.specs = gear.face ? 'none' : pick(A.specs, 0.12); o.ears = pick(A.ears, 0.16); o.neck = pick(A.neck, 0.28); o.arms = pick(A.arms, 0.34); } return fair(o);
+  }
+  global.Looks = {worn, chance, WORN: [...WORNS], SKINS: Object.keys(SKINS).map(k => [k, SKINS[k][0], SKINS[k][1] || '#9ea1a6']), PARTS: PARTS.map(([k, n, O]) => [k, n, Object.keys(O).map(q => [q, O[q][0]])]), fair, plain, sig, body, face};
 })(typeof window !== 'undefined' ? window : globalThis);

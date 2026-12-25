@@ -47,15 +47,16 @@
     sup:    {ref: 5, max: 120, bus: 'gun', vary: 0.03, loud: 0.3},          // suppressed shots
     crack:  {ref: 2, max: 60, bus: 'gun', vary: 0.05, loud: 0.5},
     // voice chat (voice.js)
+    amb:    {ref: 1.2, max: 13, bus: 'amb', vary: 0.02, loud: 0.02, wet: 0.3}, ambme: {ref: 50, max: 1e6, bus: 'amb', vary: 0, loud: 0, wet: 0},      // (ambience.js: things that tick, hum and buzz; the hum of the place itself)
     voice:  {ref: 3, max: 75, bus: 'voice', vary: 0, loud: 0.2, wet: 0.2},
     radio:  {ref: 1.5, max: 30, bus: 'voice', vary: 0.03, loud: 0.08, wet: 0.2},
   };
   const GROUP_CLASS = {sup: 'sup', fire: 'gun', hitwall: 'impact', hitmetal: 'impact', hitbody: 'body', swing: 'act', melee: 'body', parry: 'act', door: 'body', boom: 'boom', hiss: 'act', groan: 'groan', gore: 'gore', drip: 'drip', step: 'step', reload: 'foley', equip: 'foley', foley: 'foley', ui: 'ui', item: 'item', mouth: 'mouth', act: 'act', vox: 'vox', self: 'self'};
   // levels of each bus (gunshots all sit at one level, well above everything else)
-  const BUS = {groan: 0.8, gun: 0.66, blast: 1.05, impact: 1, gore: 0.95, step: 0.4, foley: 0.68, synth: 0.6, ui: 0.9, item: 0.95, act: 1, self: 0.9, voice: 1};
+  const BUS = {groan: 0.8, gun: 0.66, blast: 1.05, impact: 1, gore: 0.95, step: 0.4, foley: 0.68, synth: 0.6, ui: 0.9, item: 0.95, act: 1, self: 0.9, voice: 1, amb: 1};
   // the sounds you can set the level of, each some of the buses: [key, name, what to play to hear how loud that is, how]
-  const KINDS = [['music', 'Music'], ['fight', 'Weapons and hits', 'g17fire', {vol: 0.5}], ['zombies', 'Zombies', 'zombieidle', {}], ['world', 'World and weather', 'concretestep', {}], ['voice', 'Voice chat'], ['ui', 'Menus', 'uipick', {}]];
-  const KIND = {gun: 'fight', synth: 'fight', foley: 'fight', blast: 'fight', impact: 'fight', gore: 'fight', act: 'fight', groan: 'zombies', step: 'world', item: 'world', self: 'world', voice: 'voice', ui: 'ui'};
+  const KINDS = [['music', 'Music'], ['fight', 'Weapons and hits', 'g17fire', {vol: 0.5}], ['zombies', 'Zombies', 'zombieidle', {}], ['world', 'World and weather', 'concretestep', {}], ['amb', 'Surroundings'], ['voice', 'Voice chat'], ['ui', 'Menus', 'uipick', {}]];
+  const KIND = {gun: 'fight', synth: 'fight', foley: 'fight', blast: 'fight', impact: 'fight', gore: 'fight', act: 'fight', groan: 'zombies', step: 'world', item: 'world', self: 'world', voice: 'voice', ui: 'ui', amb: 'amb'};
   const GUN_WET = 1.7;                                  // (rooms and echo tails are fed past the bus: turned up to match the guns)
   // the reverbs: [ring time s, first reflections spread s, brightness]
   const ROOMS = [[0.42, 0.012, 0.6], [0.95, 0.03, 0.45], [1.8, 0.05, 0.35], [2.8, 0.09, 0.18]];

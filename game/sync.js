@@ -46,7 +46,7 @@
     N.tell = (...m) => { if (N.role === 'client') { if (link) say(link, m); } else if (N.role === 'server') all(m, except); };
 
     // ================================================================ people
-    const invOut = I => ({h: I.hand, w: I.wear, p: I.pockets}), real1 = it => it && G.Inv.DEFS && !G.Inv.DEFS[it.key] ? null : it || null, invIn = (I, q) => { if (!q) return; I.hand = real1(q.h); for (const k in q.w || {}) I.wear[k] = real1(q.w[k]); for (let i = 0; i < I.pockets.length; i++) I.pockets[i] = real1(q.p && q.p[i]); I.ver++; };          /* (things this version doesn't know are left out) */
+    const invOut = I => ({h: I.hand, w: I.wear, p: I.pockets, s: I.second[0]}), real1 = it => it && G.Inv.DEFS && !G.Inv.DEFS[it.key] ? null : it || null, invIn = (I, q) => { if (!q) return; I.hand = real1(q.h); I.second[0] = real1(q.s); for (const k in q.w || {}) I.wear[k] = real1(q.w[k]); for (let i = 0; i < I.pockets.length; i++) I.pockets[i] = real1(q.p && q.p[i]); I.ver++; };          /* (things this version doesn't know are left out) */
     /** how somebody's body is: what the health panel shows of him */
     const bodyOut = w => { const q = {}; for (const p in w.body) { const o = q[p] = {}; for (const k in w.body[p]) { const v = w.body[p][k]; if (typeof v === 'number') { if (v) o[k] = R(v * 100) / 100; } else if (v) o[k] = v === true ? 1 : v; } } q._ = [R(w.conc * 100) / 100 || 0, R(w.bleeding * 100) / 100 || 0, w.down && w.down.dead ? R((w.down.deadT || 0) / 5) * 5 + 1 : 0, G.missOf(w)]; return q; };
     const bodyIn = (w, q) => { for (const p in w.body) if (q[p]) for (const k in w.body[p]) { const was = w.body[p][k], v = q[p][k]; if (typeof was === 'number') w.body[p][k] = v || 0; else if (typeof was === 'boolean') w.body[p][k] = !!v; else if (v !== undefined) w.body[p][k] = v; } if (q._) { w.conc = q._[0]; w.bleeding = q._[1]; if (q._[3]) G.missIn(w, q._[3]); if (q._[2] && w.down && w.down.dead && Math.abs((w.down.deadT || 0) - q._[2]) > 6) w.down.deadT = q._[2]; } };
@@ -83,7 +83,7 @@
     const ACT = {
       sh: (d, pl) => { const g = G.gun, it = pl.inv.hand, K = G.gunOf(it); if (!K || pl.down) return; if (g.act) G.cancelGunAct(); pl.use = null; pl.shove = null; g.cd = 0; g.cycleT = 0; g.raise = 1; g.adsK = d && d[2] ? 1 : g.adsK; if (d) { it.mode = d[0]; pl.ax = Math.cos(d[1] / 1000); pl.ay = Math.sin(d[1] / 1000); if (d[3] !== undefined) { pl.drive.tx = pl.x + d[3]; pl.drive.ty = pl.y + d[4]; } G.aimRay(); } if (K.feed === 'shells') return; if (!G.roundReady(it, K)) { it.chamber = true; if (it.mag) it.mag.rounds = Math.max(3, it.mag.rounds); if ('rounds' in it) it.rounds = Math.max(2, it.rounds); } G.fireGun(); g.burst = 0; },
       rl: () => { if (!G.gun.act) G.startReload(); }, sv: (d, pl) => { pl.shoveCd = 0; pl.shove = null; G.startShove(); }, kk: (d, pl) => { const q = G.doorById(d); pl.shove = null; if (q) G.startKick(q); }, mp: () => G.melee.press(), mr: () => G.melee.release(), pa: () => { G.melee.m.parryCd = 0; G.melee.parry(); }, un: () => G.melee.unguard(),
-      us: (d, pl) => { const it = [...pl.inv.all()].find(q => q.id === d); if (it) G.startUse(G.findPlace(it), true); }, uc: () => G.cancelUse(), ar: () => { if (G.pl.nade) G.putBack(); G.armNade(); }, pb: () => G.putBack(), nt: (d, pl) => { if (!pl.nade) G.armNade(); if (pl.nade) { pl.nade.fuse = d[3]; G.tossNade([d[0], d[1], d[2]]); } }, sl: (d, pl) => G.lob(d),
+      us: (d, pl) => { const it = [...pl.inv.all()].find(q => q.id === d); if (it && !G.Inv.DEFS[it.key].revive) G.startUse(G.findPlace(it), true); }, uc: () => G.cancelUse(), ar: () => { if (G.pl.nade) G.putBack(); G.armNade(); }, pb: () => G.putBack(), nt: (d, pl) => { if (!pl.nade) G.armNade(); if (pl.nade) { pl.nade.fuse = d[3]; G.tossNade([d[0], d[1], d[2]]); } }, sl: (d, pl) => G.lob(d),
       jo: d => G.jolt(d), bo: d => G.goOff(d[0], d[1], d[2]), pm: () => G.pump(), ow: d => G.owLooks(d), bs: d => G.bodySnd(d), lg: d => { const w = G.folk.find(q => q.nid === d); if (w) G.lug(w); }, ld: d => G.putDown(!!d), lt: d => G.throwOff([d[0], d[1], d[2]], d[3]), bl: (d, pl) => { pl.nade = null; G.blastSoon(d[0], d[1], d[2]); },
       dn: (d, pl) => { pl.net.falls = {d, at: now()}; },
     };
@@ -205,7 +205,7 @@
     N.serve = o => {
       N.role = 'server'; N.o = o; G.quiet(); takeHorde(); G.ME.hid = true; G.ME.safeT = 1e12; G.ME.nid = 0; players.clear(); dead.length = 0; zeds.clear(); runs.clear(); scars.clear(); N.t0 = now();
     };
-    const env = () => ({light: G.light(), sky: G.skyState(), z: G.zedRules(), see: G.seeing()});
+    const env = () => ({light: G.light(), sky: G.skyState(), z: G.zedRules(), see: G.seeing(), ff: G.friendly()});
     /** somebody is at the door */
     N.arrive = conn => {
       const P = {conn, out: [], in: false, id: 0, name: '', key: '', w: null, zs: new Map(), at: now(), seen: new Set()}; conn.listen({msg: d => hear(P, d), close: why => leave(P, why)}); conn.send(JSON.stringify([['who', {v: N.o.v, name: N.o.name, id: N.o.id ? N.o.id() : ''}]])); setTimeout(() => { if (!P.in) conn.close('nothing said'); }, 20000);
@@ -247,12 +247,12 @@
     }
     /** what his walkie picks up round him: to everybody, however far, as long as he holds it */
     function onAir(P, d) {
-      const b = new Uint8Array(d); if (b.length < 13 || b.length > 600 || !P.w.inv.hand || P.w.inv.hand.key !== 'walkie' || P.w.down && (P.w.down.dead || P.w.down.ko)) return; const o = new Uint8Array(b.length + 1); o[0] = 5; o[1] = P.id; o.set(b.subarray(1), 2);
+      const b = new Uint8Array(d); if (b.length < 13 || b.length > 600 || !G.radioHeld(P.w.inv) || P.w.down && (P.w.down.dead || P.w.down.ko)) return; const o = new Uint8Array(b.length + 1); o[0] = 5; o[1] = P.id; o.set(b.subarray(1), 2);
       for (const Q of players.values()) if (Q !== P && Q.in) Q.conn.fast(o.buffer); if (b[1] & 1 && now() - (P.airT || 0) > 300) { P.airT = now(); N.world(() => G.airNoise(P.w)); }
     }
     /** a piece of what he says: to whoever is near enough to hear it, or to everybody if he speaks into a walkie talkie. Zombies and enemies hear it as well */
     function talk(P, d) {
-      const b = new Uint8Array(d); if (b.length < 4 || b.length > 1500 || P.w.down && (P.w.down.dead || P.w.down.ko)) return; const o = new Uint8Array(b.length + 1); o[0] = 4; o[1] = P.id; o.set(b.subarray(1), 2); const radio = P.w.inv.hand && P.w.inv.hand.key === 'walkie';
+      const b = new Uint8Array(d); if (b.length < 4 || b.length > 1500 || P.w.down && (P.w.down.dead || P.w.down.ko)) return; const o = new Uint8Array(b.length + 1); o[0] = 4; o[1] = P.id; o.set(b.subarray(1), 2); const radio = G.radioHeld(P.w.inv);
       for (const Q of players.values()) if (Q !== P && Q.in && (radio || Math.abs(eye(Q).x - P.w.x) < 1000 && Math.abs(eye(Q).y - P.w.y) < 1000)) Q.conn.fast(o.buffer); if (b[1] & 1 && now() - (P.loudT || 0) > 300) { P.loudT = now(); N.world(() => G.noise(P.w, b[2] / 255)); }
     }
     function state(P, d) { const u = new Unpack(d); if (u.u8() !== 2) return; const seq = u.u32(); if (P.seq !== undefined && seq <= P.seq) return; P.seq = seq; P.heard = now(); const q = getPerson(u); q.at = now(); q.t = 0; P.w.net.buf.push(q); }
@@ -275,9 +275,10 @@
       'z=': (P, m) => { const r = runs.get(m[1][0]), i = G.indexOf(m[1][0]); if (!r || r.P !== P || i < 0) return; back(i, m[1][0]); unpackZ(i, m[1], true); },
       zk: (P, m) => { const i = G.indexOf(m[1]); runs.delete(m[1]); zeds.delete(m[1]); scars.delete(m[1]); if (i < 0) return; const o = []; real.killOne.call(G.horde, i, o, true); P.w.life.kills++; if (m[2]) real.spawn.apply(G.rag, m[2]); all(['zk', m[1], m[2] || 0], P); },
       zw: (P, m) => { all(m, P); const i = G.indexOf(m[1]); if (i >= 0) scar(m[1], m[2] - R(G.horde.x[i]), m[3] - R(G.horde.y[i]), m[4], m[5]); },
+      sy: (P, m) => { const q = m[1]; if (!Array.isArray(q) || q.length > 6 || q[0] !== 'm' || now() - (P.sayT || 0) < 250) return; P.sayT = now(); all(['sy', P.id, q], P, P.w.x, P.w.y, 640); },
       iv: (P, m) => { invIn(P.w.inv, m[1]); all(['iv', P.id, m[1]], P); }, lk: (P, m) => { P.w.look = m[1]; P.w.inv.ver++; all(['lk', P.id, m[1]], P); }, vt: (P, m) => { P.food = m[1]; P.water = m[2]; },
       h: (P, m) => { const w = G.folk.find(q => q.nid === m[1]); if (!w) return; if (w.net && w.net.P) { say(w.net.P, ['h', m[2], m[3]]); return; } except = P; try { N.by(null, () => G.as(w, () => HURTFOE[m[2]] && HURTFOE[m[2]](m[3], P.w))); } finally { except = null; } },
-      ds: (P, m) => { const d = G.doorById(m[1]); if (!d) return; except = P; try { N.by(null, () => G.strikeDoor(d, m[2])); } finally { except = null; } }, dd: (P, m) => { const d = G.doorById(m[1]); if (!d || Math.hypot(d.cx - P.w.x, d.cy - P.w.y) > 80) return; except = P; try { N.by(null, () => G.doorAct(d, m[2], m[3])); } finally { except = null; } all(m, P); },
+      lx: (P, m) => { const k = m[1] | 0, e = G.lampPos(k); if (e && Math.hypot(e[0] - P.w.x, e[1] - P.w.y) < 1200 && G.lampDown(k)) all(['lx', k], P); }, ds: (P, m) => { const d = G.doorById(m[1]); if (!d) return; except = P; try { N.by(null, () => G.strikeDoor(d, m[2])); } finally { except = null; } }, dd: (P, m) => { const d = G.doorById(m[1]); if (!d || Math.hypot(d.cx - P.w.x, d.cy - P.w.y) > 80) return; except = P; try { N.by(null, () => G.doorAct(d, m[2], m[3])); } finally { except = null; } all(m, P); },
       gl: (P, m) => { const w = G.pane(m[1], m[2]); if (w) N.by(null, () => G.breakGlass(w, m[3], m[4], m[5] / 100, m[6] / 100, m[7])); },
       'i+': (P, m) => { const q = m[2]; if (!q || !G.Inv.DEFS[q.it.key]) return; const e = G.itemIn(q); e.nid = ++itemN; q.n = e.nid; say(P, ['i=', m[1], e.nid]); all(['i+', q], P); }, 'i-': (P, m) => { const e = G.items.find(q => q.nid === m[1]); if (!e) { say(P, ['i!', m[2]]); return; } if (m[3] > 0) { e.it.n = m[3]; all(['in#', m[1], m[3]], P); return; } G.removeItem(e); all(['i-', m[1]], P); },
       ran: (P, m) => { if (N.o.ran) N.o.ran(P, m[1], String(m[2] || '').slice(0, 600)); }, cmd: (P, m) => { if (!P.admin) { say(P, ['con', 'Only the owner and admins can use commands.']); return; } N.o.log(P.name + ': ' + m[1]); say(P, ['con', N.o.run(String(m[1]).slice(0, 300), P)]); },
@@ -333,6 +334,7 @@
       /** and now somebody else's: here it goes on till the first word from him */
       'z-': m => { const i = G.indexOf(m[1]), z = zeds.get(m[1]); if (i < 0 || !z || !z.own) return; say(link, ['z=', packZ(i)]); z.own = false; z.ghost = now(); z.n = 0; z.h = -1; z.lt = -1; z.seen = now(); },
       zb: m => { const w = m[2] === N.id ? G.ME : person(m[2]); if (w) N.by(w, () => G.bite(m[1], w, m[3])); }, zq: m => { scarsIn.set(m[1], m[2]); },
+      lx: m => { G.lampDown(m[1] | 0); }, sy: m => { const w = person(m[1]); if (w) G.talked(w, m[2]); },
       zk: m => { const i = G.indexOf(m[1]); zeds.delete(m[1]); gone.set(m[1], now()); if (i >= 0) { const o = []; real.killOne.call(G.horde, i, o, true); } if (m[2]) { const n = real.spawn.apply(G.rag, m[2]); void n; G.deathLooks(m[2]); } }, zx: m => { for (const u of m[1]) { const i = G.indexOf(u); zeds.delete(u); gone.set(u, now()); if (i >= 0) { const o = []; real.killOne.call(G.horde, i, o, true); } } },
       zw: m => looksWounded(m[1], m[2], m[3], m[4], m[5]), zc: m => { const i = G.indexOf(m[1]); if (i >= 0) falls(i, m); }, zf: m => { const i = G.indexOf(m[1]); if (i >= 0) falls(i, m); }, ak: m => G.kitIn(m[1], m[2]),
       ta: m => { G.apart({x: m[1], y: m[2], variant: m[3], miss: m[4]}, m[5], m[6], m[7]); }, it: m => { G.itemsIn(m[1]); if (m[2]) { const t = now(); for (const u of [...zeds.keys()]) if (u < m[3]) { gone.set(u, t); zeds.delete(u); } G.clearLooks(); } },
@@ -384,6 +386,8 @@
     N.mapAfter = () => { if (N.o.moved) N.o.moved(); for (const w of G.folk.slice()) if (w !== G.ME) G.removePerson(w); G.ME.x = -500; G.ME.y = -500; dead.length = 0; for (const [P, q, hp] of kept || []) { const [x, y] = G.spawnPoint(); q.x = x; q.y = y; q.mk = null; P.w = addPuppet(Object.assign(q, {foe: false})); P.w.net.P = P; P.seen.clear(); P.w.net.buf.push({t: 0, at: now(), x, y, vx: 0, vy: 0, a: 1.57, tx: 0, ty: 40, anim: 'idle', frame: 0, phase: 0, f: 0, hp}); } for (const [P] of kept || []) say(P, ['map', {map: G.mapNow(), env: env(), items: G.itemsOut(), doors: G.doorsOut(), works: G.worksOut(), folk: G.folk.filter(w => w.nid).map(describe), at: [P.w.x, P.w.y]}]); kept = null; };
     N.itemsAgain = clear => all(['it', G.itemsOut(), clear ? 1 : 0, G.horde.nextUid]);
     N.voice = (b, speaking, loud) => { if (!link) return; const o = new Uint8Array(b.length + 3); o[0] = 4; o[1] = speaking ? 1 : 0; o[2] = R(cl(loud, 0, 1) * 255); o.set(b, 3); link.conn.fast(o.buffer); };
+    /** somebody says something (talk.js): which line it is, not the text */
+    N.say = (w, q) => { if (N.role === 'client') { if (link && w === G.ME) say(link, ['sy', q]); } else if (N.role === 'server' && w.nid) all(['sy', w.nid, q], null, w.x, w.y, 640); };
     N.air = b => { if (!link) return; const o = new Uint8Array(b.length + 1); o[0] = 5; o.set(b, 1); link.conn.fast(o.buffer); };
     N.step = dt => { if (N.role === 'server') serverTick(dt); else if (N.role === 'client') clientTick(dt); };
     N.bind = g => { G = g; SEQ = Object.keys(g.seq); return N; };

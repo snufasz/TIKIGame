@@ -20,6 +20,10 @@
 .iv-hand .iv-slot{width:76px;height:76px;border:3px solid #15180f;box-shadow:0 4px 0 rgba(0,0,0,.4);cursor:default}
 .iv-hand .iv-slot::before,.iv-hand .iv-slot::after{border-color:#f2b33d;width:10px;height:10px;border-width:3px}
 .iv-hand .iv-slot .iv-cnt{font-size:12px;right:5px;bottom:3px}
+.iv-two{position:relative}
+.iv-two[hidden]{display:none}
+.iv-hand .iv-two .iv-slot{width:52px;height:52px}
+.iv-two .iv-key{position:absolute;left:-6px;top:-8px;font-size:11px}
 .iv-hand .txt{display:flex;flex-direction:column;gap:4px;min-width:170px}
 .iv-hand .lab{font-size:11px;color:#a9a48c;text-shadow:1px 1px 0 #15180f}
 .iv-hand .nm{font-size:17px;font-weight:700;text-shadow:2px 2px 0 #15180f;white-space:nowrap}
@@ -103,6 +107,9 @@ i.hp b{background:#d0553a}i.fd b{background:#e0a33a}i.wt b{background:#5aa7d8}
 .iv-slot::before{left:4px;top:4px;border-left:4px solid #59653f;border-top:4px solid #59653f}
 .iv-slot::after{right:4px;bottom:4px;border-right:4px solid #59653f;border-bottom:4px solid #59653f}
 .iv-slot.big{width:92px;height:92px}
+.iv-bs.slim .iv-slot.big{width:74px;height:74px}
+.iv-bs.slim .lab{font-size:12px}
+.iv-bs.slim .iv-slot canvas,.iv-bs.slim .iv-slot i{max-width:66px;max-height:66px}
 .iv-slot{transition:transform .08s ease,background .08s}
 .iv-slot:hover{background:#343b28;transform:translateY(-2px)}
 .iv-slot.ground{cursor:default}.iv-slot.ground:hover{transform:none}
@@ -160,6 +167,14 @@ i.hp b{background:#d0553a}i.fd b{background:#e0a33a}i.wt b{background:#5aa7d8}
 .iv-foot span{display:flex;gap:8px;align-items:center;color:#cfc9b0;white-space:nowrap}
 .iv-foot .iv-key{padding:1px 6px}
 .iv-pop{position:absolute;z-index:5;width:220px;background:#15180f;border:3px solid #0c0e08;box-shadow:0 6px 0 rgba(0,0,0,.45);padding:5px 0;display:flex;flex-direction:column;pointer-events:auto;transform-origin:0 0;animation:ivPop .11s cubic-bezier(.2,.9,.3,1.3)}
+.iv-bs.slim .iv-ico{flex:none;margin:-8px;transform:scale(.8)}
+.iv-pop.pile{width:310px;animation:none}
+.iv-pop.pile button{align-items:center;gap:8px;padding:4px 10px;height:38px;box-sizing:border-box}
+.iv-pop.pile button i{width:28px;height:28px;flex:none}
+.iv-pop.pile button span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iv-pop.pile button span:last-child{flex:none}
+.iv-pop.pile .all span{color:#f2b33d;text-align:center;flex:1}
+.iv-pop.pile .all:hover span{color:#15180f}
 .iv-pop.out{animation:ivPopOut .09s ease-in forwards}
 .iv-pop .t{font-size:11px;color:#a9a48c;padding:3px 11px 6px;display:flex;justify-content:space-between;gap:8px}
 .iv-pop .t b{color:#15180f;background:#f2b33d;padding:0 5px}

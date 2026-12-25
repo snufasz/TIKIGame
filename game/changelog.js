@@ -1,0 +1,23 @@
+/* changelog.js — what changed, newest version first. The first start with a new version shows everything since the one you played last (mainmenu.js); publish.py won't put a version out that isn't written down here. Short, for players. */
+(function (global) {
+  'use strict';
+  global.CHANGES = [
+    {v: 19, date: '26 December 2026', list: [
+      'Your character talks: out of ammo, hungry, bleeding and more. Turn it off or change the typing sound under Character, Speech',
+      'Enemies talk to each other and have random looks',
+      '86 accessories under Character. Of the facial hair only moustaches are left',
+      'Second slot: Z (or Y) swaps it with your main hand',
+      'Several things in one place: E opens a list to choose from',
+      'Lamps can be shot out',
+      'Clocks tick, fridges hum, lights buzz. Sound settings: Surroundings',
+      'Emergency defib works again: one click, then stay beside them',
+      'Walkies switch on and off, and you no longer hear yourself',
+      'Names over players on every map',
+      'Players on the same side do 75% less damage to each other',
+    ]},
+    {v: 18, date: '25 December 2026', list: ['Scars, eye patches, face paint and everything else on one side of you only show from that side', 'Backpacks no longer have a stray strip beside you']},
+    {v: 17, date: '25 December 2026', list: ['Much steadier frame rate on slow computers', 'Settings, Video: less or no screen effects, less or no particles', 'Settings, Video: Vulkan as a choice for how the game is drawn']},
+    {v: 16, date: '25 December 2026', list: ['Fixed: the game could freeze with you standing still']},
+    {v: 15, date: '25 December 2026', list: ['Close quarters maps: shoot house and offices, with a random loadout every time', 'sight on: you no longer see past walls', 'Settings only count once you press Apply', 'A new world is a fresh start', 'Voice chat arrives sooner']},
+  ];
+})(typeof window !== 'undefined' ? window : globalThis);

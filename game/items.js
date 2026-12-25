@@ -14,7 +14,7 @@
   const DEFS = {
     flashlight: {name: 'Flashlight', cat: 'Tool', w: 0.4, cell: true, desc: 'A beam ahead of you. Needs a battery: drag one onto it. Click with it in hand to switch it.', stats: [['Beam', '40 m']]},
     battery: {name: 'Battery', cat: 'Tool', w: 0.1, battery: true, desc: 'A D cell. Drag it onto a flashlight, goggles or a defib to put it in; the old one comes out.', stats: [['Fits', 'Lamps, goggles, defibs'], ['Lasts', 'About 6 min of light']]},
-    walkie: {name: 'Walkie talkie', cat: 'Tool', w: 0.35, desc: 'Hold it and every other one hears you and whatever is loud around you, however far off. Yours listens from inside your bags.', stats: [['Talk', 'Held'], ['Listen', 'Bags'], ['Range', 'Any']]},
+    walkie: {name: 'Walkie talkie', cat: 'Tool', w: 0.35, desc: 'Hold it and every other one hears you and whatever is loud around you, however far off. Yours listens from inside your bags. A click with it in your hand switches it on or off.', stats: [['Talk', 'Held'], ['Listen', 'Bags'], ['Range', 'Any']]},
     torch: {name: 'Tiki torch', cat: 'Tool', w: 1.2, desc: 'Bamboo pole, oil basket, open flame. The tikis do not like it.', stats: [['Burn', '6 min']]},
     coconut: {name: 'Coconut', cat: 'Food', w: 0.6, stack: 5, use: 'drink', fx: ['#f2ece0', '#d9e6e8'], eff: {water: 15, food: 5}, desc: 'Hard shell, sweet water inside. Crack it on a rock, or on a zombie.'},
     beans: {name: 'Canned beans', cat: 'Food', w: 0.45, stack: 3, use: 'eat', fx: ['#8a3b1c', '#b5532c'], eff: {food: 25}, desc: 'Cold beans. Better than nothing, barely.'},
@@ -58,7 +58,7 @@
     tweezers: {name: 'Tweezers', cat: 'Medical', w: 0.03, use: 'pluck', part: true, keep: true, eff: {}, fix: {shrap: true}, facts: [['Removes', 'Shrapnel'], ['Wear out', 'Never']], desc: 'Splinters out, one by one. You can do it with your fingers. You will wish you had not.'},
     bonegrow: {name: 'Bone regrow syringe', cat: 'Medical', w: 0.06, stack: 2, use: 'inject', time: 1.8, eff: {regrow: 12, pain: 14}, facts: [['Cures', 'Every fracture'], ['Takes', '12 s']], desc: 'Knits broken bones in seconds. You can hear it working.'},
     defib: {name: 'Defibrillator', cat: 'Medical', w: 1.8, use: 'shock', revive: true, panel: true, keep: true, cell: true, late: 300, cell2: 0.25, eff: {}, facts: [['Revives', 'Up to 5 min after'], ['Uses', 'A battery, 4 shocks']], desc: 'Brings somebody back who has died. Needs a battery: drag one onto it. Charge it, then shock when the beat is in the bright bar. If you miss, charge it and try again.'},
-    aed: {name: 'Emergency defib', cat: 'Medical', w: 0.8, use: 'aed', revive: true, keep: true, cell: true, late: 60, cell2: 1, needs: 'aedmodule', odds: 0.9, back: 18, eff: {}, facts: [['Revives', 'Up to 60 s after'], ['Works', '9 times in 10'], ['Uses', 'A battery']], desc: 'Hold it on somebody who died a moment ago and it does the rest by itself. Needs a battery (drag one onto it) and a defib module in your bags. The battery is gone afterwards.'},
+    aed: {name: 'Emergency defib', cat: 'Medical', w: 0.8, use: 'aed', revive: true, auto: true, keep: true, cell: true, late: 60, cell2: 1, needs: 'aedmodule', odds: 0.9, back: 18, eff: {}, facts: [['Revives', 'Up to 60 s after'], ['Works', '9 times in 10'], ['Uses', 'A battery']], desc: 'Click on somebody who died a moment ago, stay beside him, and it does the rest by itself. Needs a battery (drag one onto it) and a defib module in your bags. The battery is gone afterwards.'},
     aedmodule: {name: 'Defib module', cat: 'Medical', w: 0.15, desc: 'The part that makes an emergency defib work. It is not used up.', stats: [['For', 'Emergency defib']]},
     grenade: {name: 'Frag grenade', cat: 'Throwable', w: 0.4, stack: 4, boom: 'grenade', desc: 'Pull the pin, hold it as long as you like, let go to throw. Just over three seconds later it is a cloud of splinters. Blows doors in.'},
     impact: {name: 'Impact grenade', cat: 'Throwable', w: 0.35, stack: 4, boom: 'impact', desc: 'Goes off on the first thing it touches: a wall, the ground, a face. Nowhere to run, no time to throw it back. Blows doors in.'},
@@ -355,6 +355,7 @@
       this.hand = null;
       this.wear = {head: null, torso: null, legs: null, back: null, face: null};
       this.pockets = new Array(POCKETS).fill(null);
+      this.second = [null];    // the other slot for something you want at hand: Z swaps it with what you hold
       this.ver = 0;            // bumps on every change: the UI and the sprite redraw when it moves
     }
     /** the containers you can open, in tab order */
@@ -364,6 +365,7 @@
         const it = this.wear[s];
         if (it && it.slots) out.push({id: s, name: def(it).name, slots: it.slots, item: it});
       }
+      out.push({id: 'second', name: 'Second', slots: this.second, item: null, quick: true});
       if (this.box) out.push({id: 'box', name: this.box.name, slots: this.box.slots, item: null, box: true});       // the chest you have open: not something you carry
       return out;
     }
@@ -380,6 +382,8 @@
       else if (p.k === 'wear') this.wear[p.s] = it;
       else if (p.k === 'c') this.container(p.c).slots[p.i] = it;
     }
+    /** what you hold and what's in the second slot change places */
+    swap() { const a = this.hand, b = this.second[0]; if (!a && !b) return false; this.hand = b; this.second[0] = a; this.ver++; return true; }
     /** can `it` go at place p (ignoring what is there now)? returns '' or the reason it can't */
     why(it, p, from) {
       if (!it || !p) return 'nothing';
@@ -389,7 +393,7 @@
         const c = this.container(p.c);
         if (!c || p.i < 0 || p.i >= c.slots.length) return 'No such slot';
         if (c.item === it) return 'Not inside itself';
-        if (it.slots && !isEmpty(it)) return 'Empty it first';
+        if (it.slots && !isEmpty(it) && p.c !== 'second') return 'Empty it first';
         // taking off the container you are moving into: it would vanish under the item
         if (from && from.k === 'wear' && from.s === p.c) return 'Not inside itself';
       }

@@ -121,6 +121,7 @@
     // what a slot's corner says: stack size, doses left, rounds in a magazine, or what a gun is loaded with
     const AC = global.Attach, onGun = it => (it.att ? AC.SLOTS.filter(s => it.att[s]).map(s => it.att[s]) : []);      // what's fitted to a gun
     const badge = it => {
+      if (it.key === 'walkie') return it.lit === false ? '<span class="iv-cnt">OFF</span>' : '';
       if (it.att) return `<span class="iv-cnt">+${onGun(it).length}</span>`;
       if (it.rounds !== undefined || D(it).gun) return '';         // how much ammo is in it: only a mag check tells you
       return (it.n > 1 || it.left !== undefined) ? `<span class="iv-cnt">${it.left !== undefined ? it.left + '/' + D(it).uses : it.n}</span>` : '';
@@ -134,6 +135,7 @@
       <div class="iv-hud">
         <div class="iv-hand">
           <div class="iv-slot iv-weave" data-hud="hand"></div>
+          <div class="iv-two" hidden><div class="iv-slot iv-weave" data-hud="second"></div><span class="iv-key">Z</span></div>
           <div class="txt"><span class="lab">MAIN HAND</span><span class="nm"></span><div class="iv-stam" hidden><span>STAMINA</span><i><b></b><u></u></i></div><div class="iv-pips"></div></div>
           <div class="iv-shove ready"><span class="iv-key"><span>Q</span></span>SHOVE</div>
           <div class="iv-shove iv-parry ready" hidden><span class="iv-key"><span>RMB</span></span><em>PARRY</em></div>
@@ -144,7 +146,7 @@
       <div class="iv-toast"><span></span></div>
       <div class="iv-mag" hidden></div>`;
     const Q = sel => space.querySelector(sel);
-    const hud = {wrap: Q('.iv-hud'), handBox: Q('.iv-hand'), hand: Q('[data-hud=hand]'), name: Q('.iv-hand .nm'), lab: Q('.iv-hand .lab'), pips: Q('.iv-pips'),
+    const hud = {wrap: Q('.iv-hud'), handBox: Q('.iv-hand'), hand: Q('[data-hud=hand]'), two: Q('.iv-two'), second: Q('[data-hud=second]'), name: Q('.iv-hand .nm'), lab: Q('.iv-hand .lab'), pips: Q('.iv-pips'),
       hints: Q('.iv-hints'), prompt: Q('.iv-prompt'), pbox: Q('.iv-prompt .box'), toast: Q('.iv-toast'), mag: Q('.iv-mag'), shove: Q('.iv-shove'), stam: Q('.iv-stam'), parry: Q('.iv-parry')};
     const dim = el('div', 'iv-dim'), panel = el('div', 'iv-panel iv-weave');
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Inventory');
@@ -167,7 +169,7 @@
       return inv().get(p);
     }
     function tabs() {
-      const out = inv().containers().map(c => ({id: c.id, name: c.item ? D(c.item).name : c.name, n: c.slots.length, used: c.slots.filter(Boolean).length}));
+      const out = inv().containers().filter(c => !c.quick).map(c => ({id: c.id, name: c.item ? D(c.item).name : c.name, n: c.slots.length, used: c.slots.filter(Boolean).length}));
       out.push({id: 'near', name: 'Nearby', n: near().length, used: near().length});
       const L = loot(); if (L) out.push({id: 'them', name: L.name, n: L.list.length, used: L.list.length});
       return out;
@@ -182,8 +184,8 @@
       return `<div class="${cls}${using && using.it === it ? ' busy' : ''}" data-p="${ps}" title="${esc(d.name)}">${icon(it.key, 80)}${badge(it)}</div>`;
     }
     function bodySlot(s, x, y, label) {
-      const p = s === 'hand' ? 'h' : 'w:' + s, it = itemAt(p);
-      return `<div class="iv-bs" style="left:${x}px;top:${y}px"><span class="lab${s === 'hand' ? ' amb' : ''}">${label}</span>${slotHtml(p, it, s === 'hand' ? 'hand' : '', true)}</div>`;
+      const p = s === 'hand' ? 'h' : s === 'second' ? 'c:second:0' : 'w:' + s, it = itemAt(p);
+      return `<div class="iv-bs${x > 300 ? ' slim' : ''}" style="left:${x}px;top:${y}px"><span class="lab${s === 'hand' ? ' amb' : ''}">${label}</span>${slotHtml(p, it, s === 'hand' ? 'hand' : '', true)}</div>`;
     }
     const bar = (lab, v, cls) => `<div class="vb"><span>${lab}</span><i class="${cls}${v < 20 ? ' low' : ''}"><b style="width:${Math.round(v)}%"></b></i><span class="n">${Math.round(v)}</span></div>`;
     function build() {
@@ -220,7 +222,7 @@
             <div class="iv-row"><h2>BODY</h2><span class="m">${si ? esc(UP(api.setName(si.id))) + ' ' + si.n + '/3' : ''}</span></div>
             <div class="iv-doll"><div class="stripes"></div><canvas width="256" height="320" aria-label="Your character as you look now"></canvas>
               ${bodySlot('head', 0, 0, 'HEAD')}${bodySlot('torso', 0, 132, 'TORSO')}${bodySlot('legs', 0, 264, 'LEGS')}
-              ${bodySlot('face', 342, 0, I.wear.head && D(I.wear.head).covers ? 'COVERED' : 'FACE')}${bodySlot('back', 342, 132, 'BACK')}${bodySlot('hand', 342, 264, 'MAIN HAND')}
+              ${bodySlot('face', 350, 0, I.wear.head && D(I.wear.head).covers ? 'COVERED' : 'FACE')}${bodySlot('back', 350, 96, 'BACK')}${bodySlot('hand', 350, 192, 'MAIN HAND')}${bodySlot('second', 350, 288, 'SECOND (' + KN.text('Z') + ')')}
             </div>
             <div class="iv-stats">
               <div><span>ARMOUR <b>${I.armour()}</b></span><span>MOVE SPEED <b class="${sp < 0 ? 'bad' : ''}">${sp > 0 ? '+' : ''}${sp}%</b></span></div>
@@ -474,7 +476,8 @@
         if (it.key === 'bottle') acts.push(['POUR OVER YOURSELF', p.k === 'hand' ? 'RMB' : '', () => { if (!api.wash(p)) snd('uideny'); }]);
         if (p.k === 'wear') acts.push(['TAKE OFF', 'DRAG', () => quick(ps)]);
         else if (d.slot) acts.push(['WEAR', 'DRAG', () => { const r = I.move(p, {k: 'wear', s: d.slot}); if (r) snd('uideny'); else snd('wear', it); }]);
-        if (p.k === 'hand') acts.push(['PUT AWAY', '', () => quick(ps)]);
+        if (it.key === 'walkie') acts.push([it.lit === false ? 'SWITCH ON' : 'SWITCH OFF', p.k === 'hand' ? 'LMB' : '', () => api.radio(it)]);
+        if (p.k === 'hand') acts.push(['PUT AWAY', '', () => quick(ps)]); if (p.c !== 'second' && !d.slot) acts.push(['SECOND SLOT', '', () => { const r = I.move(p, {k: 'c', c: 'second', i: 0}); if (r) snd('uideny'); else snd('uiplace', it); }]);
         else if (p.k !== 'wear' || !it.slots || Inv.isEmpty(it)) acts.push(['HOLD', '', () => { const r = I.move(p, {k: 'hand'}); if (r) snd('uideny'); else snd('uiplace', it); }]);
         if (it.n > 1) acts.push(['SPLIT', `${Math.floor(it.n / 2)} ON CURSOR`, () => split(ps)]);
         // magazines and guns
@@ -592,7 +595,8 @@
     let boxT = 0, boxC = null; const rootBox = () => { if (boxT-- <= 0 || !boxC) { boxT = 60; const r = root.getBoundingClientRect(), f = st.fit || {ox: 0, oy: 0}; boxC = {left: r.left + f.ox * st.k, top: r.top + f.oy * st.k}; } return boxC; };      // (it hardly ever moves)
     function updateHud() {
       const I = inv(), h = I.hand, u = api.using(), shown = u && u.it ? u.it : h;
-      const s = shown ? shown.key + 'x' + count(shown) + (u ? 'u' : '') + (shown.att ? '+' + onGun(shown).length : '') : '-';
+      const s = shown ? shown.key + 'x' + count(shown) + (u ? 'u' : '') + (shown.att ? '+' + onGun(shown).length : '') + (shown.lit === false ? 'o' : '') : '-', h2 = I.second && I.second[0], s22 = h2 ? h2.key + 'x' + count(h2) + (h2.lit === false ? 'o' : '') : '-';
+      if (s22 !== st.twoSig) { st.twoSig = s22; hud.two.hidden = !h2; hud.second.innerHTML = h2 ? icon(h2.key, 40) + badge(h2) : ''; }
       if (s !== st.handSig) {
         const changedItem = !st.handSig || st.handSig.split('x')[0] !== s.split('x')[0];
         st.handSig = s;
@@ -620,12 +624,13 @@
       st.vitSig = vs.join();
       const t = api.target(), gunIn = h && D(h).gun, GD = gunIn && window.Guns ? AC.of(h) : null, rail = GD && (GD.laser ? 'LASER' : GD.lamp ? 'LIGHT' : '');
       const gmode = GD ? GD.modes[Math.min(GD.modes.length - 1, h.mode || 0)] : '';
-      const lug = !!(api.lugging && api.lugging()), eye = api.eyewear && api.eyewear(), hs = (lug ? 'L' : '') + (eye ? 'v' + eye : '') + (t ? 'e' : '') + (h ? 't' : '') + (h && D(h).use ? 'q' : '') + (h && D(h).melee ? 'm' : '') + (h && D(h).build ? 'c' + (api.planning && api.planning() ? 1 : 0) : '') + (h && D(h).boom ? 'b' + D(h).boom : '') + (gunIn ? 'g' + gmode + (GD && GD.feed) + (h.needPump ? 'p' : '') + rail + (h.tubes ? h.at + (h.tubes[h.at] ? h.tubes[h.at].key : '') : '') : '');
-      if (KN.ver !== st.keyVer) { st.keyVer = KN.ver; st.hintSig = st.promptSig = st.sig = ''; hud.shove.querySelector('.iv-key > span').textContent = KN.text('Q'); hud.parry.querySelector('.iv-key > span').textContent = KN.text('RMB'); }
+      const lug = !!(api.lugging && api.lugging()), eye = api.eyewear && api.eyewear(), hs = (lug ? 'L' : '') + (eye ? 'v' + eye : '') + (t ? 'e' : '') + (h ? 't' : '') + (h && D(h).use ? 'q' : '') + (h && h.key === 'walkie' ? 'w' : '') + (h && D(h).melee ? 'm' : '') + (h && D(h).build ? 'c' + (api.planning && api.planning() ? 1 : 0) : '') + (h && D(h).boom ? 'b' + D(h).boom : '') + (gunIn ? 'g' + gmode + (GD && GD.feed) + (h.needPump ? 'p' : '') + rail + (h.tubes ? h.at + (h.tubes[h.at] ? h.tubes[h.at].key : '') : '') : '');
+      if (KN.ver !== st.keyVer) { st.keyVer = KN.ver; st.hintSig = st.promptSig = st.sig = ''; hud.shove.querySelector('.iv-key > span').textContent = KN.text('Q'); hud.parry.querySelector('.iv-key > span').textContent = KN.text('RMB'); hud.two.querySelector('.iv-key').textContent = KN.text('Z'); }
       if (hs !== st.hintSig) {
         st.hintSig = hs;
         hud.hints.innerHTML = KN.html(lug ? `<span><span class="iv-key">TAB</span>MENU</span><span><span class="iv-key">T</span>PUT DOWN</span><span><span class="iv-key">HOLD T</span>THROW</span>` : `<span><span class="iv-key">TAB</span>MENU</span>` + `<span><span class="iv-key">Q</span>SHOVE</span>` + (t ? `<span><span class="iv-key">E</span>PICK UP</span>` : '') + (eye ? `<span><span class="iv-key">X</span>${eye}</span>` : '') +
           (h && D(h).use ? `<span><span class="iv-key">HOLD LMB</span>${UP(useVerb(h))}</span>` : '') +
+          (h && h.key === 'walkie' ? `<span><span class="iv-key">LMB</span>ON / OFF</span>` : '') +
           (h && h.key === 'bottle' ? `<span><span class="iv-key">RMB</span>POUR OVER YOURSELF</span>` : '') +
           (h && D(h).boom ? `<span><span class="iv-key">HOLD LMB</span>${D(h).boom === 'dynamite' ? 'LIGHT, LET GO TO THROW' : 'AIM, LET GO TO THROW'}</span><span><span class="iv-key">RMB</span>${D(h).boom === 'dynamite' ? 'PUT IT OUT' : 'PIN BACK IN'}</span>` : '') +
           (h && D(h).melee ? `<span><span class="iv-key">LMB</span>SWING</span><span><span class="iv-key">HOLD LMB</span>HEAVY</span><span><span class="iv-key">RMB</span>PARRY</span><span><span class="iv-key">HOLD RMB</span>BLOCK</span>` : '') +
@@ -647,13 +652,13 @@
       // fade out when you leave it alone (but never while you are throwing, using something, or starving)
       const low = false;
       hud.wrap.classList.toggle('idle', !(api.idle() < HUD_IDLE || c >= 0 || u || low));
-      if (t && !st.open) {
-        const d = D(t.it), room = I.hasRoom(t.it), s2 = t.it.id + '|' + count(t.it) + '|' + room;
+      if (t && !st.open && !(api.piling && api.piling())) {
+        const d = D(t.it), room = I.hasRoom(t.it), many = !!(api.many && api.many()), s2 = t.it.id + '|' + count(t.it) + '|' + room + many;
         if (s2 !== st.promptSig) {
           st.promptSig = s2;
           hud.pbox.innerHTML = `<div class="t"><b>${esc(UP(d.name))}</b>${count(t.it) > 1 || t.it.left !== undefined ? `<span class="x">×${count(t.it)}</span>` : ''}</div>
             <span class="c">${esc(UP(d.cat))} / ${Inv.itemWeight(t.it).toFixed(1)} KG</span>
-            <p>${esc(d.desc)}</p>` + (room ? `<div class="act"><span class="iv-key fill">${esc(KN.text('E'))}</span>PICK UP</div>` : `<div class="act no">NO ROOM: DROP SOMETHING FIRST</div>`);
+            <p>${esc(d.desc)}</p>` + (room ? `<div class="act"><span class="iv-key fill">${esc(KN.text('E'))}</span>${many ? 'CHOOSE' : 'PICK UP'}</div>` : `<div class="act no">NO ROOM: DROP SOMETHING FIRST</div>`);
         }
         const [sx, sy] = api.toScreen(t.x, t.y), r = rootBox();
         let x = (sx - r.left) / st.k + 22, y = (sy - r.top) / st.k - 46;

@@ -106,3 +106,7 @@
 .bd-it.no{color:#b3ae96;background:#2b2e24}.bd-it.no canvas{opacity:.45}.bd-it.hot{border-color:#f2b33d}.bd-panel canvas{image-rendering:pixelated;image-rendering:crisp-edges;display:block;max-width:100%}
 .bd-right{width:400px;flex:none;display:flex;flex-direction:column;gap:14px;min-height:0;overflow-y:auto}.bd-right>canvas{background:#4a4b38;border:4px solid #15180f;box-sizing:border-box;width:400px;height:auto}.bd-right h1{font-size:28px}.bd-right p{margin:0;font-size:16px;line-height:1.45;color:#e2dcc4}
 .bd-needs{display:flex;flex-direction:column;gap:6px}.bd-needs>div{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;font-size:17px;min-height:40px}
+
+/* what people say, over their heads (talk.js) */
+.tk-say{position:absolute;left:0;top:0;width:max-content;max-width:460px;text-align:center;will-change:transform;transform:translate(-50%,-100%);color:#fff;font:700 21px/1.2 Silkscreen,monospace;pointer-events:none;text-shadow:0 2px 0 #000,2px 0 0 #000,-2px 0 0 #000,0 -2px 0 #000,2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000}
+.tk-say[hidden]{display:none}.tk-say .h{visibility:hidden}.tk-say.foe{color:#ffd9c9}
