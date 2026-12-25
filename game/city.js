@@ -215,6 +215,17 @@
       lands: {small: land(370, 330, [230, 196, 'medium', 84, 60], 1, 1), medium: land(520, 450, [252, 214, 'medium', 92, 66], 2, 3), big: land(730, 620, [276, 236, 'big', 102, 74], 4, 6), huge: land(930, 780, [270, 230, 'big', 116, 84], 7, 11)}},
   };
 
+  // close quarters: small maps for people against people. No town, just the one place, and where everybody starts is part of the map (MAP.starts)
+  const tight = f => Object.fromEntries([['small', [48, 38]], ['medium', [64, 50]], ['big', [82, 62]], ['huge', [104, 78]]].map(([k, [w, h]]) => [k, {w: Math.round(w * f), h: Math.round(h * f)}]));
+  Object.assign(PLACES, {
+    'cqb-house': {name: 'CQB shoot house', cqb: 'house', what: 'A training house without a roof: bare rooms, short hallways, open doorways, holes to shoot through', lands: tight(1)},
+    'cqb-offices': {name: 'CQB offices', cqb: 'offices', what: 'One floor of a building: furnished rooms, short hallways, doors to open or kick in', lands: tight(1)},
+  });
+  Object.assign(ROOMS, {
+    drill: {floor: 'painted-concrete|cracked-concrete|grey-old-boards|dirt-floor', skin: 'panel|concrete|grey', L: []}, drillhall: {floor: 'cracked-concrete|painted-concrete', skin: 'concrete|grey', L: []},
+  });
+  Object.assign(B, {cqboffices: {name: 'Offices', w: [30, 170], plan: 'depot', front: 'lobby', halls: ['office', 'canteen', 'office'], hall: 'corridor', rooms: ['office', 'meeting', 'backoffice', 'office', 'servers', 'security', 'archive', 'toilets', 'store', 'office', 'lockers', 'backoffice', 'study', 'meeting'], walls: 'concrete|white|darkbrick', door: 'glass|metal', wide: true, clean: true, lock: 0}});
+
   // ============================================================ making one
   function make(size, seed, style, sub) {
     ready(); if (style === 'original' && size === 'huge') size = 'big'; size = (style === 'original' ? SIZES : LANDS)[size] ? size : 'medium'; const TYPE = PLACES[style] || null, LD = TYPE ? TYPE.lands : LANDS, SWAP = TYPE && TYPE.swap, HOUSE = TYPE && TYPE.dwell || 'house'; if (!TYPE && style !== 'original') style = 'new'; seed = seed >>> 0; let r = rng(seed * 7919 + size.length * 104729); const WIDE = style !== 'original', LAND = WIDE && !sub, [mw, mh] = sub ? [sub.w, sub.h] : WIDE ? [LD[size].w, LD[size].h] : SIZES[size], N = mw * mh;
@@ -525,6 +536,7 @@
     }
 
     // ------------------------------------------------------------ the streets
+    if (TYPE && TYPE.cqb) return close();
     const vert = [], horz = [], strips = (len, n, lanes) => { const M = 5, roadE = 8, roadM = 11, free = len - 2 * M - 2 * roadE - (n - 1) * roadM, W = Array.from({length: n}, () => R(0.82, 1.18)), sum = W.reduce((a, b) => a + b, 0), out = [], cells = []; let at = M; out.push([at, 6, 'a']); at += roadE; let used = 0; for (let k = 0; k < n; k++) { const w = k === n - 1 ? free - used : Math.round(free * W[k] / sum); used += w; cells.push([at, w]); at += w; if (k < n - 1) { out.push([at + 2, 7, 'm']); at += roadM; } } out.push([at + 2, 6, 'b']); void lanes; return [out, cells]; };
     const GRID = {small: [2, 2], medium: [4, 3], big: [6, 5], huge: [6, 5]}[size], [RX, CX] = WIDE ? [[[5]], []] : strips(mw, GRID[0]), [RY, CY] = WIDE ? [[[5]], []] : strips(mh, GRID[1]); if (!WIDE) { vert.push(...RX); horz.push(...RY); } const EX0 = RX[0][0], EX1 = WIDE ? mw - 5 : RX[RX.length - 1][0] + 6, EY0 = RY[0][0], EY1 = WIDE ? mh - 5 : RY[RY.length - 1][0] + 6;
     let band = null, depotAt = null; const HOMELY = TYPE && TYPE.homely || ['grocery', 'laundry', 'bar', 'books', 'pharmacy', 'diner'], lately = [], blocks = []; if (sub) TYPE && TYPE.layout === 'lanes' ? lanes() : town(); if (TYPE && TYPE.sandy) sand.fill(1);
@@ -544,6 +556,51 @@
     const POOL = {centre: size === 'small' ? ['grocery', 'police', 'diner', 'clinic', 'guns', 'bar'] : ['bank', 'police', 'offices', 'library', 'diner', 'offices', 'grocery', 'pharmacy'], shops: ['grocery', 'guns', 'hardware', 'diner', 'clothes', 'bar', 'pharmacy', 'electronics', 'laundry', 'books', 'arcade', 'clinic'], industry: ['warehouse', 'garage', 'workshop', 'warehouse', 'firestation'], mixed: ['garage', 'hardware', 'pharmacy', 'church', 'warehouse', 'firestation'], homes: ['house']}; if (TYPE && TYPE.pool) Object.assign(POOL, TYPE.pool); const queue = {}; for (const k in POOL) queue[k] = []; let homesN = 0;
     const next = z => { if (!queue[z].length) queue[z] = z === 'homes' ? ['house'] : shuffle(POOL[z].slice()); return queue[z].shift(); }; if (queue.centre) queue.centre = POOL.centre.slice();
     if (sub && depotAt) central(); if (band && band.none) cottages(); for (const b of blocks) if (WIDE) plot(b); else block(b); if (sub) { const near = []; for (let c = 0; c < N; c++) if (band.under[c] === WALK) for (const q of [c - 1, c + 1, c - mw, c + mw, c - mw - 1, c - mw + 1, c + mw - 1, c + mw + 1]) if (!keep[q] && floor[q] === 0) { near.push(c); break; } for (const c of near) band.under[c] = 0; keep = null; }
+
+    // ------------------------------------------------------------ close quarters
+    function close() {
+      const K = TYPE.cqb, X0 = 6, Y0 = 6, X1 = mw - 7, Y1 = mh - 7, cement = FL['cracked-concrete'], room = (q, type) => ({x0: q[0], y0: q[1], x1: q[2], y1: q[3], type, doors: [], area: (q[2] - q[0] + 1) * (q[3] - q[1] + 1), key: K}); fill(floor, 0, 0, mw, mh, K === 'offices' ? LOT : cement); fill(skin, 0, 0, mw, mh, SKIN.concrete); fill(skinF, 0, 0, mw, mh, SKIN.concrete);
+      const free = (x, y, w = 1, h = 1) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (!open(x + i, y + j)) return false; return true; };
+      /** a doorway with nothing in it (n wide), or a hole in the wall at the height of your chest */
+      const hole = (a, b, n) => { const L = shared(a, b); if (L.length < n + 1) return false; const c = Math.floor((L.length - n) * R(0.1, 0.95)), Q = L.slice(c, c + n); if (Q.length < n || n > 1 && Math.abs(Q[0][0] - Q[n - 1][0]) + Math.abs(Q[0][1] - Q[n - 1][1]) !== n - 1) return false; for (const [x, y, v] of Q) { solid[id(x, y)] = 0; occ[id(x, y)] = 1; gaps.push([x, y, v]); for (const [i, j] of v ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]) { occ[id(x + i, y + j)] = 1; const m = [a, b].find(q => x + i >= q.x0 && x + i <= q.x1 && y + j >= q.y0 && y + j <= q.y1); if (m) m.doors.push([x + i, y + j]); } } return true; };
+      const port = (a, b) => { const L = shared(a, b).filter(([x, y, v]) => v ? wallAt(x, y - 1) && wallAt(x, y + 1) : wallAt(x - 1, y) && wallAt(x + 1, y)); if (L.length < 3) return; const n = I(1, 2), c = I(1, Math.max(1, L.length - n - 1)); for (const [x, y] of L.slice(c, c + n)) if (wallAt(x, y)) { windows.push({x, y, glass: false}); solid[id(x, y)] = 2; } };
+      /** something to stand behind, put where somebody would: two or three alike in a corner, one across the middle, a pair with the same room round both, or something in the line of a doorway. Never on the last row, where the wall in front hides it */
+      const STACK = ['stacked-crates', 'wooden-crate', 'oil-drum', 'rusty-barrel', 'tyre-stack', 'pile-of-boxes'], WALLS = ['concrete-barrier', 'sandbags', 'overturned-table', 'fork-lift-pallet', 'stacked-crates']; let bag = [], bag2 = []; const deal = () => { if (!bag.length) bag = shuffle(STACK.slice()); return bag.pop(); }, deal2 = () => { if (!bag2.length) bag2 = shuffle(WALLS.slice()); return bag2.pop(); };
+      const cover = (m, n) => {
+        const yl = m.y1 - 1, W = m.x1 - m.x0 + 1, H = yl - m.y0 + 1, how = shuffle(['corner', 'corner', 'middle', 'pair', 'door']); let had = 0; for (const h of how) { if (had >= n) return;
+          if (h === 'corner') { const k = deal(), w = wideOf(PROP[k]), c = W > 7 ? I(2, 3) : I(1, 2), left = r() < 0.5, y = r() < 0.5 ? m.y0 : yl; let ok = false; for (let i = 0; i < c; i++) if (put(k, left ? m.x0 + i * w : m.x1 - w + 1 - i * w, y, {room: m})) ok = true; else break; if (ok) had++; }
+          else if (h === 'middle') { if (W < 6 || H < 4) continue; const k = deal2(), w = wideOf(PROP[k]); if (put(k, Math.round((m.x0 + m.x1 + 1 - w) / 2), m.y0 + (H >> 1), {room: m})) had++; }
+          else if (h === 'pair') { if (W < 9 || H < 4) continue; const k = deal2(), w = wideOf(PROP[k]), y = m.y0 + (H >> 1), d = Math.max(1, Math.round(W / 4 - w / 2)); const a = put(k, m.x0 + d, y, {room: m}), b = put(k, m.x1 + 1 - d - w, y, {room: m}); if (a || b) had++; }
+          else { const D = m.doors.filter(q => q[1] === m.y0 || q[1] === m.y1); if (!D.length || H < 6) continue; const [x, y] = pick(D), k = deal2(), w = wideOf(PROP[k]); if (put(k, Math.max(m.x0, Math.min(m.x1 - w + 1, x - (w >> 1))), y === m.y0 ? y + 3 : y - 3, {room: m})) had++; } }
+      };
+      /** the walls and floors of a room */
+      const paint = m => { const Q = ROOMS[m.type] || ROOMS.store; fill(floor, m.x0, m.y0, m.x1 - m.x0 + 1, m.y1 - m.y0 + 1, FL[one(Q.floor)]); const sk = SKIN[one(Q.skin)]; for (let x = m.x0 - 1; x <= m.x1 + 1; x++) if (inn(x, m.y0 - 1) && solid[id(x, m.y0 - 1)] > 0 && solid[id(x, m.y0 - 1)] < 3) skinF[id(x, m.y0 - 1)] = sk; };
+      const seam = () => { for (const [X, Y, v] of gaps) floor[id(X, Y)] = v ? floor[id(X - 1, Y)] : floor[id(X, Y + 1)]; for (const d of doors) { const c = id(d.x, d.y); floor[c] = floor[id(d.x, d.y + 1)] || floor[id(d.x, d.y - 1)] || floor[c]; } };
+      /** along the outer wall: a few of a kind side by side, then room, then something else */
+      const edges = L => { let bag3 = []; const nx = () => { if (!bag3.length) bag3 = shuffle(L.slice()); return bag3.pop(); }; for (const y of [2, mh - 4]) for (let x = I(5, 9); x < mw - 10; x += I(11, 17)) { const k = nx(), w = wideOf(PROP[k]); for (let c = w > 2 ? 1 : I(1, 3), i = 0; i < c; i++) put(k, x + i * w, y, {}); } for (const x of [2, mw - 3]) for (let y = I(7, 11); y < mh - 8; y += I(10, 15)) { const k = nx(), w = wideOf(PROP[k]); if (w > 2) continue; for (let c = I(1, 2), i = 0; i < c; i++) put(k, x === 2 ? x : mw - 2 - w, y + i, {}); } };
+      if (K === 'offices') {
+        build('cqboffices', X0 - 1, Y0 - 1, X1 - X0 + 3, Y1 - Y0 + 3, 'S'); const near = (a, b) => shared(a, b).length > 3, L = rooms.slice(); for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { if (!near(L[i], L[j]) || DEAD.test(L[i].type + L[j].type)) continue; if (r() < 0.16) hole(L[i], L[j], 1); else if (r() < 0.12) { const n = windows.length; port(L[i], L[j]); for (const w of windows.slice(n)) w.glass = true; } } seam();
+        edges(['concrete-barrier', 'wheelie-bin', 'rubbish-skip', 'traffic-cone', 'dustbin', 'pile-of-boxes']);
+      } else {
+        fill(solid, X0 - 1, Y0 - 1, X1 - X0 + 3, Y1 - Y0 + 3, 1); fill(solid, X0, Y0, X1 - X0 + 1, Y1 - Y0 + 1, 0); const L = warren(X0, Y0, X1, Y1, room, {hall: 'drillhall', rooms: ['drill'], halls: ['drill'], front: 'drill', key: K}).filter(m => m.x1 >= m.x0 && m.y1 >= m.y0); for (const m of L) if (!m.hub) m.type = 'drill';
+        // half the doors were never hung; and more ways through than a house would have
+        for (const d of doors.splice(0)) { if (r() < 0.38) { d.mat = pick(['wood', 'metal', 'wood']); d.state = r() < 0.3 ? 'open' : 'closed'; doors.push(d); } else { solid[id(d.x, d.y)] = 0; gaps.push([d.x, d.y, wallAt(d.x, d.y - 1) && wallAt(d.x, d.y + 1)]); } }
+        for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) if (shared(L[i], L[j]).length > 3) { if (r() < 0.3) hole(L[i], L[j], r() < 0.35 ? 2 : 1); if (r() < 0.34) port(L[i], L[j]); }
+        for (const m of L) for (const [side, touch] of [['N', m.y0 === Y0], ['S', m.y1 === Y1], ['W', m.x0 === X0], ['E', m.x1 === X1]]) if (touch && r() < 0.5) { const v = side === 'W' || side === 'E', x = side === 'W' ? X0 - 1 : side === 'E' ? X1 + 1 : I(m.x0 + 1, Math.max(m.x0 + 1, m.x1 - 1)), y = side === 'N' ? Y0 - 1 : side === 'S' ? Y1 + 1 : I(m.y0 + 1, Math.max(m.y0 + 1, m.y1 - 1)); if (!wallAt(x, y)) continue; solid[id(x, y)] = 0; gaps.push([x, y, v]); for (const [i, j] of v ? [[-1, 0], [1, 0]] : [[0, -1], [0, 1]]) occ[id(x + i, y + j)] = 1; m.doors.push([x + (side === 'W' ? 1 : side === 'E' ? -1 : 0), y + (side === 'N' ? 1 : side === 'S' ? -1 : 0)]); }
+        for (const m of L) paint(m); seam();
+        for (const m of L) { rooms.push(m); const W = m.x1 - m.x0 + 1, H = m.y1 - m.y0 + 1;
+          // a stub of wall to hide a corner behind
+          if (m.area > 34 && W > 5 && H > 4) for (let q = 0; q < 6; q++) { const v = r() < 0.5, n = I(2, v ? Math.max(2, H - 3) : Math.max(2, W - 4)), x = v ? I(m.x0 + 2, m.x1 - 2) : r() < 0.5 ? m.x0 : m.x1 - n + 1, y = v ? r() < 0.5 ? m.y0 : m.y1 - n + 1 : I(m.y0 + 2, m.y1 - 2); if (y < m.y0 || x < m.x0 || !free(x, y, v ? 1 : n, v ? n : 1)) continue; fill(solid, x, y, v ? 1 : n, v ? n : 1, 1); if (joined(m)) { fill(skinF, x, y, v ? 1 : n, v ? n : 1, SKIN.panel); break; } fill(solid, x, y, v ? 1 : n, v ? n : 1, 0); }
+          cover(m, m.hub ? r() < 0.4 ? 1 : 0 : Math.min(4, Math.round(m.area / 20 + 0.4 + r() * 0.8))); }
+        edges(['concrete-barrier', 'sandbags', 'oil-drum', 'tyre-stack', 'wooden-crate', 'rusty-barrel']); for (const [x, y] of [[2, 3], [mw - 3, 3], [2, mh - 3], [mw - 3, mh - 3]]) put('street-lamp', x, y, {w: 1}); places.push({name: 'Shoot house', key: K, x: X0 - 1, y: Y0 - 1, w: X1 - X0 + 3, h: Y1 - Y0 + 3, face: 'S'});
+      }
+      for (const m of rooms) if (K === 'house') for (let Y = m.y0; Y <= m.y1; Y++) for (let X = m.x0; X <= m.x1; X++) inner[id(X, Y)] = 0;
+      reach(); vary(); if (K !== 'house') lamps();
+      // where people start: as far from each other as it goes, each with a wall near his back
+      const E = []; { const seen = new Uint8Array(N); let best = []; for (let c = 0; c < N; c++) { if (seen[c] || solid[c] && solid[c] !== 3) continue; const Q = [c]; seen[c] = 1; for (let h = 0; h < Q.length; h++) for (const d of [1, -1, mw, -mw]) { const q = Q[h] + d; if (q >= 0 && q < N && !seen[q] && (!solid[q] || solid[q] === 3)) { seen[q] = 1; Q.push(q); } } if (Q.length > best.length) best = Q; }
+        const ok = best.filter(c => { const x = c % mw, y = c / mw | 0; let w = 0; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) { const v = solid[id(x + i, y + j)]; if (v && (i || j) && (!i || !j)) w++; if (v === 3) return false; } return !solid[c] && w === 1 && !doors.some(d => Math.abs(d.x - x) + Math.abs(d.y - y) < 3); }); let at = ok.reduce((a, c) => { const x = c % mw, y = c / mw | 0, v = x + y; return !a || v < a[0] ? [v, c] : a; }, null); if (at) { const D = new Float64Array(ok.length).fill(1e9); let c = at[1]; for (let n = 0; n < 24 && n < ok.length; n++) { const x = c % mw, y = c / mw | 0; E.push([x, y]); let far = -1, fi = 0; ok.forEach((o, i) => { const d = Math.hypot(o % mw - x, (o / mw | 0) - y); if (d < D[i]) D[i] = d; if (D[i] > far) { far = D[i]; fi = i; } }); c = ok[fi]; } } }
+      return {kind: 'city', cqb: K, size, seed, style, name: TYPE.name, mw, mh, solid, sand, floor, inner, bands: [], ways, skin, skinF, doors, windows, torches: [], decor: boxed(), flat, lights, marks, signs, loot, places, rooms, thing, starts: E, spawn: E[0] || [3, 3]};
+    }
 
     // ------------------------------------------------------------ the new version's town
     /** how many tiles inside the ring road a place is (negative: beyond it). The ring: something between a circle and a box, pushed in and out */

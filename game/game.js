@@ -703,6 +703,23 @@
       }
     }
   }});
+  // ---- what you can't see from where you stand is black, and nobody shows there (console: sight). Worked out like a light that shines from you, with walls and shut doors in its way
+  let sightOn = false, hideOn = false, eyeL = null, eyeAt = '', eyeT = 0, maskC = null, maskVer = '', maskImg = null; const sight = new window.Lighting({tile: TILE, res: 0.5, isSolid: light.isSolid, stands: light.stands, panels: light.panels}); sight.ambient = [0, 0, 0]; sight.wallH = WALL_H;
+  function lookOut(camX, camY, time) {
+    const w = sightOn && !fly ? watching() || ME : null; hideOn = !!w; if (!w) return; const LM = 24, X = camX - LM, Y = camY - LM, W = VW + 2 + LM * 2, H = VH + 2 + LM * 2 + WALL_H, x = w.x, y = w.y - 1, far = Math.ceil((Math.hypot(Math.max(Math.abs(x - X), Math.abs(X + W - x)), Math.max(Math.abs(y - Y), Math.abs(Y + H - y))) + 12) / 48) * 48, now = performance.now(), key = [Math.round(x * 2), Math.round(y * 2), X >> 2, Y >> 2, VW, MAP.seed].join();
+    if (eyeL === null) eyeL = sight.add({flat: true}); sight.set(eyeL, {x, y, radius: far}); if (now - eyeT < (key === eyeAt ? 90 : eco ? 30 : 0) && sight.data) return; if (sight._busy && sight._on && sight.data) return; eyeAt = key; eyeT = now; if (!sight.far(X, Y, W, H, time, MAP.seed + '|' + MW + '|' + MAP.style)) sight.render(X, Y, W, H, time);
+  }
+  const seeAt = (x, y) => sight.data ? sight.sample(x, y)[0] : 1, seeSoft = v => Math.max(0, Math.min(1, (v - 0.12) * 2));
+  /** how well somebody standing there can be seen, 0..1 (always 1 while walls hide nothing) */
+  const seeK = (x, y, w = 5) => hideOn ? seeSoft(Math.max(seeAt(x, y - 1), seeAt(x - w, y - 1), seeAt(x + w, y - 1))) : 1;
+  /** a thing that takes up room: seen if any of the ground round it is */
+  function seeThing(e) { if (e.eyeV === sight.ver) return e.eyeK; const w = (e.p ? e.p.w : 16) / 2 + 3, b = e.B ? e.B[1] : e.y - 4, y = e.y + 3; let v = Math.max(seeAt(e.x, y), seeAt(e.x - w + 4, y), seeAt(e.x + w - 4, y)); if (v < 0.6 && e.B) v = Math.max(v, seeAt(e.x - w, (b + e.y) / 2), seeAt(e.x + w, (b + e.y) / 2), seeAt(e.x, b - 3), seeAt(e.x - w + 4, b - 3), seeAt(e.x + w - 4, b - 3)); e.eyeV = sight.ver; return e.eyeK = seeSoft(v); }
+  const shaded = (l, k) => k > 0.99 ? l : l ? [l[0] * k, l[1] * k, l[2] * k] : [k, k, k];
+  /** the same as a picture: as clear as what can be seen (whole: keeps only that of what's drawn there), or black where nothing can */
+  function maskTop(tg, camX, camY, black) {
+    const P = sight.pic; if (!P) return; const ver = P.ver + (black ? 'b' : ''); if (ver !== maskVer) { maskVer = ver; if (!maskC) maskC = document.createElement('canvas'); if (maskC.width !== P.width || maskC.height !== P.height || !maskImg) { maskC.width = P.width; maskC.height = P.height; maskImg = maskC.getContext('2d').createImageData(P.width, P.height); } const d = maskImg.data, s = P.bytes; for (let k = 0; k < s.length; k += 4) d[k + 3] = black ? 255 - s[k] : s[k]; maskC.getContext('2d').putImageData(maskImg, 0, 0); }
+    tg.globalAlpha = 1; tg.globalCompositeOperation = black ? 'source-over' : 'destination-in'; const was = tg.imageSmoothingEnabled; tg.imageSmoothingEnabled = true; tg.drawImage(maskC, sight.ox - camX, sight.oy - camY, P.width / sight.res, P.height / sight.res); tg.imageSmoothingEnabled = was; tg.globalCompositeOperation = 'source-over';
+  }
   // ambient light per time of day; at midnight there is none: only lamps, torches and fire show anything
   const LIGHT_MODES = {day: null, dusk: [0.6, 0.48, 0.52], night: [0.1, 0.12, 0.2], midnight: [0, 0, 0]};
   // Your eyes get used to the dark: stand away from any light and after a few seconds you make out a little (a dim,
@@ -2134,9 +2151,9 @@
     gun.enemy = false;
     if (horde.count) {
       const n = horde.query(gun.aim[0] - 8, gun.aim[1] - 8, gun.aim[0] + 8, gun.aim[1] + 8, zbuf);
-      for (let k = 0; k < n; k++) if (horde.alive[zbuf[k]] && horde.team[zbuf[k]] !== pl.team && Math.hypot(horde.x[zbuf[k]] - gun.aim[0], horde.y[zbuf[k]] - gun.aim[1]) < 9) { gun.enemy = true; break; }
+      for (let k = 0; k < n; k++) if (horde.alive[zbuf[k]] && horde.team[zbuf[k]] !== pl.team && seeK(horde.x[zbuf[k]], horde.y[zbuf[k]]) && Math.hypot(horde.x[zbuf[k]] - gun.aim[0], horde.y[zbuf[k]] - gun.aim[1]) < 9) { gun.enemy = true; break; }
     }
-    if (pl === ME) for (const w of folk) if (w.team !== pl.team && !(w.down && w.down.dead) && Math.hypot(w.x - gun.aim[0], w.y - gun.aim[1]) < 9) gun.enemy = true;
+    if (pl === ME) for (const w of folk) if (rival(w) && !(w.down && w.down.dead) && seeK(w.x, w.y) && Math.hypot(w.x - gun.aim[0], w.y - gun.aim[1]) < 9) gun.enemy = true;
   }
   /** what the shot did to a zombie: where it hit, how much, knockback, wounds, death */
   function bulletHitsZombie(b, i, x, y, dx, dy, dmg) {
@@ -3340,12 +3357,14 @@
 
   // ---- what people do to each other
   const helpless = who => !!who && !!who.down && !!(who.down.dead || who.down.ko);
+  /** somebody you're up against: another side, and in close quarters everybody but you */
+  const rival = w => w.team !== ME.team || !!MAP.starts && w !== ME;
   const REACH = 40, reachOf = (who, r = REACH) => !!who && who !== pl && folk.includes(who) && !pl.down && Math.hypot(who.x - pl.x, who.y - pl.y) < r && open2(pl.x, pl.y, who.x, who.y);
   /** a person under your mouse, if they're close enough to touch and you can see them: a friend, or anybody who can't stop you */
   function hovered() {
     if (!mouse.inside || (ui && ui.open) || boom.blind > 0.4) return null; let best = null, bd = 1e9;
     for (const w of folk) {
-      if (w === ME || (w.team !== ME.team && !helpless(w)) || !reachOf(w)) continue; const x = camLeft() + mouse.x - w.x, y = camTop() + mouse.y - w.y;
+      if (w === ME || (rival(w) && !helpless(w)) || !reachOf(w)) continue; const x = camLeft() + mouse.x - w.x, y = camTop() + mouse.y - w.y;
       const d = w.down ? Math.hypot(x, y + 4) : Math.abs(x) + Math.abs(y + 15) * 0.4; if ((w.down ? d < 17 : Math.abs(x) < 11 && y > -36 && y < 5) && d < bd) { bd = d; best = w; }
     }
     return best;
@@ -3466,10 +3485,10 @@
     const tip = rows.length && !open && !pl.use && boom.blind < 0.4; if (doorUI.tip) doorUI.tip(tip ? [(M2.x - camLeft()) * VW4 - UX, (M2.y - camTop()) * VW4 - UY - (M2.down ? 20 : 46) * VW4 - 24] : null, tip ? rows : []);
     for (const [w, el] of tagEls) if (!folk.includes(w)) { el.remove(); tagEls.delete(w); }
     for (const w of folk) {
-      const named = w !== ME && w.team === ME.team; let el = tagEls.get(w); const icn = !!(w.talking || w === ME && w.muted); if (!named && !icn) { if (el && !el.hidden) el.hidden = true; continue; }
+      const named = w !== ME && !rival(w); let el = tagEls.get(w); const icn = !!(w.talking || w === ME && w.muted); if (!named && !icn) { if (el && !el.hidden) el.hidden = true; continue; }
       if (!el) { el = document.createElement('div'); el.className = 'nm-tag'; el.append(document.createElement('span'), document.createElement('i')); if (voice) el.lastChild.style.backgroundImage = voice.ICON; ui.space.prepend(el); tagEls.set(w, el); }
       if (el.lastChild.hidden === icn) el.lastChild.hidden = !icn; const no = !w.talking && icn; if (voice && el.no !== no) { el.no = no; el.lastChild.style.backgroundImage = no ? voice.NOICON : voice.ICON; } if (!!el.solo === named) { el.solo = !named; el.classList.toggle('solo', !named); }
-      const sx = (w.x - camLeft()) * VW4 - UX, sy = (w.y - camTop()) * VW4 - UY, show = !w.lugged && !(boom.hidden(w.x, w.y - 6) || boom.blind > 0.3) && sx > -80 - UX && sx < 2000 + UX && sy > -20 - UY && sy < 1240 + UY; if (el.hidden === show) el.hidden = !show;      // not through smoke
+      const sx = (w.x - camLeft()) * VW4 - UX, sy = (w.y - camTop()) * VW4 - UY, show = !w.lugged && (w === ME || seeK(w.x, w.y) > 0) && !(boom.hidden(w.x, w.y - 6) || boom.blind > 0.3) && sx > -80 - UX && sx < 2000 + UX && sy > -20 - UY && sy < 1240 + UY; if (el.hidden === show) el.hidden = !show;      // not through smoke
       if (show) { const name = named ? w.name : ''; if (el.firstChild.textContent !== name) el.firstChild.textContent = name; el.style.left = sx.toFixed(1) + 'px'; el.style.top = (sy - (w.down ? 16 : medical(pl.inv.hand) ? 44 : 38) * VW4).toFixed(1) + 'px'; }
     }
   }
@@ -4034,8 +4053,8 @@
       let near = 1e9; for (let i = 0; i < horde.count; i++) if (horde.alive[i]) { const d = (horde.x[i] - x) ** 2 + (horde.y[i] - y) ** 2; if (d < near) near = d; }
       const s = Math.min(230, Math.sqrt(near)) - r * 0.12; if (s > bs) { bs = s; best = [x, y]; } if (near > 230 * 230) break;
     }
-    [pl.x, pl.y] = spot || best;
-    reborn();
+    if (MAP.starts && !spot) spot = farStart(); [pl.x, pl.y] = spot || best;
+    reborn(); if (MAP.starts) randomLoadout();
     cleanSkin(pl); if (NET.role) NET.paint(pl, ['new']);
     cam.x = pl.x; cam.y = pl.y - 16; cam.trauma = 0; Snd.play('respawn'); pokeHud(); screenEl.focus();
   }
@@ -4343,7 +4362,7 @@
       marked.t = now + 90; marked.L.length = 0; const a = Math.atan2(gun.aim[1] - pl.y, gun.aim[0] - pl.x), c = Math.cos(a), s = Math.sin(a), cc = Math.cos(M.cone);
       const sees = (x, y) => { const dx = x - pl.x, dy = y - pl.y, d = Math.hypot(dx, dy); return d < M.R && d > 4 && (dx * c + dy * s) / d > cc && open2(pl.x, pl.y, x, y) && (heat || !(boom.clouds.length && boom.hidden(x, y - 6)) && (lightMode === 'day' || litAt(x, y) > 0.16)); };
       if (horde.count) { const n = horde.query(camX - 10, camY - 4, camX + VW + 12, camY + VH + 40, zbuf); for (let k = 0; k < n && marked.L.length < 70; k++) { const i = zbuf[k]; if (horde.alive[i] && sees(horde.x[i], horde.y[i])) marked.L.push(i); } }
-      for (const w of folk) if (w !== pl && !(w.down && w.down.dead) && (heat || w.team !== pl.team) && sees(w.x, w.y)) marked.L.push(w);
+      for (const w of folk) if (w !== pl && !(w.down && w.down.dead) && (heat || rival(w)) && sees(w.x, w.y)) marked.L.push(w);
     }
     if (!marked.L.length) return; const K = Math.min(1, (gun.adsK - 0.35) / 0.5);
     for (const q of marked.L) {
@@ -4363,7 +4382,7 @@
     for (const w of folk) if (w !== pl && !w.down && w.team !== pl.team) see(w.x, w.y, w.vx || 0, w.vy || 0); return L;
   }
   /** top layer (crisp, above the light): tracers, muzzle flash, the aim line and the reactive crosshair */
-  function drawGunTop(tg, camX, camY) {
+  function drawShots(tg, camX, camY) {
     const tr = [0, 0, 0, 0], dark = lightMode !== 'day';
     tg.globalCompositeOperation = 'source-over'; drawLasers(tg, camX, camY);
     tg.globalCompositeOperation = dark ? 'lighter' : 'source-over';
@@ -4372,7 +4391,10 @@
       const z = bullets.z[i];
       GN.drawTracer(tg, tr[0] - camX, tr[1] - z - camY, tr[2] - camX, tr[3] - z - camY, bullets.gun[i].tracer, bullets.state[i] ? 0.8 : 1, dark);
     }
-    tg.globalCompositeOperation = 'lighter';
+    tg.globalCompositeOperation = 'source-over';
+  }
+  function drawGunTop(tg, camX, camY) {
+    if (!hideOn) drawShots(tg, camX, camY);
     const it = pl.inv.hand, G = gunOf(it);
     tg.globalCompositeOperation = 'source-over';
     if (G && gun.flashT > 0 && lastGunScreen) {
@@ -4612,6 +4634,23 @@
     const vest = inv.wear.torso.slots, m3 = I.make('g17mag'); m3.rounds = 8;
     vest[0] = I.make('ammo9', 34); vest[1] = I.make('g17mag'); vest[2] = I.make('g17mag'); vest[3] = m3;
     inv.ver++;
+  }
+  // ---- close quarters: a map with starting places of its own (MAP.starts). Everybody gets something else to fight with every time, and starts as far from the others as there's room
+  const LOADS = {guns: [['mp5', 'uzi', 'vector', 'mac10', 'thompson'], ['m16', 'ak47', 'bren2', 'aug', 'fal', 'garand'], ['mossberg', 'benelli', 'remington', 'aa12', 'doublebarrel']], side: ['g17', 'beretta', 'colt', 'deagle', 'magnum'], blade: ['knife', 'knife', 'machete', 'hammer', 'bat', 'fireaxe', 'katana'], wear: ['carrier', 'swat', 'rig', 'soft', 'flak', 'riot', 'recon', 'desert', 'gunner', 'heavy', 'medic'], back: ['daypack', 'assaultpack', 'slingbag', 'drawbag'], bag: ['grenade', 'flashbang', 'smoke', 'impact', 'molotov']};
+  function randomLoadout() {
+    const I = window.Inv, old = pl.inv, inv = new I.Inventory(), R = Math.random, pick = L => L[(R() * L.length) | 0], put = (k, n = 1) => { const d = I.DEFS[k]; if (d) inv.add(I.make(k, Math.min(n, d.stack || 1))); }, feed = (k, n) => { const G = GN.DEFS[k]; if (G.mag) for (let i = 0; i < n; i++) put(G.mag); if (G.speedloader) for (let i = 0; i < n; i++) put(G.speedloader); if (!G.mag && !G.speedloader) for (let i = 0; i < 2; i++) put(G.ammo, 99); };
+    if (gun.act) cancelGunAct(); pl.nade = null; const set = pick(LOADS.wear); for (const p of ['head', 'torso', 'legs']) if (I.DEFS[set + '_' + p]) inv.wear[p] = I.make(set + '_' + p); inv.wear.back = I.make(pick(LOADS.back)); if (R() < 0.3 && !(inv.wear.head && I.DEFS[inv.wear.head.key].covers)) inv.wear.face = I.make(pick(['bandana', 'balaclava', 'skullmask', 'sunglasses']));
+    let g = ''; for (let q = 0; q < 9 && (!g || old && old.kitGun === g); q++) g = pick(pick(LOADS.guns)); inv.kitGun = g; const s = pick(LOADS.side), r = R(); inv.hand = I.make(g); AC.dress(inv.hand, r < 0.25 ? 0 : r < 0.6 ? 1 : r < 0.88 ? 2 : 3, R, ['thermal']); feed(g, GN.DEFS[g].feed === 'clip' ? 5 : 3); const b = pick(LOADS.bag); put(b, 2); put(pick(LOADS.bag.filter(q => q !== b))); put('bandage', 3); put('tourniquet'); put('syringe');
+    put(s); feed(s, 1); put(pick(LOADS.blade)); if (R() < 0.4) put('splint'); if (R() < 0.4) put('salts');
+    inv.ver = (old && old.ver || 0) + 1; pl.inv = inv; pokeHud();
+  }
+  /** a new world, or you came into one for the first time: nothing of what was before comes along. Well, clean, and with what everybody starts with (in close quarters: something else every time) */
+  function roundStart() {
+    as(ME, () => { const v = pl.inv ? pl.inv.ver : 0; if (gun.act) cancelGunAct(); if (pl.use) cancelUse(); if (pl.lug) pl.lug = null; reborn(); if (MAP.starts) randomLoadout(); else startingLoadout(); pl.inv.ver = Math.max(pl.inv.ver, v) + 1; cleanSkin(pl); if (NET.role) NET.paint(pl, ['new']); });
+  }
+  /** of a map's own starting places the one furthest from everybody who's alive, and not beside a zombie */
+  function farStart() {
+    const L = folk.filter(w => w !== ME && !(w.down && w.down.dead)); let best = null, bs = -1e9; for (const [tx, ty] of MAP.starts) { const x = tx * TILE + 8, y = ty * TILE + 8; let d = L.length ? 1e9 : 0; for (const w of L) d = Math.min(d, Math.hypot(w.x - x, w.y - y)); for (let i = 0; i < horde.count; i++) if (horde.alive[i] && Math.abs(horde.x[i] - x) + Math.abs(horde.y[i] - y) < 130) { d -= 150; break; } d += Math.random() * 50; if (d > bs) { bs = d; best = [x, y]; } } return best;
   }
   /** test: swap the gun in your hand for another, with what it's fed from: three spare magazines (four clips for
    *  the Garand, two speedloaders for the revolver) and loose rounds (two boxes for the guns loaded a round at a
@@ -5063,9 +5102,10 @@
     drawRoof(camX, camY, (x, y) => `translate(${snapX - (left - ox) * scale + (x - camX) * scale}px,${snapY - (top - oy) * scale + (y - camY) * scale}px)`);
     // the GPU lights walls per pixel from the same map as the ground (GL view origin is cxf, cyf; the map's is camX, camY)
     if (useGL) { if (glr.whole) glr.setLight(over.glow ? light.pic : null, (cxf - light.ox) * light.res, (cyf - light.oy) * light.res, light.res, lit); else glr.setLight(lit ? light.canvas : null, (cxf - light.ox) * light.res, (cyf - light.oy) * light.res, light.res); }
-    const WL = lit ? 'map' : null;
+    lookOut(camX, camY, time); if (useGL && glr.setSee) glr.setSee(hideOn ? sight.pic : null, (cxf - sight.ox) * sight.res, (cyf - sight.oy) * sight.res, sight.res);
+    const WL = lit || hideOn ? 'map' : null;
     // light at a world point for tinting a sprite (null in daylight = untinted)
-    const LT = lit ? (x, y) => light.sample(x, y) : () => null;
+    const LT0 = lit ? (x, y) => light.sample(x, y) : () => null, LT = hideOn ? (x, y) => shaded(LT0(x, y), seeK(x, y + 1)) : LT0, LTd = hideOn ? (x, y) => shaded(LT0(x, y), seeSoft(Math.max(seeAt(x, y), seeAt(x, y - 15), seeAt(x, y + 15), seeAt(x - 15, y), seeAt(x + 15, y)))) || ONE : LT0;
     const g = ctx, CW = VW + 2, CH = VH + 2;
     // ---- bottom layer: ground + overlays + ground particles
     g.fillStyle = '#1a2420'; g.fillRect(0, 0, CW, CH);
@@ -5093,7 +5133,7 @@
     gore.draw(g, camX, camY);
     casings.draw(g, camX, camY);
     let nAg = 0;
-    if (horde.count) { const q = horde.query(camX - 24, camY - 8, camX + CW + 24, camY + CH + 44, qBuf); for (let k = 0; k < q; k++) if (!horde.down[qBuf[k]]) qBuf[nAg++] = qBuf[k]; }      // (a zombie on the ground is drawn as its ragdoll)
+    if (horde.count) { const q = horde.query(camX - 24, camY - 8, camX + CW + 24, camY + CH + 44, qBuf); for (let k = 0; k < q; k++) if (!horde.down[qBuf[k]] && (!hideOn || seeK(horde.x[qBuf[k]], horde.y[qBuf[k]]) > 0)) qBuf[nAg++] = qBuf[k]; }      // (a zombie on the ground is drawn as its ragdoll)
     visibleAgents = nAg;
     dustBudget = 12;
     const seq = S.seq;
@@ -5123,8 +5163,8 @@
       const shA = (x, y) => { if (!lit) return 1; const s = light.sample(x, y); return Math.min(1, (s[0] + s[1] + s[2]) * 0.4); };
       if (!pl.down) { r.shadow(plDraw.x - cxf - 9, plDraw.y - cyf - 3, 18, 6, AT.shadow, AY, shA(pl.x, pl.y)); drawDirRing(r, cxf, cyf); }
       for (let k = 0; k < nAg; k++) { const i = qBuf[k]; if (horde.alive[i]) r.shadow(horde.x[i] - cxf - 9, horde.y[i] - cyf - 3, 18, 6, AT.shadow, AY, shA(horde.x[i], horde.y[i])); }
-      drawDoorsGL(r, cxf, cyf, dep, lit, WL, LT, camX, camY); drawWorksGL(r, cxf, cyf, dep, LT, camX, camY, shA);
-      if (AT.props) seenDecor(camX, camY, e => { const L = LT(e.x, e.y + 3), d = dep(e.sort - cyf); if (e.sign) { const q = SIGNS.at[e.t]; r.sprite(Math.round(e.x - q[2] / 2) - cxf, e.y - e.up - q[3] - cyf, q[2], q[3], AT.signs[0] + q[0], AT.signs[1] + q[1], d, null, L); return; } const p = e.p; r.sprite(Math.round(e.x - p.w / 2) - cxf, Math.round(e.y - e.up) - p.h + 1 - cyf, p.w, p.h, AT.props[0] + p.x, AT.props[1] + p.y, d, null, L); });
+      drawDoorsGL(r, cxf, cyf, dep, lit || hideOn, WL, LTd, camX, camY); drawWorksGL(r, cxf, cyf, dep, LTd, camX, camY, shA);
+      if (AT.props) seenDecor(camX, camY, e => { const sk = hideOn ? seeThing(e) : 1; if (!sk) return; const L = hideOn ? shaded(LT0(e.x, e.y + 3), sk) : LT(e.x, e.y + 3), d = dep(e.sort - cyf); if (e.sign) { const q = SIGNS.at[e.t]; r.sprite(Math.round(e.x - q[2] / 2) - cxf, e.y - e.up - q[3] - cyf, q[2], q[3], AT.signs[0] + q[0], AT.signs[1] + q[1], d, null, L); return; } const p = e.p; r.sprite(Math.round(e.x - p.w / 2) - cxf, Math.round(e.y - e.up) - p.h + 1 - cyf, p.w, p.h, AT.props[0] + p.x, AT.props[1] + p.y, d, null, L); });
       for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
         if (!wallAt(tx, ty)) continue;
         const h = (tx * 7 + ty * 13) & 3, x = tx * TILE - cxf, y = ty * TILE - cyf, d = dep(y + TILE);
@@ -5134,9 +5174,9 @@
         // walls are lit per pixel from the light map (front faces from the ground in front, tops from their open sides)
         if (!wallAt(tx, ty + 1)) r.sprite(x, y + TILE - WALL_H, TILE, WALL_H, AT.front + h * TILE, wallV(skinFAt(tx, ty)), d, stF, WL);
         r.sprite(x, y - WALL_H, TILE, TILE, AT.top + h * TILE, wallV(skinAt(tx, ty)), d, stT, WL);
-        if (!wallAt(tx, ty - 1)) r.rect(x, y - WALL_H, TILE, 1, d - E, EC_TOP, lit);
-        if (!wallAt(tx - 1, ty)) r.rect(x, y - WALL_H, 1, TILE, d - E, EC_LEFT, lit);
-        if (!wallAt(tx + 1, ty)) r.rect(x + TILE - 1, y - WALL_H, 1, TILE + WALL_H, d - E, EC_RIGHT, lit);
+        if (!wallAt(tx, ty - 1)) r.rect(x, y - WALL_H, TILE, 1, d - E, EC_TOP, !!WL);
+        if (!wallAt(tx - 1, ty)) r.rect(x, y - WALL_H, 1, TILE, d - E, EC_LEFT, !!WL);
+        if (!wallAt(tx + 1, ty)) r.rect(x + TILE - 1, y - WALL_H, 1, TILE + WALL_H, d - E, EC_RIGHT, !!WL);
       }
       for (const [tx, ty] of torches) {
         const bx = tx * TILE + 8 - cxf, by = ty * TILE + 12 - cyf;
@@ -5184,11 +5224,11 @@
         }
       }
       };
-      person(); for (const w of folk) if (w !== ME) { if (w.x > camX - 40 && w.x < camX + CW + 40 && w.y > camY - 20 && w.y < camY + CH + 60) try { as(w, person); } catch (e) { NET.lastError = 'drawing ' + w.name + ': ' + (e && e.stack || e); } else w._.lgs = null; }
+      person(); for (const w of folk) if (w !== ME) { if (w.x > camX - 40 && w.x < camX + CW + 40 && w.y > camY - 20 && w.y < camY + CH + 60 && seeK(w.x, w.y) > 0) try { as(w, person); } catch (e) { NET.lastError = 'drawing ' + w.name + ': ' + (e && e.stack || e); } else w._.lgs = null; }
       plDraw.x = prx; plDraw.y = pry + pl.limpY;
       const gb = S.items.gbox;
       for (const e of items) {
-        if (e.x < camX - 24 || e.x > camX + CW + 24 || e.y < camY - 24 || e.y > camY + CH + 48) continue;
+        if (e.x < camX - 24 || e.x > camX + CW + 24 || e.y < camY - 24 || e.y > camY + CH + 48 || !seeK(e.x, e.y, 3)) continue;
         const row = ITEM_ROW[e.it.key], ai = ((Math.round(e.a) % GA) + GA) % GA, o = (row * GA * 2 + ai) * 4;
         r.shadow(e.x - cxf - 5, e.y - cyf - 2, 10, 4, AT.ishadow, AY, Math.max(0.25, 1 - e.z / 40));
         if (gb[o + 2] > gb[o]) r.sprite(e.x - cxf - GC / 2 + gb[o], e.y - e.z - cyf - GC / 2 - 1 + gb[o + 1], gb[o + 2] - gb[o], gb[o + 3] - gb[o + 1], ai * GC + gb[o] + itemU(row), itemV(row) + gb[o + 1], dep(e.y - cyf) + 0.0005, null, LT(e.x, e.y));
@@ -5214,7 +5254,7 @@
       }
       for (let i = 0; i < rag.count; i++) {
         const gy = rag.groundY(i), gx = rag.x[i * 8 + 3];
-        if (gx < camX - 40 || gx > camX + CW + 40 || gy < camY - 40 || gy > camY + CH + 60) continue;
+        if (gx < camX - 40 || gx > camX + CW + 40 || gy < camY - 40 || gy > camY + CH + 60 || !seeK(gx, gy)) continue;
         if (rag.height(i) > 2) r.shadow(gx - cxf - 9, gy - cyf - 3, 18, 6, AT.shadow, AY);
         // every part sorts by where it lies on the ground: walls hide the parts behind them, cover nothing in front
         const P = rag.parts(i, partBuf), vrow = AT.partsY + rag.variant[i] * NPARTS * PC;
@@ -5227,7 +5267,7 @@
       }
       // gibs: cut-off parts tumbling or lying around (zombie parts sheet, or yours)
       for (const gbt of gore.gibs) {
-        if (gbt.x < camX - 30 || gbt.x > camX + CW + 30 || gbt.y < camY - 30 || gbt.y > camY + CH + 50) continue;
+        if (gbt.x < camX - 30 || gbt.x > camX + CW + 30 || gbt.y < camY - 30 || gbt.y > camY + CH + 50 || !seeK(gbt.x, gbt.y, 3)) continue;
         const ai = Math.floor(gbt.a) % S.parts.angles;
         if (gbt.z > 2) r.shadow(gbt.x - cxf - 5, gbt.y - cyf - 2, 10, 4, AT.ishadow, AY, shA(gbt.x, gbt.y) * 0.8);
         const v = gbt.src === 1 ? AT.ppY + gbt.part * PC : AT.partsY + (gbt.variant * NPARTS + gbt.part) * PC;
@@ -5250,11 +5290,11 @@
         if (bx > camX - 20 && bx < camX + CW + 20 && by > camY - 10 && by < camY + CH + 40) keyBuf[n++] = Math.floor(by * 8) * SHIFT + ID_TORCH + k;
       }
       keyBuf[n++] = Math.floor(Math.max(0, pl.down ? prag.groundY(0) : pl.y) * 8) * SHIFT + ID_PLAYER;
-      for (let k = 0; k < gore.gibs.length && n < CAP; k++) { const gb1 = gore.gibs[k]; if (gb1.x > camX - 30 && gb1.x < camX + CW + 30 && gb1.y > camY - 30 && gb1.y < camY + CH + 50) keyBuf[n++] = Math.floor(Math.max(0, gb1.y) * 8) * SHIFT + ID_GIB + k; }
-      for (let k = 0; k < items.length && n < CAP; k++) { const e = items[k]; if (e.x > camX - 24 && e.x < camX + CW + 24 && e.y > camY - 24 && e.y < camY + CH + 48) keyBuf[n++] = Math.floor(Math.max(0, e.y) * 8 - 1) * SHIFT + ID_ITEM + k; }
+      for (let k = 0; k < gore.gibs.length && n < CAP; k++) { const gb1 = gore.gibs[k]; if (gb1.x > camX - 30 && gb1.x < camX + CW + 30 && gb1.y > camY - 30 && gb1.y < camY + CH + 50 && seeK(gb1.x, gb1.y, 3)) keyBuf[n++] = Math.floor(Math.max(0, gb1.y) * 8) * SHIFT + ID_GIB + k; }
+      for (let k = 0; k < items.length && n < CAP; k++) { const e = items[k]; if (e.x > camX - 24 && e.x < camX + CW + 24 && e.y > camY - 24 && e.y < camY + CH + 48 && seeK(e.x, e.y, 3)) keyBuf[n++] = Math.floor(Math.max(0, e.y) * 8 - 1) * SHIFT + ID_ITEM + k; }
       for (let i = 0; i < rag.count && n < CAP; i++) {
         const gy = rag.groundY(i), gx = rag.x[i * 8 + 3];
-        if (gx < camX - 40 || gx > camX + CW + 40 || gy < camY - 40 || gy > camY + CH + 60) continue;
+        if (gx < camX - 40 || gx > camX + CW + 40 || gy < camY - 40 || gy > camY + CH + 60 || !seeK(gx, gy)) continue;
         keyBuf[n++] = Math.floor(Math.max(0, gy) * 8) * SHIFT + ID_RAG + i;
       }
       for (let k = 0; k < nAg && n < CAP; k++) { const i = qBuf[k]; keyBuf[n++] = Math.floor(Math.max(0, horde.y[i]) * 8) * SHIFT + i; }
@@ -5287,11 +5327,11 @@
           if (pl.lateGun) pl.lateGun = front; else front();
         }
       };
-      for (let k = 0; k < folk.length && k < 400; k++) { const w = folk[k]; if (w === ME) continue; if (w.x > camX - 40 && w.x < camX + CW + 40 && w.y > camY - 20 && w.y < camY + CH + 60) keyBuf[n++] = Math.floor(Math.max(0, w.down ? w._.rag.groundY(0) : w.y) * 8) * SHIFT + ID_MATE + k; else w._.lgs = null; }
+      for (let k = 0; k < folk.length && k < 400; k++) { const w = folk[k]; if (w === ME) continue; if (w.x > camX - 40 && w.x < camX + CW + 40 && w.y > camY - 20 && w.y < camY + CH + 60 && seeK(w.x, w.y)) keyBuf[n++] = Math.floor(Math.max(0, w.down ? w._.rag.groundY(0) : w.y) * 8) * SHIFT + ID_MATE + k; else w._.lgs = null; }
       doorCells.length = 0; if (works.list.length && workArt()) for (const p of works.list) if (workSeen(p, camX, camY) && n < CAP) { if (p.D.flat && !p.D.wire && !p.D.stands) { drawWorkCell(g, p, camX, camY); continue; } let foot = p.y; workParts(p, (k, x, y, f) => { foot = f; }); keyBuf[n++] = Math.floor(Math.max(0, foot + (p.on ? 0.4 : 0)) * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([p, 'work']); }
       for (const d of doors.doors) if (d.cx > camX - 30 && d.cx < camX + CW + 30 && d.cy > camY - 30 && d.cy < camY + CH + 50) { if (n < CAP) { keyBuf[n++] = Math.floor((d.ty * TILE + (d.across ? 0.5 : 1)) * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([d]); } if (d.across && n < CAP) { keyBuf[n++] = Math.floor((d.ty + 1) * TILE * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([d, 'roof']); } doors.strips(d, (...q) => { if (n < CAP) { keyBuf[n++] = Math.floor(q[3] * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([d, ...q]); } }); }
-      for (const w of folk) { w.lateGun = null; if (n >= CAP || w.x < camX - 40 || w.x > camX + CW + 40 || w.y < camY - 20 || w.y > camY + CH + 60) continue; const y = as(w, overSill); if (y) { w.lateGun = true; keyBuf[n++] = Math.floor(y * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([w, 'gun']); } }
-      if (MAP.decor && PROPG && PROPG.complete) seenDecor(camX, camY, e => { if (n < CAP) { keyBuf[n++] = Math.floor(Math.max(0, e.sort) * 8 + (e.B ? 0 : 1)) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([e, 'decor']); } });
+      for (const w of folk) { w.lateGun = null; if (n >= CAP || w.x < camX - 40 || w.x > camX + CW + 40 || w.y < camY - 20 || w.y > camY + CH + 60 || w !== ME && !seeK(w.x, w.y)) continue; const y = as(w, overSill); if (y) { w.lateGun = true; keyBuf[n++] = Math.floor(y * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([w, 'gun']); } }
+      if (MAP.decor && PROPG && PROPG.complete) seenDecor(camX, camY, e => { if (n < CAP && (!hideOn || seeThing(e) > 0)) { keyBuf[n++] = Math.floor(Math.max(0, e.sort) * 8 + (e.B ? 0 : 1)) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([e, 'decor']); } });
       const list = keyBuf.subarray(0, n); list.sort();
       for (let k = 0; k < n; k++) {
         const id = list[k] % SHIFT;
@@ -5346,7 +5386,7 @@
       drawFrame(g, G.kind === 'man' ? SURV : ZOMB[G.v], c[0], c[1], Math.round(G.x - camX - S.w / 2), Math.round(G.y - camY - S.foot)); g.globalAlpha = 1; if ('filter' in g) g.filter = 'none';
     }
     // ---- top layer: fire, sparks, light, reticle, debug
-    const topSep = useGL || lit;                     // in the dark, fire and sparks sit above the light layer
+    const topSep = useGL || lit || hideOn; if (topCanvas.hidden === topSep) topCanvas.hidden = !topSep;                     // in the dark, fire and sparks sit above the light layer
     const tg = topSep ? tctx : g;
     tctx.clearRect(0, 0, CW, CH);
     if (torches.length) {
@@ -5372,6 +5412,7 @@
     }
     boom.draw(tg, camX, camY, CW, CH);               // (smoke hides the torches too)
     fx.draw(tg, camX, camY, 'high', topSep && lit ? true : undefined);   // in the dark only fire and sparks glow on top
+    if (hideOn) { drawShots(tg, camX, camY); maskTop(tctx, camX, camY, !wholeNow()); if (!wholeNow() && sky.on.length && skyG) maskTop(skyG, camX, camY, false); }          // (what flies and burns where you can't see it doesn't show either)
     if (view.debug) {                                  // whose side the ones against you are on: a box in their team's colour
       const box = (n, x, y) => { const X = Math.round(x - camX), Y = Math.round(y - camY); tg.fillStyle = '#000'; tg.fillRect(X - 5, Y - 9, 11, 9); tg.fillStyle = teamColour(n); tg.fillRect(X - 4, Y - 8, 9, 7); };
       for (const w of folk) if (w !== ME && w.team !== ME.team && !(w.down && w.down.dead) && Math.abs(w.x - cam.x) < VW / 2 + 20 && Math.abs(w.y - cam.y) < VH / 2 + 50) box(w.team, w.x, w.y - (view.teams ? 51 : 40)); if (horde.odd || ME.team === 1) for (let k = 0; k < nAg; k++) { const i = qBuf[k]; if (horde.alive[i] && horde.team[i] !== ME.team && horde.team[i] !== 1) box(horde.team[i], horde.x[i], horde.y[i] - (view.teams ? 51 : 40)); }
@@ -5675,7 +5716,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     if (!EXE && window.claude && window.claude.use) window.claude.use('desktop').then(async d => { desk = d; if (!d || !d.window) return; try { await d.app.dock.setIcon(appIcon()); } catch (e) { /* keeps the plain one */ } try { await d.window.setOptions({width: 1456, height: 860, minWidth: 640, minHeight: 400, backgroundColor: '#000000'}); } catch (e) { /* keeps its size */ } }).catch(() => {});
   }
   // ---------------------------------------------------------------- the menu: what's on its pages (mainmenu.js draws it)
-  let benchOn = false, loopN = 0, gfxWas = '', mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, marks: true, hints: true, fps: true, ping: true, full: true, cap: 0, gfx: 'auto', lvl: -1};
+  let benchOn = false, loopN = 0, gfxWas = '', mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, sight: false, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, marks: true, hints: true, fps: true, ping: true, full: true, cap: 0, gfx: 'auto', lvl: -1};
   try { const q = JSON.parse(localStorage.getItem(PREF) || '{}'); for (const k in pref) if (typeof q[k] === typeof pref[k]) pref[k] = q[k]; } catch (e) { /* storage may be off */ }
   if (Array.isArray(pref.mix)) pref.mix = {}; for (const [k] of window.Snd && Snd.KINDS || []) if (typeof pref.mix[k] === 'number') Snd.setKind(k, pref.mix[k]);
   const savePref = () => { try { localStorage.setItem(PREF, JSON.stringify(pref)); } catch (e) { /* storage may be off */ } };
@@ -5683,8 +5724,8 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
   function usePrefs() { if (pref.gfx !== 'auto') { setEco(pref.gfx === 'low' || pref.gfx === 'min'); least = pref.gfx === 'min'; } else if (gfxWas !== 'auto') { if (gfxWas || pref.lvl < 0) pref.lvl = (navigator.hardwareConcurrency || 4) <= 2 ? 2 : (navigator.deviceMemory || 8) <= 4 ? 1 : 0; setEco(pref.lvl > 0); least = pref.lvl > 1; ecoT = 0; }          /* (automatic: what this computer needed last time; at first a guess by its cores and memory) */ gfxWas = pref.gfx; feel.shake = pref.shake; feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
   /** a new game as it's set on the Play page: its place, you as you start out, then whoever else is to be there */
   function newGame() {
-    const run = t => con.run(t); setFly(false); if (ui.open) ui.close(); if (pl !== ME) return; decorAmount = pref.decor; if (pref.place === 'arena') run('map arena'); else run(`map ${pref.place} ${pref.size}` + (/^\d+$/.test(pref.seed) ? ' ' + pref.seed : '')); run('clear'); run('light ' + pref.time); run(pref.sky === 'clear' ? 'weather clear' : 'weather ' + pref.sky + ' 80');
-    pl.down = null; prag.clear(); reborn(); startingLoadout(); if (pl.vit) HP.fresh(pl, 80, 80); toStart(); if (pref.zombies) run('spawn zombie ' + pref.zombies); if (pref.foes) run('spawn enemy ' + pref.foes); if (con.on) con.close();
+    const run = t => con.run(t); setFly(false); if (ui.open) ui.close(); if (pl !== ME) return; decorAmount = pref.decor; if (pref.place === 'arena') run('map arena'); else run(`map ${pref.place} ${pref.size}` + (/^\d+$/.test(pref.seed) ? ' ' + pref.seed : '')); run('clear'); run('light ' + pref.time); run('sight ' + (pref.sight ? 'on' : 'off')); run(pref.sky === 'clear' ? 'weather clear' : 'weather ' + pref.sky + ' 80');
+    pl.down = null; prag.clear(); toStart(); roundStart(); if (pref.zombies) run('spawn zombie ' + pref.zombies); if (pref.foes) run('spawn enemy ' + pref.foes); if (con.on) con.close();
   }
   // ---- the server program: this same game with nobody at it, and a window of its own (serverui.js) instead of the picture
   const HOSTING = location.hash === '#server'; let HOST = null;
@@ -5716,18 +5757,20 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     const set = (k, f) => ({get: () => pref[k], set: v => { pref[k] = v; savePref(); usePrefs(); if (f) f(v); }}), ONOFF = [[true, 'On'], [false, 'Off']], full = () => EXE ? exeFull : !!document.fullscreenElement; let exeFull = false; if (EXE) { exeFull = pref.full; EXE.info().then(i => { if (!i) return; exeV = i; if (mm) { mm.sign(); if (mm.first && mm.on && !mm.page) mm.go(''); } if (pref.full && !i.full) EXE.full(true); }); let t = 0; setTimeout(() => addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => EXE.info().then(i => { if (!i) return; const was = exeV && exeV.size, other = i.full !== exeFull, sized = !i.full && was && i.size && (was[0] !== i.size[0] || was[1] !== i.size[1]); exeV = i; if (other) { exeFull = pref.full = i.full; savePref(); } if ((other || sized) && mm && mm.on && mm.page === 'video') mm.go('video'); }), 500); }), 3000); }          // the whole screen, unless you've switched it off (here, F11 or Alt+Enter)
     /** the sizes that fit on this screen, and the one it has now if you pulled it to one of your own */
     const winSizes = () => { const [aw, ah] = exeV.area || [1920, 1080], L = [[960, 540], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1440], [3200, 1800], [3840, 2160]].filter(([a, b]) => a < aw && b < ah), now = exeV.size; if (!L.some(q => q[0] === now[0] && q[1] === now[1])) L.push(now); return L.sort((p, q) => p[0] - q[0] || p[1] - q[1]).map(q => [q.join(' x '), q.join(' x ')]); };
+    /** how a sound has to be played now to be as loud as it will be once the slider counts */
+    const louder = (v, now) => Math.min(6, Math.pow(v / Math.max(4, now), 1.7));
     const cards = [...document.querySelectorAll('#arenaTips > div, #hordeTips > div')], cap = t => t[0].toUpperCase() + t.slice(1);
     mm = window.MainMenu.create(screenEl, {
       snd: k => Snd.play({tick: 'uitick', click: 'uipick', open: 'uiopen', close: 'uiclose', deny: 'uideny'}[k] || k, {vol: 0.7}), busy: () => !!(con && con.on), opened: () => { letGo(); if (ui.open) ui.close(); if (menu && menu.open) menu.close(); }, left: () => { if (voiceBox && voiceBox.home) voiceBox.home(); }, closed: () => { keys.clear(); if (voiceBox && voiceBox.home) voiceBox.home(); screenEl.focus(); },
       art: window.Title ? window.Title.create({sprites: S, props: window.PROPS, zombies: ZOMB, propImg: img(window.PROPS.img), you: () => plSheet || SURV}) : null, view: () => [VW, VH, scale],
       /** back to the first screen: whatever was going on is over */
       join: joinPage, linked: () => NET.role === 'client', admin: () => NET.role === 'client' && !!NET.admin, roster: () => NET.roster || [], command: t => con.run(t), alone: () => !EXE || !!exeV && exeV.channel === 'test', online: () => !!EXE || !window.claude,
-      leave() { if (NET.role) NET.leave('left'); con.exec('clear'); pl.down = null; prag.clear(); reborn(); con.exec('remove built'); con.exec('weather clear'); con.exec('light day'); },
+      leave() { if (NET.role) NET.leave('left'); con.exec('clear'); pl.down = null; prag.clear(); reborn(); con.exec('remove built'); con.exec('weather clear'); con.exec('light day'); sightOn = false; },
       quit: EXE ? () => EXE.quit() : null, foot: () => exeV ? `${exeV.name}, version ${exeV.version}` : '', start: newGame,
       play: () => [
         {t: 'Place', ...set('place'), of: [['city', 'City'], ...(CT ? Object.keys(CT.PLACES).map(k => [k, CT.PLACES[k].name]) : []), ['arena', 'Practice field']]}, {t: 'Size', ...set('size'), of: [['small', 'Small'], ['medium', 'Medium'], ['big', 'Big'], ['huge', 'Huge']]}, {t: 'Time', ...set('time'), of: [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night'], ['midnight', 'Midnight']]},
         {t: 'Weather', ...set('sky'), of: [['clear', 'Clear'], ...Object.keys(sky.kinds).filter(k => window.Weather.KINDS[k]).map(k => [k, sky.kinds[k].name || cap(k)])]}, {t: 'Zombies', ...set('zombies'), of: [[0, 'None'], [10, '10'], [40, '40'], [120, '120'], [300, '300'], [600, '600']]}, {t: 'Enemy survivors', ...set('foes'), of: [[0, 'None'], [1, '1'], [3, '3'], [5, '5'], [8, '8']]},
-        {t: 'Furniture', ...set('decor'), of: DECOR_OF}, {t: 'Map number', type: 'Random', max: 6, get: () => pref.seed, set: v => { pref.seed = v.replace(/\D/g, ''); savePref(); }}],
+        {t: 'See behind walls', ...set('sight'), of: [[false, 'Yes'], [true, 'No']]}, {t: 'Furniture', ...set('decor'), of: DECOR_OF}, {t: 'Map number', type: 'Random', max: 6, get: () => pref.seed, set: v => { pref.seed = v.replace(/\D/g, ''); savePref(); }}],
       skins: window.Looks ? window.Looks.SKINS : [], parts: window.Looks ? window.Looks.PARTS : [], look: () => window.Looks.fair(pref), setLook,
       drawLook(g, dir, t, bare) { const L = composeLook(bare ? {wear: {}} : ME.inv, pref); g.clearRect(0, 0, 40, 50); if (!L) return; const q = S.seq[Math.floor(t / 4) % 2 ? 'walk' : 'idle'], f = Math.floor(t * (q[1] > 4 ? 9 : 2.2)) % q[1]; g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(12, 41, 16, 3); g.fillRect(14, 40, 12, 5); g.drawImage(L.c, (q[0] + f) * S.w, dir * S.h, S.w, S.h, 4, 5, S.w, S.h); },
       tabs: {
@@ -5735,10 +5778,10 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
         video: () => [{t: 'Display', get: full, set: v => { if (EXE) { exeFull = pref.full = v; savePref(); EXE.full(v); setTimeout(() => { if (mm.on && mm.page === 'video') EXE.info().then(i => { exeV = i || exeV; mm.go('video'); }); }, 350); } else try { if (v) screenEl.parentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); } catch (e) { /* not allowed here */ } }, of: [[true, 'Fullscreen'], [false, 'Window']]},
           ...(EXE && EXE.size && !exeFull && exeV && exeV.size ? [{t: 'Window size', get: () => exeV.size.join(' x '), set: v => { const s = v.split(' x ').map(Number); exeV.size = s; EXE.size(...s); }, of: winSizes()}] : []),
         ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Graphics', ...set('gfx'), of: [['auto', 'Automatic'], ['full', 'Full'], ['low', 'Light'], ['min', 'Lightest']]}, {t: 'Fps limit', ...set('cap'), of: [[0, 'Off'], ...[30, 45, 60, 75, 90, 120, 144, 165, 240].map(n => [n, String(n)])]}, {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
-        sound: () => [{t: 'Sound', get: () => !sndUserMuted, set: v => { if (v === sndUserMuted) $('soundBtn').click(); }, of: ONOFF}, {t: 'Volume', get: () => SND.level, set: v => { Snd.unlock(); setVolume(v); if (sndUserMuted && v > 0) $('soundBtn').click(); }, bar: [0, 100, 5]},
-          ...(Snd.KINDS || []).map(([k, t, key, o]) => k === 'voice' && voice ? {t, get: () => voice.set.vol, set: v => { Snd.unlock(); voice.change('vol', v); }, bar: [0, voice.MOST, 10]} : ({t, get: () => Snd.kind(k), set: v => { Snd.unlock(); Snd.setKind(k, v); pref.mix[k] = Snd.kind(k); savePref(); }, bar: [0, 100, 5], try: key ? () => Snd.play(key, {vol: 0.8, merge: 0.12, ...o}) : null}))],
+        sound: () => [{t: 'Sound', get: () => !sndUserMuted, set: v => { if (v === sndUserMuted) $('soundBtn').click(); }, of: ONOFF}, {t: 'Volume', get: () => SND.level, set: v => { Snd.unlock(); setVolume(v); if (sndUserMuted && v > 0) $('soundBtn').click(); }, bar: [0, 100, 5], try: v => Snd.play('uitick', {vol: 0.7 * louder(v, SND.level)})},
+          ...(Snd.KINDS || []).map(([k, t, key, o]) => k === 'voice' && voice ? {t, id: 'voice:vol', get: () => voice.set.vol, set: v => { Snd.unlock(); voice.change('vol', v); }, bar: [0, voice.MOST, 10]} : ({t, get: () => Snd.kind(k), set: v => { Snd.unlock(); Snd.setKind(k, v); pref.mix[k] = Snd.kind(k); savePref(); }, bar: [0, 100, 5], try: key ? v => Snd.play(key, {merge: 0.12, ...o, vol: (o && o.vol || 0.8) * louder(v, Snd.kind(k))}) : null}))],
       }, music: window.Music || null, intro: window.Title && window.Title.intro ? window.Title.intro : null,
-      voice: voice ? b => { voiceBox.home = () => { screenEl.append(voiceBox.el); voiceBox.toggle(false); voiceBox.home = null; }; b.append(voiceBox.el); voiceBox.toggle(true); } : null,
+      voice: voice ? (b, desk) => { voiceBox.desk = desk; voiceBox.home = () => { voiceBox.desk = null; screenEl.append(voiceBox.el); voiceBox.toggle(false); voiceBox.home = null; }; b.append(voiceBox.el); voiceBox.toggle(true); } : null,
       keys: window.Keys, fixed: () => [['Mouse', 'Aim and look ahead'], ['Esc', 'Menu, close'], ['F2', 'Console too'], ...(EXE ? [['F11', 'Fullscreen or window'], ['F5', 'Start again with the newest version']] : [])],
       guide: () => [['Console', () => { const d = $('conHelp').cloneNode(true); d.className = ''; d.removeAttribute('id'); const h = d.querySelector('h2'); if (h) h.remove(); return d; }], ...cards.map(c => [c.querySelector('h2').textContent, () => { const d = document.createElement('div'); for (const p of c.querySelectorAll('p')) d.append(p.cloneNode(true)); return d; }]), ...(window.PropView && $('propShelf') ? [['All furniture', () => { const p = $('propShelf'); p.open = true; return p; }]] : [])],
     });
@@ -5774,8 +5817,8 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     $('mini').hidden = !(view.mini && mode === 'horde');
   }
 
-  function goCity(size, seed, style) { loadMap('city', size, seed, style); if (brains && brains.houses) brains.houses(); syncToggles(); }
-  function setMode(m) { loadMap(m === 'horde' ? 'debug' : 'arena'); syncToggles(); }
+  function goCity(size, seed, style) { loadMap('city', size, seed, style); if (NET.role !== 'server') { if (MAP.starts) { [ME.x, ME.y] = farStart(); cam.x = ME.x; cam.y = ME.y - 16; } roundStart(); } if (brains && brains.houses) brains.houses(); syncToggles(); }
+  function setMode(m) { loadMap(m === 'horde' ? 'debug' : 'arena'); if (NET.role !== 'server') roundStart(); syncToggles(); }
 
 
   // ---------------------------------------------------------------- the world as something to send (sync.js)
@@ -5787,8 +5830,8 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
   function doorIn(q) { const d = doorById(q[0]); if (!d) return; const was = d.shut; d.shut = !!q[1]; d.locked = !!q[2]; d.broken = !!q[3]; d.hp = q[4]; d.wear = q[7]; if (was !== d.shut) { if (d.shut) { d.a = d.v = 0; d.rest = 0; } else if (Math.abs(d.a) < 0.1) { d.a = q[5]; d.rest = q[6]; d.v = 0; d.settled = true; } doors._tile(d, false); } }
   const doorsOut = () => ({d: doors.doors.filter(d => !d.D && !d.free).map(doorOut), g: doors.windows.filter(w => !w.glass).map(w => [w.tx, w.ty])}), doorsIn = q => { const was = NET.replay; NET.replay = true; for (const d of q.d) doorIn(d); for (const [x, y] of q.g) { const w = doors.paneAt(x, y); if (w && w.glass) doors.shatter(w); } NET.replay = was; };
   const skyState = () => sky.on.filter(w => !w.ending).map(w => [w.k, Math.round(w.want * 100) / 100, w.over && w.over.area ? w.over.area : 0]);
-  function setEnv(q) { if (q.z) [horde.active, horde.attacks, horde.behaviours, horde.avoidance, horde.sprinters, horde.lively, horde.separation, opts.ragdolls] = q.z.map(Boolean); if (q.light !== lightMode) setLightMode(q.light); const keep = new Set(q.sky.map(w => w[0])); for (const w of sky.on) if (!keep.has(w.k)) { w.want = 0; w.ending = true; } for (const [k, v, area] of q.sky) if (sky.kinds[k]) sky.add(k, v, area ? {area} : {}); syncToggles(); }
-  const spawnSpot = () => { const L = placesAt(MAP.spawn[0] * TILE + 8, MAP.spawn[1] * TILE + 8, 24).slice(0, 14); return L.length ? L[(Math.random() * L.length) | 0] : [MAP.spawn[0] * TILE + 8, MAP.spawn[1] * TILE + 8]; };
+  function setEnv(q) { if (q.z) [horde.active, horde.attacks, horde.behaviours, horde.avoidance, horde.sprinters, horde.lively, horde.separation, opts.ragdolls] = q.z.map(Boolean); if (q.light !== lightMode) setLightMode(q.light); if (q.see !== undefined) sightOn = !!q.see; const keep = new Set(q.sky.map(w => w[0])); for (const w of sky.on) if (!keep.has(w.k)) { w.want = 0; w.ending = true; } for (const [k, v, area] of q.sky) if (sky.kinds[k]) sky.add(k, v, area ? {area} : {}); syncToggles(); }
+  const spawnSpot = () => { if (MAP.starts) return farStart(); const L = placesAt(MAP.spawn[0] * TILE + 8, MAP.spawn[1] * TILE + 8, 24).slice(0, 14); return L.length ? L[(Math.random() * L.length) | 0] : [MAP.spawn[0] * TILE + 8, MAP.spawn[1] * TILE + 8]; };
   /** a shot, a blow somebody else gave whoever this is (pl): the ordinary code, with a bullet made up for it */
   function shotBy(q) { const b = bullets.max - 1, G = GN.DEFS[q[0]] || SPLINTER; bullets.gun[b] = G; bullets.by[b] = folk.find(w => w.nid === q[1]) || null; bullets.owner[b] = 1; bullets.dmg[b] = q[6]; bullets.z[b] = GUN_Z; bullets.dx[b] = q[4] / 1000; bullets.dy[b] = q[5] / 1000; bullets.knock[b] = G.knock || 60; bullets.low[b] = null; bulletHitsPlayer(b, q[2], q[3], q[4] / 1000, q[5] / 1000, q[6]); }
   function struckBy(q, by) { const v = pl, h = {kind: 'ent', ent: v, dx: q[1], dy: q[2], x: q[3], y: q[4], i: -1, box: {owner: {char: by || null}}}; as(by && by._ ? by : ME, () => personHit(v, h, q[5], true)); }
@@ -5815,14 +5858,14 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     attackLooks(i, k, ang) { horde.atkX[i] = Math.cos(ang); horde.atkY[i] = Math.sin(ang); horde.onAttack(i, k, 'live', ang); }, bite: (uid, w, seed) => { const i = hb._index(uid); if (i >= 0 && w.down) as(w, () => eatPlayer(i, seed)); },
     /** the wounds one already had when it came into view */
     scarred(i, L) { const slot = zombieStain(i); if (slot < 0) return; for (const [dx, dy, p, part] of L) { const v = M.dirOf(dx, dy), [px, py] = partPixel(REF.zomb, part || 'torso', v); stains.woundEntity(slot, v, px, py, p, SIL.zomb && SIL.zomb[v]); } },
-    zedRules: () => [horde.active, horde.attacks, horde.behaviours, horde.avoidance, horde.sprinters, horde.lively, horde.separation, opts.ragdolls].map(v => v ? 1 : 0), slamLooks(i, nx, ny, into) { horde.slams.push([horde.uid[i], into, nx, ny, 'shove']); settleSlams(true); },
+    seeing: () => sightOn ? 1 : 0, seenAt: (x, y) => seeK(x, y), zedRules: () => [horde.active, horde.attacks, horde.behaviours, horde.avoidance, horde.sprinters, horde.lively, horde.separation, opts.ragdolls].map(v => v ? 1 : 0), slamLooks(i, nx, ny, into) { horde.slams.push([horde.uid[i], into, nx, ny, 'shove']); settleSlams(true); },
     paint: paintOn, cleanSkin, leaveBody, bodySnd: ([k, vol, rate]) => Snd.play(k, {vol, rate}),
     /** how somebody else bleeds and limps */
     bodyLooks(dt, bl, art, limp) { pl.limpY = limp ? 1 : 0; const dead = pl.down && pl.down.dead; if (bl > 0 && !dead && Math.random() < dt * bl * 4) gore.drip(pl.x, pl.y, 6 + Math.random() * 14); if (art > 0 && (pl.artT = (pl.artT || 0) - dt) <= 0) { pl.artT = 60 / heartRate(pl) * 2; gore.spray(pl.x, pl.y, 6 + Math.random() * 8, Math.random() * 6.283, 0.55 + 0.4 * art, 0.7); } }, artOf: w => Math.max(...LIMBS.map(p => w.body[p].art || 0)), missOf: w => as(w, () => prag.count ? prag.miss[0] : 0), missIn(w, m) { as(w, () => { if (prag.count) prag.miss[0] |= m; }); },
     /** somebody else is hit by a zombie: what you see and hear of it */
     owLooks([ram, dir, z, how]) { dir /= 100; const x = pl.x, y = pl.y; if (how === 1) return; if (how === 2) { Snd.play('dropsoft', {vol: 1}); fx.emit('fibres', x - Math.cos(dir) * 4, y, {z, count: [3, 5]}); return; } Snd.play('bullethitbody', {vol: 1}); Snd.play('gore', {vol: ram ? 0.8 : 0.55, dur: 0.9}); if (ram) { Snd.play('maskbonk', {vol: 1}); fx.emit('splinter', x, y - 18); fx.emit('bump', x - Math.cos(dir) * 5, y - 16, {count: [5, 8]}); } gore.spray(x, y, z, dir, 0.5, 0.7); },
     kitOf: i => { const K = tikiArmour(i); return K && [K.set, K.hp]; }, kitIn(uid, q) { const was = tikiKit.get(uid), i = hb._index(uid), K = {set: q[0], hp: q[1], key: ''}; if (was && i >= 0) for (const p of WORN) if (was.hp[p] && !K.hp[p]) tikiDrop(i, was, p); if (WORN.some(p => K.hp[p])) tikiKit.set(uid, K); else { tikiKit.delete(uid); if (i >= 0) horde.arm[i] = 0; } }, itemOut, itemIn, itemsOut: () => items.filter(e => !e.live).map(e => { if (e.nid === undefined) { e.nid = NET.itemId(); e.told = true; } return itemOut(e); }), itemsIn: L => { items.length = 0; for (const q of L) itemIn(q); }, doorOut, doorsOut, doorsIn, light: () => lightMode, skyState, setEnv, paused: () => aiOff,
-    mapNow: () => ({kind: mapAsk[0], size: mapAsk[1], style: mapAsk[2], decor: mapAsk[3], seed: MAP.seed}), decor: n => { decorAmount = Number.isFinite(n) ? n : 100; }, goMap(q) { decorAmount = Number.isFinite(q.decor) ? q.decor : 100; loadMap(q.kind, q.size, q.seed, q.style); syncToggles(); }, spawnPoint: spawnSpot, lookAtMe() { cam.x = ME.x; cam.y = ME.y - 16; ME.vx = ME.vy = 0; pokeHud(); }, healTo(o) { ME.vit.hp = o.hp || 100; ME.vit.food = o.food; ME.vit.water = o.water; }, gunAim: () => gunOf(ME.inv.hand) ? gun.aim : mouse.inside ? [camLeft() + mouse.x, camTop() + mouse.y + 14] : [ME.x + ME.ax * 60, ME.y + ME.ay * 60],
+    mapNow: () => ({kind: mapAsk[0], size: mapAsk[1], style: mapAsk[2], decor: mapAsk[3], seed: MAP.seed}), decor: n => { decorAmount = Number.isFinite(n) ? n : 100; }, goMap(q) { decorAmount = Number.isFinite(q.decor) ? q.decor : 100; loadMap(q.kind, q.size, q.seed, q.style); syncToggles(); }, spawnPoint: spawnSpot, roundStart, lookAtMe() { cam.x = ME.x; cam.y = ME.y - 16; ME.vx = ME.vy = 0; pokeHud(); }, healTo(o) { ME.vit.hp = o.hp || 100; ME.vit.food = o.food; ME.vit.water = o.water; }, gunAim: () => gunOf(ME.inv.hand) ? gun.aim : mouse.inside ? [camLeft() + mouse.x, camTop() + mouse.y + 14] : [ME.x + ME.ax * 60, ME.y + ME.ay * 60],
     respawn(at) { if (gone()) as(ME, () => respawn(at)); }, conSay: t => { if (con && t) con.say(t); }, runHere: t => con.exec(t), aimed, isAbout: n => ABOUT.has(n), runFor: t => { const m = /^\s*(\S+)/.exec(t); return m && ABOUT.has(m[1].toLowerCase()) ? as(ME, () => con.exec(t)) : ''; }, get con() { return con; }, lightFar: () => !!(light._on && light.pic && light.frame > 3), placesAt, home: () => { setFly(false); if (mm) mm.open(); }, zedsOut: () => { const L = []; for (let i = 0; i < horde.count; i++) if (horde.alive[i]) L.push([Math.round(horde.x[i]), Math.round(horde.y[i]), horde.variant[i], horde.arm[i] ? 1 : 0, horde.team[i]]); return L; }, zedsIn: L => { for (const q of L) { horde.newTeam = q[4] || 1; const i = horde.spawnAt(q[0], q[1]); if (i >= 0) { horde.variant[i] = q[2]; horde.arm[i] = q[3]; } } horde.newTeam = 1; }, anywhere: () => { for (let k = 0; k < 40; k++) { const tx = 2 + Math.floor(Math.random() * (MW - 4)), ty = 2 + Math.floor(Math.random() * (MH - 4)); if (!at(tx, ty) && Math.hypot(tx - MAP.spawn[0], ty - MAP.spawn[1]) > 28) return [tx * TILE + 8, ty * TILE + 8]; } return null; }, clearAll, toWorld: (x, y) => [x * TILE + 8, y * TILE + 8], dropFromInv(id) { const p = [...ME.inv.all()].find(q => q.id === id); if (p) { const at = as(ME, () => findPlace(p)); if (at) { ME.inv._put(at, null); ME.inv.ver++; } } }, clearLooks() { gore.clear(); fireOut(); boom.clear(); bullets.clear(); casings.clear(); hb.clear(); rag.clear(); lives.length = slashes.length = 0; }});
 
   // ---------------------------------------------------------------- the console's commands (console.js is the console itself)
@@ -5880,7 +5923,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       }
       const side = team === {zombie: 1, armoured: 1, enemy: 2, player: 0}[k] ? '' : `, team ${team}`; n = Math.max(1, Math.min({zombie: 5000, armoured: 50, enemy: 12, player: 1}[k], n));
       if (k === 'zombie' || k === 'armoured') { const m = bringZombies(n, team, spot, k === 'armoured'); return (k === 'zombie' ? many(m, 'zombie', 'zombies') : many(m, 'tiki in armour', 'tikis in armour')) + side; }
-      if (k === 'enemy') { const L = squadOf(team).spawn(n, null, spot ? placesAt(spot[0], spot[1], 1)[0] : null); return `${many(L.length, 'survivor', 'survivors')} (${brains.levelName})${side}`; }
+      if (k === 'enemy') { const L = squadOf(team).spawn(n, null, spot ? placesAt(spot[0], spot[1], 1)[0] : null, NET.role !== 'server' ? null : pl !== ME ? pl : (q => q && {x: q[0], y: q[1]})(WORLD.anywhere())); return `${many(L.length, 'survivor', 'survivors')} (${brains.levelName})${side}`; }
       addMate(true); if (mate) { mate.team = team; if (spot) { const p = placesAt(spot[0], spot[1], 1)[0]; if (p) { mate.x = p[0]; mate.y = p[1]; } } } return 'Player 2' + side; });
     add('team', 'Others', '<me|player2> <number>', 'Changes sides: 0 players, 1 zombies, 2 enemies. Different numbers fight each other', [[['me', 'You'], ['player2', 'The fake player']], TEAMS], a => {
       const say = () => `You: ${ME.team}${mate ? `, Player 2: ${mate.team}` : ''}`; if (!a[0]) return say(); const f = pickOf(['me', 'player2'], a[0], 'person'); if (f.bad) return f; const w = f.hit === 'me' ? ME : mate; if (!w) return {bad: 'There is no fake player.'}; if (a[1] === undefined) return say(); if (!/^\d$/.test(a[1])) return {bad: 'A team is a number from 0 to 9.'}; w.team = +a[1]; return say(); });
@@ -5927,9 +5970,10 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     add('light', 'World', '[day|dusk|night|midnight]', 'Time of day; on its own the next one', [Object.keys(word).map(k => [k, ''])], a => { const L = Object.keys(LIGHT_MODES); if (!a[0]) setLightMode(L[(L.indexOf(lightMode) + 1) % L.length]); else { const f = pickOf(L, a[0], 'time'); if (f.bad) return f; setLightMode(f.hit); } return word[lightMode]; });
     const MAPS = [['arena', 'Movement arena: houses, doors, every kind of ground'], ['horde', 'Horde stress test'], ['city', 'Shops, offices and homes round a huge warehouse'], ...(CT ? Object.keys(CT.PLACES).map(k => [k, CT.PLACES[k].what]) : [])].filter(q => q[0] !== 'city' || CT), SIZE = [['small', 'The smallest'], ['medium', 'In between'], ['big', 'Bigger'], ['huge', 'The biggest, new version only']], STYLE = [['new', 'A huge warehouse in the middle, winding outskirts, country around it; big rooms'], ['original', 'An even grid of streets, many small rooms']];
     add('furniture', 'World', '[all|half|little|none]', 'How much furniture and clutter the place has. The same place is made again with that much', [[['all', 'As it was'], ['half', ''], ['little', 'One in five'], ['none', 'Empty rooms']]], a => { const V = {all: 100, half: 50, little: 20, none: 0}; if (!a[0]) return 'Now: ' + (Object.keys(V).find(k => V[k] === decorAmount) || decorAmount + '%'); const f = pickOf(Object.keys(V), a[0], 'amount'); if (f.bad) return f; decorAmount = V[f.hit]; if (MAP.kind === 'city') loadMap(mapAsk[0], mapAsk[1], MAP.seed, mapAsk[2]); return 'Furniture: ' + f.hit; });
-    add('map', 'World', '<place> [small|medium|big|huge] [number]', 'Which place you are in: city, town, village, suburbs, industrial, base or resort, each with a huge building in the middle. They are different every time; with its number you get the same one again. Cities come in two versions, new and original', [MAPS, W => W[1] && !/^(arena|horde)$/.test(W[1]) ? SIZE : [], W => W[1] === 'city' ? STYLE : []], a => {
-      const f = pickOf(MAPS, a[0], 'map'); if (f.bad) return f; const own = CT && CT.PLACES[f.hit]; if (f.hit !== 'city' && !own) { setMode(f.hit); return; } let size = 'medium', style = own ? f.hit : 'new', seed = 1 + Math.floor(Math.random() * 99999); for (const q of a.slice(1)) { if (/^\d+$/.test(q)) seed = +q; else { const z = pickOf(own ? SIZE : [...SIZE, ...STYLE], q === 'large' ? 'big' : q === 'old' ? 'original' : q, 'size or version'); if (z.bad) return z; if (STYLE.some(k => k[0] === z.hit)) style = z.hit; else size = z.hit; } }
-      if (style === 'original' && size === 'huge') return {bad: 'The original version goes up to big'}; goCity(size, seed, style); if (own) return `${own.name}, ${size}: ${MAP.places.length} buildings. The same one again: map ${f.hit} ${size} ${seed}`; return `${size[0].toUpperCase() + size.slice(1)} city, ${style}, ${MAP.places.length} buildings. The same one again: map city ${size} ${style} ${seed}`; });
+    add('map', 'World', '<place> [small|medium|big|huge] [number]', 'Which place you are in: city, town, village, suburbs, industrial, base or resort, each with a huge building in the middle; or cqb-house and cqb-offices, small maps to fight each other on, everybody with a random loadout. They are different every time; with its number you get the same one again. Cities come in two versions, new and original', [MAPS, W => W[1] && !/^(arena|horde)$/.test(W[1]) ? SIZE : [], W => W[1] === 'city' ? STYLE : []], a => {
+      if (/^cqb$/i.test(a[0] || '')) a = [Math.random() < 0.5 ? 'cqb-house' : 'cqb-offices', ...a.slice(1)]; const f = pickOf(MAPS, a[0], 'map'); if (f.bad) return f; const own = CT && CT.PLACES[f.hit]; if (f.hit !== 'city' && !own) { setMode(f.hit); return; } let size = 'medium', style = own ? f.hit : 'new', seed = 1 + Math.floor(Math.random() * 99999); for (const q of a.slice(1)) { if (/^\d+$/.test(q)) seed = +q; else { const z = pickOf(own ? SIZE : [...SIZE, ...STYLE], q === 'large' ? 'big' : q === 'old' ? 'original' : q, 'size or version'); if (z.bad) return z; if (STYLE.some(k => k[0] === z.hit)) style = z.hit; else size = z.hit; } }
+      if (style === 'original' && size === 'huge') return {bad: 'The original version goes up to big'}; goCity(size, seed, style); if (own) return `${own.name}, ${size}: ${MAP.starts ? MAP.rooms.length + ' rooms' : MAP.places.length + ' buildings'}. The same one again: map ${f.hit} ${size} ${seed}`; return `${size[0].toUpperCase() + size.slice(1)} city, ${style}, ${MAP.places.length} buildings. The same one again: map city ${size} ${style} ${seed}`; });
+    add('sight', 'World', '[on|off]', 'On: what is behind walls and shut doors is black, and nobody shows there. On a server for everybody', [ONOFF], a => { sightOn = sw(a[0], sightOn); return sightOn ? 'You only see what is in your line of sight' : 'You see behind walls'; });
     add('stain', 'World', '<moss|mud>', 'Moss on the walls or mud on you', [[['moss', 'On walls and ground'], ['mud', 'On you']]], a => { const f = pickOf(['moss', 'mud'], a[0], 'stain'); if (f.bad) return f; stainDemo(f.hit); });
     const CLICK = [['kill', ''], ['wound', ''], ['cut', 'A limb off'], ['behead', ''], ['blast', ''], ['nothing', '']]; add('click', 'World', '<what>', 'What clicking a zombie with empty hands does (horde map)', [CLICK], a => { if (!a[0]) return 'Now: ' + opts.click; const f = pickOf(CLICK, a[0], 'click'); if (f.bad) return f; opts.click = f.hit; syncToggles(); return 'Click: ' + f.hit; });
     switches('pierce', 'World', 'what', 'Bullets go through anybody, or walls', {people: ['Through anybody they hit', () => gunMods.pierce, v => gunMods.pierce = v], walls: ['Through walls', () => gunMods.wall, v => gunMods.wall = v]});
@@ -5978,9 +6022,9 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
   }
   /** zombies: `spot` or somewhere out of sight; how many came */
   function bringZombies(n, team, spot, arm) {
-    const had = horde.count; horde.newTeam = team;
+    const had = horde.count; horde.newTeam = team; const lone = NET.role === 'server' && pl === ME && !spot; if (lone && arm) spot = WORLD.anywhere();          // (a server with nobody on it: there's no "near you")
     if (spot) { const L = placesAt(spot[0], spot[1], n); for (let k = 0; k < n && L.length; k++) { const p = L[k % L.length], i = horde.spawnAt(p[0], p[1]); if (i >= 0) { horde.x[i] = p[0] + (Math.random() - 0.5) * 3; horde.y[i] = p[1] + (Math.random() - 0.5) * 3; } } }
-    else if (arm) for (let k = 0; k < n; k++) armouredTiki(); else if (n <= 20) for (let k = 0; k < n; k++) summonZombie(); else horde.spawn(n, pl.x, pl.y, 260);
+    else if (lone) for (let k = 0; k < n; k++) { const p = WORLD.anywhere(); if (p) horde.spawnAt(p[0], p[1]); } else if (arm) for (let k = 0; k < n; k++) armouredTiki(); else if (n <= 20) for (let k = 0; k < n; k++) summonZombie(); else horde.spawn(n, pl.x, pl.y, 260);
     horde.newTeam = 1; if (arm) for (let i = had; i < horde.count; i++) horde.arm[i] = 1; return Math.max(0, horde.count - had);
   }
   const clearHorde = () => { horde.clear(); rag.clear(); newGround(); fx.clear(); resetStains(); gore.field.clear(); }, clearBuilt = () => { if (NET.role === 'server') NET.tell('wc'); for (const p of works.list.slice()) works._gone(p); for (const d of doors.doors.slice()) if (d.built) doors.remove(d); };
@@ -5993,7 +6037,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
   const dressGun = n => { const h = pl.inv.hand; if (!gunOf(h)) return; for (const s of AC.SLOTS) AC.off(h, s); if (n) AC.dress(h, n); pl.inv.ver++; Snd.play('uiplace', {vol: 1}); pokeHud(); };
   const mateDoes = m => { mateMode = m; if (mate) { mate.goal = null; mate.goalT = 0; } }, setDetail = m => { glMode = m; glRes = m === 'half' ? 0.5 : 1; lowT = highT = 0; syncToggles(); };
   const blastMe = () => { ragdollPlayer(pl.x + (Math.random() - 0.5) * 6, pl.y + 6, 1.8, 260); gore.mist(pl.x, pl.y, 10, 0.6); fx.emit('bump', pl.x, pl.y, {count: [10, 14]}); };
-  const toStart = () => { pl.x = MAP.spawn[0] * TILE + 8; pl.y = MAP.spawn[1] * TILE + 8; pl.vx = pl.vy = 0; pl.state = 'idle'; pl.shove = null; };
+  const toStart = () => { [pl.x, pl.y] = MAP.starts ? farStart() : [MAP.spawn[0] * TILE + 8, MAP.spawn[1] * TILE + 8]; pl.vx = pl.vy = 0; pl.state = 'idle'; pl.shove = null; };
 
   let booted = false, lastTab = -1e9, lmbDown = false;
   function boot() {
@@ -6016,7 +6060,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     miniCanvas = $('mini'); miniCtx = miniCanvas.getContext('2d');
     hud = {how: $('hudHow'), state: $('hudState'), bar: $('hudBar'), armor: $('hudArmor'), stats: $('hudStats')};
     startingLoadout();
-    atlas = window.Atlas.create(screenEl, {me: () => { if (Math.hypot(ME.vx, ME.vy) > 8) ME.mapA = Math.atan2(ME.vy, ME.vx); return {x: ME.x, y: ME.y, a: ME.mapA || 0}; }, mates: () => folk.filter(w => w !== ME && w.team === ME.team && !(w.down && w.down.dead)).map(w => ({x: w.x, y: w.y, name: w.name || ''})), view: VIEW, left: () => camLeft(), top: () => camTop(), opened: () => { mouse.inside = false; gun.trig = false; gun.ads = false; lmbDown = false; if (pl.use) cancelUse(); }, closed: () => screenEl.focus(), typing: () => keys.clear(), snd: k => Snd.play(k === 'uiclick' ? 'uitick' : k, {vol: 0.6})});
+    atlas = window.Atlas.create(screenEl, {me: () => { if (Math.hypot(ME.vx, ME.vy) > 8) ME.mapA = Math.atan2(ME.vy, ME.vx); return {x: ME.x, y: ME.y, a: ME.mapA || 0}; }, mates: () => folk.filter(w => w !== ME && !rival(w) && !(w.down && w.down.dead)).map(w => ({x: w.x, y: w.y, name: w.name || ''})), view: VIEW, left: () => camLeft(), top: () => camTop(), opened: () => { mouse.inside = false; gun.trig = false; gun.ads = false; lmbDown = false; if (pl.use) cancelUse(); }, closed: () => screenEl.focus(), typing: () => keys.clear(), snd: k => Snd.play(k === 'uiclick' ? 'uitick' : k, {vol: 0.6})});
     loadMap('arena');
     layout();
     /* (clothes and packs only have to have arrived: unpacked, all of them together are 250 MB. The browser does that when one is put on) */ const sheets = [...PCS.flatMap(p => [p.head, p.torso, p.legs]), ...Object.values(PACKI).flatMap(p => [p.behind, p.front])];

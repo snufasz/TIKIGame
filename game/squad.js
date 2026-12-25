@@ -143,8 +143,8 @@
       w.brain = b; b.aim = R() * TAU; men.push(b); return b;
     }
     /** n more of them, together, somewhere out of your sight with a way to you */
-    function spawn(n, roles, spot) {
-      const me = C.you(); let best = spot || null, bs = -1e9; look(me.x, me.y);
+    function spawn(n, roles, spot, near) {
+      const me = near || C.you(); let best = spot || null, bs = -1e9; look(me.x, me.y);
       if (!spot) for (let k = 0; k < 160; k++) { const a = R() * TAU, r = rnd(270, 430), tx = tileOf(me.x + Math.cos(a) * r), ty = tileOf(me.y + Math.sin(a) * r * 0.85); if (tx < 2 || ty < 2 || tx >= C.mw - 2 || ty >= C.mh - 2 || C.at(tx, ty)) continue; let room = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (!C.at(tx + i, ty + j)) room++; const s = room + (seen(tx, ty) ? -14 : 0) + R() * 4; if (s > bs) { bs = s; best = [mid(tx), mid(ty)]; } }
       if (!best) best = [me.x + 120, me.y]; if (!spot && !route(best[0], best[1], me.x, me.y)) for (let k = 0; k < 60; k++) { const x = best[0] + (me.x - best[0]) * k / 80, y = best[1] + (me.y - best[1]) * k / 80; if (!C.at(tileOf(x), tileOf(y)) && route(x, y, me.x, me.y)) { best = [x, y]; break; } }
       const L = []; const have = new Set(men.filter(b => !dead(b.w)).map(b => b.role)), order = ORDER.filter(r => !have.has(r)).concat(ORDER.slice().sort(() => R() - 0.5), ORDER);

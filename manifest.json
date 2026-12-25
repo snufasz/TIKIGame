@@ -1,7 +1,7 @@
 {
-"v": 14,
-"date": "2026-12-25 18:28",
-"label": "New drawing: the whole picture in one piece on the graphics card, light and paths on other processor cores, much less memory, Lightest graphics, zombies nobody sees run on the server",
+"v": 15,
+"date": "2026-12-25 20:17",
+"label": "CQB maps with random loadouts, Apply button in the settings, see behind walls on or off, new worlds start fresh, shorter voice delay",
 "files": {
 "attach.js": [
 "c4492420af9613f42be6831ef3ba12a5c997811b2eb59ef449ae0b2c1d85b504",
@@ -28,8 +28,8 @@
 4184
 ],
 "city.js": [
-"7a45b4edd0c36081f437c4fee60e3717d159ab4b79059b85af2153875ba6b662",
-227302
+"b6d91beea70dad4a41c0449a090147a09fa7cbe83bfc1ffb580411b8531c0d82",
+238807
 ],
 "console.js": [
 "c9169777eee80dc96ef7cd8b552b3191b6b7e163db874cc481e934f5ea2ef81e",
@@ -60,12 +60,12 @@
 7524
 ],
 "game.js": [
-"a80ac73bc0c0f2025247b67983e9ec0923221dc8d2b45cdbedd1a5977fe3c90e",
-687195
+"4f7f8c5d8d89715950367531585119f7051efbf21adb91845adb9d4456f81dd3",
+697097
 ],
 "glsprites.js": [
-"cf8868e9147f24f2f084abb056a711491da2628690618abfde6c8823bca35d16",
-30321
+"6df647fa4018282d0a70a820a3494c36e6092f584e83e43c5eb9c01090735153",
+32739
 ],
 "gore.js": [
 "934d62182d5b87d372961a61c2722863ce1627b3e6a604a8f9bf526c6ddd9008",
@@ -100,8 +100,8 @@
 82923
 ],
 "host.js": [
-"72672f7320916fa34f22ac5c6a28a24c88ae070017abd08821637c7e2f9a2c1e",
-13595
+"7fc3b99dc426c0a5c83721201fd574d6cff6d8ed90c1fa7c74463b1a6cd1683c",
+13834
 ],
 "index.html": [
 "336ceee7bbe98d91d4860f9f302fb3c7a23484189e2d0460c5e552725954f324",
@@ -120,20 +120,20 @@
 60506
 ],
 "keys.js": [
-"48a381cb6175e3c9e4b37a280d543909ebdabe7a83e7d99840371a76e7337e0e",
-6217
+"0d733b523fc4a5e09568f7235355db017e820929cba46c013f08ffe4eed1c0e9",
+6757
 ],
 "lighting.js": [
-"ae53cd9f66e5a81da8db81a1f69431693f0090334e32d3b52449c60efacf0762",
-25098
+"ff544840c12f9fdeb89a8569ca530f37b174211d8370a7e325ccb8350f0fbbb4",
+25192
 ],
 "looks.js": [
 "a00c4efcc404dea1a47c6165ab0a7cb52482278b9a4ce54e69577ed1c5930a52",
 13377
 ],
 "mainmenu.js": [
-"318c6882ab3214c8df13282aaa3730b9ba5dd308686fa7c75bb5c612065ae3a3",
-23911
+"0cac5d0f6d8eba306b62f25ab7b419a00c61695c12fc522e4124e6a96b8e7c3c",
+25335
 ],
 "maps.js": [
 "0ca2c1667cf695059f1f90ef6fd69d35993ee15d6eeda59b834a7ba20a757db6",
@@ -204,8 +204,8 @@
 23498
 ],
 "serverui.js": [
-"123e777e6a050e17cd33190d883a880d736ca21d26aa9f5e6dfec221d41a06e7",
-11370
+"876a68e46a9bc013720c34debb666a4a1fdea7c247f22cae90bdb7b7c1cbb67c",
+11437
 ],
 "sounds.js": [
 "86dcb1ed66f48f89cf99daf05edfa065ee17f025de048c93078a212530c707bd",
@@ -220,16 +220,16 @@
 2968873
 ],
 "squad.js": [
-"eb055a7a984116d613bd9bc988457d903e69e9ce87fea1591c2c789c6035da75",
-149124
+"65f4ba8b084e4ce7c6ca53b33d8cc3ea5b670fc41e2b8c29241ec979e3a7e883",
+149138
 ],
 "stains.js": [
 "8250d14f2efbc66d227ad3cda22ae88bc417f638c67273de1a1a5a027fa14d2d",
 31181
 ],
 "sync.js": [
-"25dc3eb7758f13a3abf97f6e767da5476d2f50beade4cd409119b89f3893a33f",
-62196
+"5487bb924bddf2aee4fbd8867b9b23b8e6ae35193eb8889ddac28fd8220f4cad",
+62298
 ],
 "title.js": [
 "428117e4f713ccf47a415a7ffcb26980e187577ab3fecb5364f6c4728ce3576c",
@@ -240,8 +240,8 @@
 902
 ],
 "voice.js": [
-"eb66e1a93366a22ebef6a9ec87a3bceae9a08a067ee1c28c61568548cb0e1230",
-29140
+"7c54460d4175db7712ed6e45ff722ad97d2c0c546c8acc40d3dc34561058197d",
+30470
 ],
 "voicedsp.js": [
 "cf691ad39f2ac44125287cfcfac9877629254761c5e234855750b959d978a1d5",

@@ -63,7 +63,7 @@
       grd.addColorStop(0.35, rgb(Math.min(1, p) * 0.62));
       grd.addColorStop(0.7, rgb(Math.min(1, p) * 0.22));
       grd.addColorStop(1, 'rgba(0,0,0,1)');
-      g.fillStyle = grd; g.fillRect(0, 0, size, size);
+      g.fillStyle = L.flat ? '#fff' : grd; g.fillRect(0, 0, size, size);          // (flat: no glow, just what can be seen from there)
       // cone: keep only a soft-edged wedge around the beam direction
       if (L.cone) {
         g.globalCompositeOperation = 'destination-in';
@@ -184,7 +184,7 @@
       for (const L of this.lights.values()) {
         const R = L.radius; if (!L.on || L.x + R < camX || L.x - R > camX + w || L.y + R < camY || L.y - R > camY + h) { if (L.sent && this.frame - L.seen > 900) { L.sent = false; this._w.postMessage({drop: L.id}); } continue; } L.seen = this.frame;
         const old = L.static && L.sent; if (!old) { x0 = Math.min(x0, L.x - R - T); x1 = Math.max(x1, L.x + R + T); y0 = Math.min(y0, L.y - R - T); y1 = Math.max(y1, L.y + R + T); }
-        S.push({id: L.id, x: L.x, y: L.y, radius: R, color: L.color, power: L.power, flicker: L.flicker, cone: L.cone, static: L.static, dim: L.dim, seed: L.seed, stale: !old, on: true}); if (L.static) L.sent = true; L.stale = false; L.cache = null;
+        S.push({id: L.id, x: L.x, y: L.y, radius: R, color: L.color, power: L.power, flicker: L.flicker, cone: L.cone, static: L.static, dim: L.dim, seed: L.seed, flat: L.flat, stale: !old, on: true}); if (L.static) L.sent = true; L.stale = false; L.cache = null;
       }
       const X = Math.floor(x0 / T) - 1, Y = Math.floor(y0 / T) - 1, gw = Math.floor(x1 / T) + 2 - X, gh = Math.floor(y1 / T) + 2 - Y, C = new Uint8Array(gw * gh), kinds = [], vx0 = Math.floor(camX / T) - 3, vx1 = Math.floor((camX + w) / T) + 3, vy0 = Math.floor(camY / T) - 3, vy1 = Math.floor((camY + h + (this.wallH || 0)) / T) + 3;
       for (let y = 0, k = 0; y < gh; y++) for (let x = 0; x < gw; x++, k++) { const tx = X + x, ty = Y + y; if (this.isSolid(tx, ty)) C[k] = 1; else if (this.stands && tx >= vx0 && tx <= vx1 && ty >= vy0 && ty <= vy1) { const q = this.stands(tx, ty); if (q) { let i = kinds.indexOf(q); if (i < 0) i = kinds.push(q) - 1; C[k] = i + 2; } } }
