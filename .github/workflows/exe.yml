@@ -29,6 +29,11 @@ jobs:
         shell: bash
         working-directory: desktop
         run: node smoke.js "$(ls dist/$CH/win-unpacked/Tiki*.exe | head -1)"
+      - name: with Vulkan, or back by itself?
+        if: matrix.kind == ''
+        shell: bash
+        working-directory: desktop
+        run: node smoke_vulkan.js "$(ls dist/$CH/win-unpacked/Tiki*.exe | head -1)"
       - name: does it install where it's told?
         shell: pwsh
         working-directory: desktop
