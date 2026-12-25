@@ -1,7 +1,36 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Tiki Invasion</title><style>
-html,body{margin:0;height:100%;background:#0d130f;color:#e8ead9;font:16px/1.4 "Segoe UI",system-ui,sans-serif;overflow:hidden;user-select:none}
-main{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px}
-img{width:132px;height:132px;image-rendering:pixelated}p{margin:0;min-height:22px;color:#aab39b}
-div{width:260px;height:6px;background:#1f2a20}i{display:block;height:100%;width:0;background:#f0a23c}
-</style></head><body><main><img src="icon.png" alt=""><p id="t"></p><div id="b" style="visibility:hidden"><i id="i"></i></div></main>
-<script>const show=s=>{if(!s)return;document.getElementById('t').textContent=s.text||'';const b=document.getElementById('b');b.style.visibility=s.k===null||s.k===undefined?'hidden':'visible';document.getElementById('i').style.width=Math.round((s.k||0)*100)+'%'};tiki.onStart(show);tiki.info().then(i=>i&&show(i.start))</script></body></html>
+@font-face{font-family:Silkscreen;font-weight:400;src:url(silkscreen-400.woff2)}@font-face{font-family:Silkscreen;font-weight:700;src:url(silkscreen-700.woff2)}
+html,body{margin:0;height:100%;background:#0b0d18;overflow:hidden;user-select:none;cursor:default}
+canvas,img{image-rendering:pixelated;display:block}canvas{position:absolute;left:0;top:0}
+main{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center}
+#logo{margin-top:7vh}#sub{margin:1.2vh 0 0;font:400 24px/1 Silkscreen,monospace;letter-spacing:2px;color:#f2d99a;text-transform:uppercase}
+#say{position:absolute;left:0;right:0;bottom:7vh;display:flex;flex-direction:column;align-items:center;gap:16px;font:400 24px/1.3 Silkscreen,monospace;color:#f2ecd0;text-transform:uppercase;text-align:center;text-shadow:0 3px 0 #0b0d18}
+#say p{margin:0;padding:0 24px}#b{width:420px;max-width:80vw;height:14px;padding:3px;background:#15180f;border:3px solid #4a5038}#b i{display:block;height:100%;width:0;background:#f2b33d}
+</style></head><body><canvas id="c"></canvas><main><img id="logo" src="logo.png" alt="Tiki Invasion"><div id="sub"></div></main><div id="say"><p id="t"></p><div id="b" style="visibility:hidden"><i id="i"></i></div></div>
+<script>
+const $ = id => document.getElementById(id), show = s => { if (!s) return; $('t').textContent = s.text || ''; const no = s.k === null || s.k === undefined; $('b').style.visibility = no ? 'hidden' : 'visible'; $('i').style.width = Math.round((s.k || 0) * 100) + '%'; stop = /^Could not/.test(s.text || ''); }; let stop = false, speed = 1;
+if (window.tiki) { tiki.onStart(show); tiki.info().then(i => { if (!i) return; show(i.start); $('sub').textContent = i.name.replace(/^Tiki Invasion ?/, ''); }); }
+// a tiki running through the night: everything in whole pixels, a few times bigger
+const c = $('c'), g = c.getContext('2d'), run = new Image(), logo = $('logo'); run.src = 'run.png'; let S = 4, W = 0, H = 0, x = 0, last = 0, sky = null; const kind = Math.random() * 3 | 0, dust = [];
+const rnd = n => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); }, R = (a, b, w, h, col) => { g.fillStyle = col; g.fillRect(Math.round(a), Math.round(b), w, h); };
+function size() {
+  S = Math.max(2, Math.round(Math.min(innerWidth / 330, innerHeight / 190))); W = Math.ceil(innerWidth / S); H = Math.ceil(innerHeight / S); c.width = W; c.height = H; c.style.width = W * S + 'px'; c.style.height = H * S + 'px'; g.imageSmoothingEnabled = false; const f = () => { const k = Math.max(1, Math.floor(Math.min(innerWidth * 0.62 / logo.naturalWidth, innerHeight * 0.3 / logo.naturalHeight))); logo.style.width = logo.naturalWidth * k + 'px'; }; if (logo.naturalWidth) f(); else logo.onload = f;
+  sky = document.createElement('canvas'); sky.width = W; sky.height = H; const q = sky.getContext('2d'), hor = Math.round(H * 0.62), L = ['#0b0d18', '#10122a', '#191634', '#281a3b', '#3d1f3e', '#5a2a3c', '#7c3a38']; L.forEach((v, i) => { q.fillStyle = v; q.fillRect(0, Math.round(hor * Math.pow(i / L.length, 0.72)), W, H); }); for (let i = 0; i < W * 0.5; i++) { q.fillStyle = rnd(i) < 0.3 ? '#cfd3ea' : '#6a6f96'; q.fillRect(rnd(i + 0.5) * W | 0, rnd(i + 900) * hor * 0.62 | 0, 1, 1); }
+  const mx = Math.round(W * 0.91), my = Math.round(H * 0.2), r = 17; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) if (i * i + j * j <= r * r) { q.fillStyle = (i + 5) ** 2 + (j - 4) ** 2 < 20 || (i - 7) ** 2 + (j + 5) ** 2 < 12 || (i - 3) ** 2 + (j - 10) ** 2 < 9 ? '#c9ba8c' : '#e6dbb0'; q.fillRect(mx + i, my + j, 1, 1); }
+}
+const hill = (off, k, base, amp, step, col) => { for (let px = 0; px < W; px += 2) { const u = Math.floor((px + off * k) / step), f = ((px + off * k) / step) - u, a = rnd(u + k * 77), b = rnd(u + 1 + k * 77), s = f * f * (3 - 2 * f), h = Math.round(amp * (a + (b - a) * s)); R(px, base - h, 2, H, col); } };
+function palm(px, base, h, col, sway) { for (let k = 0; k < h; k++) R(px + Math.round((k / h) ** 2 * 5 + sway * (k / h)), base - k, 2, 1, col); const tx = px + 6 + sway, ty = base - h; for (const [dx, dy] of [[-1, -0.35], [-1, 0.2], [-0.6, -0.8], [1, -0.35], [1, 0.2], [0.6, -0.8]]) for (let k = 0; k < 13; k++) R(tx + dx * k, ty + dy * k + k * k * 0.045, 2, 2, col); }
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now; speed += ((stop ? 0 : 1) - speed) * Math.min(1, dt * 4); x += dt * 92 * speed; const G = Math.round(H * 0.72); g.drawImage(sky, 0, 0);
+  hill(x, 0.12, Math.round(H * 0.62), 16, 46, '#231a33'); hill(x, 0.28, Math.round(H * 0.66), 14, 34, '#19162a'); const row = (k, gap, f) => { const first = Math.floor(x * k / gap) - 1; for (let i = first; i < first + W / gap + 3; i++) f(i * gap + rnd(i + k * 31) * gap * 0.6 - x * k, i); };
+  row(0.5, 92, (px, i) => palm(px, G - 2, 40 + rnd(i) * 18 | 0, '#120f1f', Math.sin(now / 900 + i) * 1.5)); R(0, G - 5, W, H, '#14261a'); R(0, G + 2, W, H, '#1c3622'); R(0, G + 9, W, 15, '#4a3a26'); R(0, G + 9, W, 1, '#6a5434'); R(0, G + 23, W, 1, '#33281a'); R(0, G + 24, W, H, '#162c1c');
+  row(1, 7, (px, i) => { if (rnd(i) < 0.6) R(px, G + 10 + rnd(i + 5) * 12, 1 + rnd(i + 9) * 3 | 0, 1, rnd(i + 2) < 0.5 ? '#5d4a2e' : '#3a2d1c'); }); row(1, 9, (px, i) => { const b = rnd(i) < 0.5 ? G + 3 + rnd(i + 3) * 5 : G + 27 + rnd(i + 3) * (H - G - 27); R(px, b - 2, 1, 3, '#2f5a34'); R(px + 2, b - 1, 1, 2, '#264a2b'); });
+  // torches by the path
+  row(1, 150, (px, i) => { const b = G + 4; R(px, b - 21, 2, 22, '#5a4028'); R(px - 1, b - 23, 4, 3, '#2c2018'); const f = Math.sin(now / 70 + i * 9) > 0 ? 1 : 0; g.globalAlpha = 0.1; for (const r of [24, 16, 9]) { g.fillStyle = '#ff9a3c'; g.beginPath(); g.arc(Math.round(px) + 1, b - 27, r, 0, 7); g.fill(); } g.globalAlpha = 1; R(px - 1, b - 28, 4, 5, '#e8702a'); R(px + f - 1, b - 31, 3, 4, '#f2b33d'); R(px, b - 27, 2, 3, '#fff0b0'); });
+  // him
+  const px = Math.round(W / 2 - 16), py = G - 22, n = stop && speed < 0.1 ? 1 : Math.floor(now / 1000 * 11 * Math.max(0.35, speed)) % 6; g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(px + 8, G + 16, 17, 3); g.fillRect(px + 10, G + 15, 13, 5); if (run.complete) g.drawImage(run, n * 32, kind * 40, 32, 40, px, py, 32, 40);
+  if (speed > 0.5 && Math.random() < dt * 16) dust.push({x: px + 9, y: G + 17, t: 0, v: 8 + Math.random() * 14}); for (let i = dust.length - 1; i >= 0; i--) { const d = dust[i]; d.t += dt; d.x -= dt * 60 * speed; d.y -= dt * d.v; if (d.t > 0.5) { dust.splice(i, 1); continue; } const s = d.t < 0.2 ? 2 : 1; g.globalAlpha = 0.7 - d.t; R(d.x, d.y, s, s, '#a8895a'); g.globalAlpha = 1; }
+  requestAnimationFrame(frame);
+}
+addEventListener('resize', size); size(); requestAnimationFrame(frame);
+</script></body></html>
