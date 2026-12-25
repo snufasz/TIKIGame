@@ -1,7 +1,7 @@
 {
-"v": 6,
-"date": "2026-12-25 01:38",
-"label": "Multiplayer: join by code, server program; rooms in the great buildings; two defibs; furniture amount; heat vision on bodies",
+"v": 7,
+"date": "2026-12-25 08:50",
+"label": "Walkie talkie: the sounds round whoever holds it, at any distance",
 "files": {
 "attach.js": [
 "dfb58f7e4fbd0cb845e78e84f40b34f4d9cd8cbeafa202e2a270ad44bda8de8c",
@@ -12,8 +12,8 @@
 6911
 ],
 "audio.js": [
-"5c9099ed2c49432b7012fccfcbaedd854e7b3337a831dbeb7a89fe0e9c180998",
-43259
+"4d618e27ef3098e6d0237e06c5e87c09ed4f8217f0541285d93aa125e70db76e",
+44233
 ],
 "boom.js": [
 "19c78b555747c7a9a8ef9bbcd3d27c0c5ea547d0eeac37cf93e6c6cf2c717ff0",
@@ -60,8 +60,8 @@
 7524
 ],
 "game.js": [
-"2acf1b3b7dcab536e02868f7bc52275316cf96532cc03cefb875cb53f2971a15",
-652264
+"e799e4842f2078c8b43d31163f61a4b238392f625d4214d3fefcdc34ba871184",
+652813
 ],
 "glsprites.js": [
 "171f91f9f6516537545cff21b7fba5e3633764ed7a0c332f608a754636e943c6",
@@ -224,16 +224,16 @@
 31181
 ],
 "sync.js": [
-"0e2bfd4a812de04cfd58ed907e81c1efe83f5818bbd81ae7be63c9091a504787",
-44602
+"b1a27af121c86b72b71a69e982da69fc10418b1e2a431f1833fb0a0ffb200ee1",
+45520
 ],
 "title.js": [
 "428117e4f713ccf47a415a7ffcb26980e187577ab3fecb5364f6c4728ce3576c",
 32446
 ],
 "voice.js": [
-"6a57037c5dfed1722e69bee0db370effb6c61fcca77fc0879a3233e896b5165f",
-22705
+"3a2a0d88d885ca179a303e06e26a3fe4badd1e4f8cb58bc68f5027145a92a673",
+24645
 ],
 "voicedsp.js": [
 "cf691ad39f2ac44125287cfcfac9877629254761c5e234855750b959d978a1d5",

@@ -83,6 +83,12 @@
     const FX = {radioon: ['radio', 0.09, (t, r) => (t < 0.012 ? r() * 0.9 : 0) + (t > 0.02 ? r() * 0.22 * Math.exp(-(t - 0.02) * 30) : 0)], radiooff: ['radio', 0.2, (t, r) => (t < 0.13 ? r() * 0.34 : r() * 0.6 * Math.exp(-(t - 0.13) * 90))]};
     const beep = (k, o) => { if (Snd.make && !Snd.has(k)) Snd.make(k, ...FX[k]); Snd.play(k, o); };
 
+    // ---------------------------------------------------------------- what your walkie picks up round you, for the others: which sounds, not the sound itself (ten bytes each). They play it from their own bank, so it works however far off you are
+    const picked = []; let bang = 0; const pickedUp = q => { const n = Snd.number(q.name); if (n < 0 || picked.length >= 40) return; picked.push([n, q]); if (q.loud > 0.25) bang = 1; }, u8 = v => clamp(Math.round(v), 0, 255);
+    function sendAir() { if (!picked.length) return; const b = new DataView(new ArrayBuffer(1 + picked.length * 11)); b.setUint8(0, bang); picked.forEach(([n, q], i) => { const o = 1 + i * 11; b.setUint16(o, n); b.setUint8(o + 2, u8(q.g * 150)); b.setUint8(o + 3, Math.min(3, q.w)); b.setUint8(o + 4, u8(q.rate * 64)); b.setUint8(o + 5, u8(q.delay * 50)); b.setUint16(o + 6, Math.min(65535, Math.round(q.off * 100))); b.setUint16(o + 8, Math.min(65535, Math.round(q.len * 100))); b.setUint8(o + 10, u8(q.loud * 100)); }); picked.length = 0; bang = 0; C.sendAir(new Uint8Array(b.buffer)); }
+    /** the same, from somebody else's */
+    function air(w, bytes) { const c = chains.get(w); if (!c || !c.used || !tx.has(w)) return 0; const b = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength); let n = 0; for (let o = 1; o + 11 <= bytes.byteLength; o += 11) { const name = Snd.names[b.getUint16(o)]; if (name && !Snd.muted && Snd.onAir(c.tap, {name, g: b.getUint8(o + 2) / 150, w: b.getUint8(o + 3), rate: Math.max(0.1, b.getUint8(o + 4) / 64), delay: b.getUint8(o + 5) / 50, off: b.getUint16(o + 6) / 100, len: b.getUint16(o + 8) / 100, loud: b.getUint8(o + 10) / 100})) n++; } return n; }
+
     // ---------------------------------------------------------------- every frame
     const gain = (n, v, t = 0.02) => n.gain.setTargetAtTime(v, Snd.ctx.currentTime, t);
     /** the sound comes out here from now on */
@@ -97,14 +103,14 @@
       me.muted = set.mute && !C.out(me) && !!(sim || state === 'on') && D.speaking && (set.mode === 'open' || key);                 // talking to nobody
       for (const w of folk) { w.talking = says.has(w); if (w.talking) w.talkLoud = wires.has(w) ? wires.get(w).loud : D.loud; }
       // who is sending: whoever has one in his hand. You, unless you're muted (or, holding B to talk, while you do)
-      const sends = w => C.holds(w) && !C.out(w) && (w !== me || !C.away() && !set.mute && (set.mode === 'open' || key));
+      const sends = w => C.holds(w) && !C.out(w) && (!w.net || w.radioOn) && (w !== me || !C.away() && !set.mute && (set.mode === 'open' || key));
       for (const w of [me, ...others]) if (sends(w)) { if (!tx.has(w)) squelch('radioon', w); tx.set(w, now + 0.15); } for (const [w, t] of tx) if (now > t || !folk.includes(w) || C.out(w) || !C.holds(w)) { tx.delete(w); squelch('radiooff', w); }
-      const spots = [];           // where it comes out: k whose radio, s who is sending
+      me.radioOn = tx.has(me); const spots = [];           // where it comes out: k whose radio, s who is sending
       for (const s of tx.keys()) { for (const w of has) if (w !== s && !(tx.has(w) && w !== me)) spots.push({k: w, s, x: w.x, y: w.y, own: w === me, hand: C.holds(w)}); for (const g of C.items()) if (spots.length < 8) spots.push({k: g, s, x: g.x, y: g.y, hand: true}); }
-      if (speaks) hissT = now + 0.6;
+      if (speaks) hissT = now + 0.6; if (far && picked.length) sendAir();
       if (Snd.ctx) {
         const place = (posT -= dt) <= 0; if (place) posT = 0.06; const vol = Math.pow(set.vol / 100, 1.7) * 1.5, taps = [];
-        for (const s of tx.keys()) { let c = chains.get(s); if (!c) { c = makeRadio(); c.tap = {node: c.inn, heard: g => { if (g > 0.02) hissT = Math.max(hissT, now + 0.5); if (g > 0.25) bangT = now + 0.4; }}; c.inn.gain.value = 1; chains.set(s, c); } c.last = now; const from1 = s === me || !far ? feed : wires.has(s) ? wires.get(s).node : null; if (from1 && !c.fed) { c.fed = from1; c.wire = from1 !== feed; from1.connect(c.inn); } Object.assign(c.tap, {x: s.x, y: s.y, own: s === me}); taps.push(c.tap); const hs = now < hissT ? 1 : 0; if (c.hs !== hs) { c.hs = hs; gain(c.hiss, hs ? 0.02 : 0.0015, 0.06); } }
+        for (const s of tx.keys()) { let c = chains.get(s); if (!c) { c = makeRadio(); c.tap = {node: c.inn, heard: g => { if (g > 0.02) hissT = Math.max(hissT, now + 0.5); if (g > 0.25) bangT = now + 0.4; }}; c.inn.gain.value = 1; chains.set(s, c); } c.last = now; const from1 = s === me || !far ? feed : wires.has(s) ? wires.get(s).node : null; if (from1 && !c.fed) { c.fed = from1; c.wire = from1 !== feed; from1.connect(c.inn); } Object.assign(c.tap, {x: s.x, y: s.y, own: s === me, send: far && s === me ? pickedUp : null}); if (!far || s === me) taps.push(c.tap); c.used = spots.some(q => q.s === s);          /* (what somebody else's picks up he tells us himself: air) */  const hs = now < hissT ? 1 : 0; if (c.hs !== hs) { c.hs = hs; gain(c.hiss, hs ? 0.02 : 0.0015, 0.06); } }
         Snd.taps = taps; for (const [s, c] of chains) if (now - c.last > 1.2) { if (c.fed) try { c.fed.disconnect(c.inn); } catch (e) {} for (const [q, h] of radios) if (h.s === s) { Snd.hush(h.live); radios.delete(q); } const old = c; setTimeout(() => old.end(), 300); chains.delete(s); }
         if (mateOn && feed && !far) from(mouths, mate, feed, 'voice'); for (const [w, q] of wires) { const h = from(mouths, w, q.node, 'voice'); if (h) h.wire = true; } for (const [w, h] of mouths) { if (!folk.includes(w)) { Snd.hush(h.live); mouths.delete(w); continue; } const v = h.wire ? (C.out(w) ? 0 : vol) : open && w === mate && mateOn && !byRadio ? vol : 0; if (place || h.v !== v) { Snd.place(h.live, w.x, w.y, v); h.v = v; } }
         for (const s of spots) { let h = [...radios.values()].find(q => q.k === s.k && q.s === s.s); if (!h && chains.has(s.s)) { h = {live: Snd.live(chains.get(s.s).out, 'radio'), k: s.k, s: s.s}; radios.set(h, h); } if (h) h.spot = s; }
@@ -117,7 +123,7 @@
     const squelch = (k, w) => { if (!Snd.ctx) return; const v = set.vol / 100; if (w === C.me()) beep(k, {vol: 0.16 * v}); for (const q of has) if (q !== w) beep(k, q === C.me() ? {vol: 0.35 * v} : {x: q.x, y: q.y, vol: 0.7 * v}); for (const g of C.items()) beep(k, {x: g.x, y: g.y, vol: 0.7 * v}); };
 
     const A = {
-      said, wires, set, tick, start, stop, setOut, devices, ICON: icon(), NOICON: icon(true), get state() { return state; }, get why() { return why; }, get dev() { return dev; }, get heard() { return sim || heard; }, get sending() { return tx.size > 0; }, get senders() { return [...tx.keys()]; }, chains, get radios() { return radios; }, get mouths() { return mouths; }, get node() { return dsp; }, get soft() { return !!soft; },
+      said, air, wires, set, tick, start, stop, setOut, devices, ICON: icon(), NOICON: icon(true), get state() { return state; }, get why() { return why; }, get dev() { return dev; }, get heard() { return sim || heard; }, get sending() { return tx.size > 0; }, get senders() { return [...tx.keys()]; }, chains, get radios() { return radios; }, get mouths() { return mouths; }, get node() { return dsp; }, get soft() { return !!soft; },
       set onChange(f) { onChange = f; }, get canOut() { return !!(global.AudioContext && AudioContext.prototype.setSinkId); },
       turn(on) { set.on = !!on; save(); if (on) start(); else stop(); }, change(k, v) { set[k] = v; save(); if (k === 'nr') { if (dsp && dsp.port) dsp.port.postMessage({nr: v}); if (soft) soft.nr = v; } if ((k === 'mic' || k === 'echo') && state === 'on') start(); if (k === 'out') setOut(v); onChange(); },
       /** the first click or key: on again if it was on last time */

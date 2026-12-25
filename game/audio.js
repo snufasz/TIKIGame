@@ -358,14 +358,14 @@
     /** play a sound. o: {x, y (world px; leave out to play it at your ears), vol, rate, cls, attach, merge (s: skip
      *  the same sound at the same spot this soon after), delay (s), offset / dur (s: play only part of it)} */
     play(key, o = {}) {
-      if (!this.ctx || !this.ready || this.muted) return null;
+      if (!this.ctx || !this.ready || this.muted && !(this.taps && this.taps.length)) return null;
       const name = this.pick(key), b = this.buf[name];
       if (!b) return null;
       const ctx = this.ctx, cls = o.cls || b.cls, C = CLASS[cls] || CLASS.foley, L = this.listener;
       const attach = o.attach || o.x === undefined;
       const x = attach ? L.x : o.x, y = attach ? L.y : o.y;
       const now = ctx.currentTime;
-      if (this.taps && this.taps.length) this._tap(b, cls, x, y, attach, o);
+      if (this.taps && this.taps.length) this._tap(b, cls, x, y, attach, o, name); if (this.muted) return null;          // (sound off here: a walkie still picks it up for the others)
       if (!attach && Math.hypot(x - L.x, y - L.y) / PX > C.max) { this.stats.culled++; return null; }
       // the same kind of sound at the same spot at the same moment (a shotgun's pellets on one wall): just one
       if (o.merge) {
@@ -472,15 +472,22 @@
     }
     /** walkie talkies that are sending: [{x, y, own: it's yours, node: where it goes, heard(loud)}]. Every sound near one goes into it too, by how
      *  far it is from there and what is in between, whether or not you could hear it from where you are */
-    _tap(b, cls, x, y, attach, o) {
-      const C = CLASS[cls] || CLASS.foley; if (cls === 'ui' || cls === 'self' || C.bus === 'voice') return; const ctx = this.ctx, now = ctx.currentTime;
+    _tap(b, cls, x, y, attach, o, name) {
+      const C = CLASS[cls] || CLASS.foley; if (cls === 'ui' || cls === 'self' || C.bus === 'voice') return;
       for (const T of this.taps) {
-        const near = attach && T.own, tx = T.x, ty = T.y, d = near ? 0.4 : Math.hypot(x - tx, y - ty) / PX; if (attach && !T.own && Math.hypot(x - tx, y - ty) > 24 || d > Math.min(C.max, 45) || (T.n || 0) > 14) continue;
+        const near = attach && T.own, tx = T.x, ty = T.y, d = near ? 0.4 : Math.hypot(x - tx, y - ty) / PX; if (attach && !T.own && Math.hypot(x - tx, y - ty) > 24 || d > Math.min(C.max, 45)) continue;
         const w = this.A.solid && d > 1 ? this.A.walls(x, y, tx, ty).walls : 0, g = (o.vol === undefined ? 1 : o.vol) * Math.pow(C.ref / Math.max(C.ref, d), 1.15) * Math.pow(0.3, Math.min(3, w)) * (0.35 + 0.65 * C.loud); if (g < 0.012) continue;
-        const s = ctx.createBufferSource(), G = ctx.createGain(), n = b.duration - (b.off || 0) - (o.offset || 0), len = Math.max(0.02, Math.min(o.loop ? 4 : 1e9, o.dur || 1e9, n)); s.buffer = b; s.playbackRate.value = o.rate || 1; G.gain.value = Math.min(1.6, g); s.connect(G); let e = G; if (w) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500 / w; G.connect(f); e = f; } e.connect(T.node); T.n = (T.n || 0) + 1; s.onended = () => { T.n--; try { s.disconnect(); G.disconnect(); e.disconnect(); } catch (q) {} };
-        s.start(now + (o.delay || 0) + Math.min(0.2, d / 343), (b.off || 0) + (o.offset || 0), len); if (T.heard) T.heard(g * C.loud);
+        const q = {name, g: Math.min(1.6, g), w, rate: o.rate || 1, delay: (o.delay || 0) + Math.min(0.2, d / 343), off: o.offset || 0, len: o.loop ? Math.min(4, o.dur || 4) : o.dur || 0, loud: g * C.loud}; if (T.send) T.send(q); if (!this.muted) this.onAir(T, q);
       }
     }
+    /** a sound as a walkie picks it up (its strength there, the walls in between), into that walkie's channel. T: {node, heard(how loud), n}. The same call plays what another player's walkie picked up */
+    onAir(T, q) {
+      const b = this.buf[q.name], ctx = this.ctx; if (!b || !ctx || (T.n || 0) > 14) return false; const n = b.duration - (b.off || 0) - q.off, len = Math.max(0.02, Math.min(q.len || 1e9, n)), s = ctx.createBufferSource(), G = ctx.createGain(); s.buffer = b; s.playbackRate.value = q.rate; G.gain.value = q.g; s.connect(G); let e = G; if (q.w) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500 / q.w; G.connect(f); e = f; }
+      e.connect(T.node); T.n = (T.n || 0) + 1; s.onended = () => { T.n--; try { s.disconnect(); G.disconnect(); e.disconnect(); } catch (x) { /* gone already */ } }; s.start(ctx.currentTime + q.delay, (b.off || 0) + q.off, len); if (T.heard) T.heard(q.loud); return true;
+    }
+    /** every sound in the bank by number, the same on every computer with this version */
+    get names() { return this._names || (this._names = Object.keys(global.SOUNDBANK.items).sort()); }
+    number(name) { if (!this._num) this._num = new Map(this.names.map((k, i) => [k, i])); const n = this._num.get(name); return n === undefined ? -1 : n; }
     /** a sound that never ends and isn't in the bank (a voice): node comes out where place() last put it, by the same rules
      *  as any other sound of its class. Straight through the walls, and round them by the way that's open, side by side */
     live(node, cls) {
