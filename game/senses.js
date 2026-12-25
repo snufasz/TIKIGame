@@ -101,6 +101,7 @@ void main(){
   }
 
   function create(screen, before) {
+    const hide = (e, v) => { if (e.hidden !== v) e.hidden = v; };          // (even writing what's there already costs something, in every picture)
     const el = cls => { const d = document.createElement('div'); d.className = cls; d.hidden = true; before.before(d); return d; };
     const tone = el('sense-tone'), soft = el('sense-soft');
     const twin = document.createElement('canvas'); twin.className = 'sense-twin'; twin.width = W + 2; twin.height = H + 2; twin.hidden = true; before.before(twin);
@@ -116,14 +117,15 @@ void main(){
     const S = {low: 0, hungry: 0, dry: 0, conc: 0, dead: 0, fever: 0, spored: 0}, hit = {k: 0, x: 0, y: 0};
     let t = 0, ph = 0, lid = 0, lidT = 5, toneS = '', softS = '';
     const calm = global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)');
-    const api = {
+    const api = {much: 1,
       whole: false, lite: false, scale: 4, look: null, shade: null, shadeVer: 0, dirt: null, dirtK: 0,          // (whole: the picture is drawn in one piece, glsprites.js; it does the colours, the blur and seeing double as it goes, instead of the browser going over the finished screen again)
       el: cv, get error() { return err; }, get webgl() { return !!gl; }, beat: 0, state: S,
-      hurt(k, ang) { hit.k = Math.min(0.9, Math.max(hit.k, k)); hit.x = Math.cos(ang); hit.y = -Math.sin(ang); },
-      blink(s = 0.5) { lidT = Math.max(lidT, 4); api._lid = {t: 0, d: 0.3 + s * 0.6, k: Math.min(1, s)}; },
+      hurt(k, ang) { k *= api.much; hit.k = Math.min(0.9, Math.max(hit.k, k)); hit.x = Math.cos(ang); hit.y = -Math.sin(ang); },
+      blink(s = 0.5) { if (!(s *= api.much)) return; lidT = Math.max(lidT, 4); api._lid = {t: 0, d: 0.3 + s * 0.6, k: Math.min(1, s)}; },
       /** how shaken you are right now, 0..1 */
       get shocked() { return blast.k; }, get blinded() { return blind.t < blind.hold ? blind.k : Math.max(0, blind.k * (1 - (blind.t - blind.hold) / 2.6)); },
       shock(k, ang) {
+        k *= api.much;          /* (much: how much of all this the player wants to see: 1, half, 0. Being blinded, passing out and being dead stay as they are) */
         blast.k = Math.min(1, Math.max(blast.k, k)); if (k < 0.22 || api.clean) return;             // (clean: something over your eyes takes the dirt)
         // clods and grit, mostly from the side it came from, a few big smears
         if (blast.dirtT <= 0) { dg.clearRect(0, 0, W, H); blast.drips.length = 0; } blast.dirtT = Math.max(blast.dirtT, 2.6 + 3.4 * k); const R = Math.random, cols = ['#2a211a', '#3a2e22', '#1c1713', '#4a3b2b', '#5b4a35'];
@@ -146,7 +148,7 @@ void main(){
       update(dt, want, paint, frame) {
         const still = calm && calm.matches;
         t += dt * (still ? 0.15 : 1);
-        for (const k in S) { const w = want[k] || 0; S[k] += (w - S[k]) * (1 - Math.exp(-dt * (k === 'dead' ? 1.6 : 2.5))); if (Math.abs(w - S[k]) < 0.002) S[k] = w; }
+        for (const k in S) { const w = (want[k] || 0) * (k === 'dead' ? 1 : api.much); S[k] += (w - S[k]) * (1 - Math.exp(-dt * (k === 'dead' ? 1.6 : 2.5))); if (Math.abs(w - S[k]) < 0.002) S[k] = w; }
         hit.k = Math.max(0, hit.k - dt * 1.9);
         // the heart: a double thump
         const bpm = want.beat || 70, was = ph; ph = (ph + dt * bpm / 60) % 1;
@@ -163,11 +165,11 @@ void main(){
         { const v = shk > 0.05 ? Math.min(0.78, shk * 0.95 * (still ? 0.7 : 0.88 + 0.12 * Math.sin(t * 6.5))) : 0, on = v > 0.02, el1 = on && !api.whole; api.dim = on ? v : 0; if (dim.hidden === el1) dim.hidden = !el1; if (el1) dim.style.opacity = v.toFixed(2); }
         if (api.whole) { if (!daze.hidden) daze.hidden = true; blast.blur = ''; } else if (dzs !== blast.blur) { blast.blur = dzs; daze.hidden = !dzs; daze.style.backdropFilter = daze.style.webkitBackdropFilter = dzs; }
         if (blast.dirtT > 0) {
-          blast.dirtT -= dt; dirt.hidden = api.whole || blast.dirtT <= 0; if (!api.whole) dirt.style.opacity = Math.min(1, blast.dirtT / 1.8).toFixed(2);
+          blast.dirtT -= dt; hide(dirt, api.whole || blast.dirtT <= 0); if (!api.whole) dirt.style.opacity = Math.min(1, blast.dirtT / 1.8).toFixed(2);
           for (const p of blast.drips) if ((p[3] -= dt) <= 0 && p[2] > 0) { p[3] = 0.09 + Math.random() * 0.1; p[2]--; p[1]++; dg.fillStyle = '#2a211a'; dg.fillRect(Math.round(p[0]), Math.round(p[1]), 1, 1); }
         } else if (!dirt.hidden) dirt.hidden = true;
         { cold.t += dt; const u = cold.t, v = u < cold.d ? 1 - Math.exp(-u * 14) : Math.max(0, 1 - (u - cold.d) / 1.3), on = v > 0.01 && u < cold.d + 1.3; if (out.hidden === on) out.hidden = !on; if (on) out.style.opacity = (v * (u < cold.d ? 0.97 - 0.05 * Math.sin(u * 3) ** 2 : 0.97)).toFixed(3); }
-        blind.t += dt; const wh = api.blinded; white.hidden = wh < 0.01 && blind.t > blind.hold + 7;
+        blind.t += dt; const wh = api.blinded; hide(white, wh < 0.01 && blind.t > blind.hold + 7);
         if (!white.hidden) {
           // white first; then it breaks up from the edges in and leaves the glare floating where the flash was
           const gone = Math.max(0, blind.t - blind.hold), ghost = Math.max(0, blind.k * 0.6 * (1 - gone / 6)), X = (blind.x * 100).toFixed(1), Y = (blind.y * 100).toFixed(1), q = Math.min(1, gone / 3);
@@ -175,7 +177,7 @@ void main(){
           white.style.background = `radial-gradient(ellipse 30% 40% at ${X}% ${Y}%,rgba(${mixc},${Math.max(wh, ghost).toFixed(3)}) 0%,rgba(${mixc},${Math.max(wh, ghost * 0.6).toFixed(3)}) 45%,rgba(255,255,252,${wh.toFixed(3)}) 100%)`;
         }
         api.dirt = api.whole && blast.dirtT > 0 ? dirt : null; api.dirtK = Math.min(1, blast.dirtT / 1.8);
-        if (api.whole) { wholeLook(!!paint && !still, dz); if (!tone.hidden) tone.hidden = true; if (!soft.hidden) soft.hidden = true; toneS = softS = ''; twin.hidden = true; css.hidden = !any || !!gl; if (!cv.hidden) cv.hidden = true; api.shade = any && gl ? cv : null; if (!any || !gl && !(css.style.background = plainShade())) return; if (!gl || (api._n = (api._n || 0) + 1) & (api.lite ? 3 : 1)) return; api.shadeVer++; drawShade(); return; }
+        if (api.whole) { wholeLook(!!paint && !still, dz); if (!tone.hidden) tone.hidden = true; if (!soft.hidden) soft.hidden = true; toneS = softS = ''; hide(twin, true); hide(css, !any || !!gl); if (!cv.hidden) cv.hidden = true; api.shade = any && gl ? cv : null; if (!any || !gl && !(css.style.background = plainShade())) return; if (!gl || (api._n = (api._n || 0) + 1) & (api.lite ? 3 : 1)) return; api.shadeVer++; drawShade(); return; }
         // colour drains out of the picture, and its edges go soft
         const st = v => Math.round(v * 25) / 25;                 // in steps: every change makes the browser redo the whole picture
         const sat = 1 - 0.5 * S.low - 0.42 * S.hungry - 0.3 * S.conc - 0.9 * S.dead - 0.45 * blast.k, br = 1 + 0.1 * S.dry - 0.06 * S.hungry - 0.12 * S.dead;
@@ -186,7 +188,7 @@ void main(){
         // seeing double
         if (paint && !shot) { shot = document.createElement('canvas'); shot.width = W + 2; shot.height = H + 2; shotG = shot.getContext('2d'); }
         const dbl = paint && !still ? Math.max(0, S.conc - 0.3, blast.k * 0.9 - 0.15) / 0.7 : 0, melt = paint && !still ? Math.max(0, S.fever - 0.15) / 0.85 : 0, bent = melt >= 0.02;
-        twin.hidden = dbl < 0.02 && !bent;
+        hide(twin, dbl < 0.02 && !bent);
         if (!twin.hidden && ((api._tw = !api._tw) || bent)) {
           if (frame) for (const k of ['left', 'top', 'width', 'height', 'transform']) if (twin.style[k] !== frame.style[k]) twin.style[k] = frame.style[k];
           tg.imageSmoothingEnabled = false; tg.globalAlpha = 1; paint(shotG, !bent);
@@ -196,7 +198,7 @@ void main(){
           else tg.clearRect(0, 0, W + 2, H + 2);                                      // (seeing double: only what stands about)
           if (dbl >= 0.02) { tg.globalAlpha = Math.min(0.5, 0.16 + dbl * 0.4); tg.drawImage(shot, Math.round(Math.sin(t * 0.8) * (3 + dbl * 6)), Math.round(Math.cos(t * 0.63) * (1 + dbl * 3))); tg.globalAlpha = 1; }
         }
-        cv.hidden = !any || !gl; css.hidden = !any || !!gl;
+        hide(cv, !any || !gl); hide(css, !any || !!gl);
         if (!any) return;
         if (!gl) {
           css.style.background = plainShade(); return; }

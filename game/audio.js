@@ -291,7 +291,7 @@
     }
     /** the zombies' idle sounds are long and there are many: unpacked they'd take up more memory than all the others together. A handful is ready at any time, another one every
      *  now and then in place of the oldest; one that's asked for and isn't ready is unpacked then (need) */
-    _idles() { const L = Object.keys(this.packed), next = () => { const k = L[Math.random() * L.length | 0]; if (k && !this.buf[k]) this.need(k); setTimeout(next, this.idleOn.length < 12 ? 150 : 9000); }; if (L.length) next(); }
+    _idles() { const L = Object.keys(this.packed), next = () => { const k = L[Math.random() * L.length | 0]; if (k && !this.buf[k] && (this.idleOn.length < 12 || performance.now() - (this.idleAt || -1e9) < 60000)) this.need(k); setTimeout(next, this.idleOn.length < 12 ? 400 : this.easy ? 60000 : 25000); };          /* (unpacking one keeps a weak processor busy for half a second: only while they're heard at all, and seldom) */ if (L.length) next(); }
     need(k) {
       const raw = this.packed[k]; if (this.buf[k] || !raw || !this.ctx) return Promise.resolve(!!this.buf[k]); if (this.asked[k]) return this.asked[k];
       return this.asked[k] = new Promise(res => { const end = b => { delete this.asked[k]; if (b) { this._add(k, global.SOUNDBANK.items[k], b); this.idleOn.push(k); if (this.idleOn.length > 14) { const q = this.idleOn.shift(), m = /^(.*?)\d+$/.exec(q)[1]; delete this.buf[q]; this.sets[m] = this.sets[m].filter(v => v !== q); } } res(!!b); }; try { const p = this.ctx.decodeAudioData(raw.slice(0), end, () => end(null)); if (p && p.catch) p.catch(() => {}); } catch (e) { end(null); } });
@@ -377,7 +377,7 @@
      *  the same sound at the same spot this soon after), delay (s), offset / dur (s: play only part of it)} */
     play(key, o = {}) {
       if (!this.ctx || !this.ready || this.muted && !(this.taps && this.taps.length)) return null;
-      const name = this.pick(key), b = this.buf[name]; if (!b && this.packed[name] && !(o && o.late)) this.need(name).then(ok => { if (ok) this.play(name, Object.assign({}, o, {late: true})); });
+      if (key.startsWith('zombieidle')) this.idleAt = performance.now(); const name = this.pick(key), b = this.buf[name]; if (!b && this.packed[name] && !(o && o.late)) this.need(name).then(ok => { if (ok) this.play(name, Object.assign({}, o, {late: true})); });
       if (!b) return null;
       const ctx = this.ctx, cls = o.cls || b.cls, C = CLASS[cls] || CLASS.foley, L = this.listener;
       const attach = o.attach || o.x === undefined;

@@ -1,7 +1,7 @@
 {
-"v": 16,
-"date": "2026-12-25 20:45",
-"label": "Fixes the game freezing when a bullet hits close to somebody with a bandana, balaclava or recon gear; an error can't stop the game any more; sound needs much less of the processor",
+"v": 17,
+"date": "2026-12-25 21:30",
+"label": "Steady fps on weak computers (sound, doors), settings for screen effects and particles, Vulkan as a choice",
 "files": {
 "attach.js": [
 "c4492420af9613f42be6831ef3ba12a5c997811b2eb59ef449ae0b2c1d85b504",
@@ -12,8 +12,8 @@
 6911
 ],
 "audio.js": [
-"04ba248ffa93e019d176c03f39f3385b2da890122185b41c19db8b8e0141a087",
-48485
+"0526e79c97afe9e8f7081c4e19c57488cd086eb7c94494274595f5c47badca2c",
+48777
 ],
 "boom.js": [
 "19c78b555747c7a9a8ef9bbcd3d27c0c5ea547d0eeac37cf93e6c6cf2c717ff0",
@@ -60,16 +60,16 @@
 7524
 ],
 "game.js": [
-"a7300cdc2454f444491667f2ab93081378f13bb9e940b0505deb63b7d1b0fd54",
-698087
+"f9639df727662d176b0105fea802855cff1060d59e87574b819448cc1dd40026",
+700872
 ],
 "glsprites.js": [
 "6df647fa4018282d0a70a820a3494c36e6092f584e83e43c5eb9c01090735153",
 32739
 ],
 "gore.js": [
-"934d62182d5b87d372961a61c2722863ce1627b3e6a604a8f9bf526c6ddd9008",
-22261
+"15de45dabcea06536ebebab4b99e646a623ff6d81f82af198397eb29d6a71b9a",
+22407
 ],
 "guns.js": [
 "a71753e1c57b9a7a8db55be57d8ff7ed144844bf4d2e086b4bfb16abb0f0a060",
@@ -84,8 +84,8 @@
 15224
 ],
 "healthui.css": [
-"bfcda0e9cd5bab05f2f0654789427d5ca1fcd349bd2ec296730b341cfc74fe91",
-13223
+"144750d7a5fc32ee6dcc2f751cb9aa368cd2ad258b315c63630300ecf0de34c0",
+13258
 ],
 "healthui.js": [
 "6029e32aecb92c0f33d48923352554c0d132af556f96734bbb31510a4b220fd5",
@@ -132,8 +132,8 @@
 13377
 ],
 "mainmenu.js": [
-"0cac5d0f6d8eba306b62f25ab7b419a00c61695c12fc522e4124e6a96b8e7c3c",
-25335
+"ee06a005fe6efa2bef3c8da175f9e6ebe6d5f518a95b2f68689a2b01656a2bfa",
+25488
 ],
 "maps.js": [
 "0ca2c1667cf695059f1f90ef6fd69d35993ee15d6eeda59b834a7ba20a757db6",
@@ -180,8 +180,8 @@
 18509
 ],
 "particles.js": [
-"a204491edde00805784a6328ea54550500999cf2a3aae6ef44aaaf328a6a406a",
-12407
+"85b2467839fc2859a529dd8c6ce22253dd8d6362d7b1f2b02cfb86c14b7927f8",
+12717
 ],
 "pathfield.js": [
 "dbb5a3b4c6d4884e74904f0dded7311c2cf97a055a05217ed49acbee9b6d538c",
@@ -200,8 +200,8 @@
 19297
 ],
 "senses.js": [
-"10ee93a3498fbc78d80f03e5aba67536b13d04fef859832b1733004de7415408",
-23498
+"5b160e397197ff9551ea212e7a27a3d3bae68b503e1ffd25c4e9f15731f950cc",
+23882
 ],
 "serverui.js": [
 "876a68e46a9bc013720c34debb666a4a1fdea7c247f22cae90bdb7b7c1cbb67c",
@@ -248,8 +248,8 @@
 7713
 ],
 "weather.js": [
-"cc528355283f827b5d3fb11560188f9de896ef739a994aa9d9c66e20dd5b4c57",
-56521
+"6bbd893377e7e8923caf745c4665397c0a181a891fd1c351606b1f3c964a0e65",
+57060
 ],
 "wx/pour.mp3": [
 "f297736aad73ddcbf433b8af5cb6700b5a7c845c09297f882c4b0f94a6a375a7",

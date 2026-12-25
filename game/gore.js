@@ -240,6 +240,7 @@
 
   class Gore {
     constructor(o = {}) {
+      this.much = 1;                    // flying drops: 1, less, 0 (what runs out on the ground stays)
       this.tile = o.tile || 16;
       this.isSolid = o.isSolid || (() => false);
       this.ground = o.ground || null;          // (x, y, type, power): paint a splat on the ground
@@ -263,7 +264,7 @@
     }
     /** an arterial spurt along dir (radians on the ground) */
     spray(x, y, z, dir, power = 1, spread = 0.45) {
-      const n = 6 + Math.round(10 * power);
+      const n = Math.round((6 + 10 * power) * this.much);
       for (let k = 0; k < n; k++) {
         const a = dir + (Math.random() - 0.5) * spread, sp = (30 + Math.random() * 70) * power;
         this.drop(x, y, z, Math.cos(a) * sp, Math.sin(a) * sp * 0.8, 30 + Math.random() * 60 * power, Math.random() < 0.25 ? 2 : 1);
@@ -271,7 +272,7 @@
     }
     /** a fine cloud in every direction (a hit, a blast) */
     mist(x, y, z, power = 1) {
-      const n = 8 + Math.round(14 * power);
+      const n = Math.round((8 + 14 * power) * this.much);
       for (let k = 0; k < n; k++) {
         const a = Math.random() * Math.PI * 2, sp = (15 + Math.random() * 60) * power;
         this.drop(x, y, z + (Math.random() - 0.5) * 6, Math.cos(a) * sp, Math.sin(a) * sp * 0.8, 10 + Math.random() * 70 * power, 1);
@@ -279,7 +280,7 @@
     }
     /** bits of flesh that bounce and stain where they stop */
     chunks(x, y, z, power = 1, n = 0) {
-      n = n || 4 + Math.round(8 * power);
+      n = Math.round((n || 4 + 8 * power) * this.much);
       for (let k = 0; k < n; k++) {
         const a = Math.random() * Math.PI * 2, sp = (30 + Math.random() * 90) * power;
         this.drop(x, y, z, Math.cos(a) * sp, Math.sin(a) * sp * 0.8, 50 + Math.random() * 90 * power, 2, true);

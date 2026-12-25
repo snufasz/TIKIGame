@@ -548,7 +548,7 @@
     if (f === 0 || f === 3) return [x + (which ? 3 : -3), y];
     return [x + (f === 2 ? 1 : -1) * (which ? 3 : -2), y];
   }
-  const feel = {shake: 1, marks: true, hints: true, fps: true};
+  const feel = {shake: 1, fx: 1, marks: true, hints: true, fps: true};
   function shake(a) { if (pl === ME) cam.trauma = Math.min(1, cam.trauma + a); }
   const deadBuf = [];
   /** kill zombies within r of (x, y): they become ragdolls thrown away from the hit (or play the old death animation) */
@@ -1285,9 +1285,9 @@
   }
   const solidAt = (x, y) => at(Math.floor(x / TILE), Math.floor(y / TILE));
   const zbuf = new Int32Array(64);
-  function updateItems(dt) {
-    for (const e of items) {
-      if (e.rest) continue;
+  function updateItems(dt) { for (let k = 0; k < items.length; k++) if (!items[k].rest) moveItem(items[k], dt); findTarget(); }
+  function moveItem(e, dt) {
+    {
       const sp = Math.hypot(e.vx, e.vy);
       // walls: bounce off whichever side was hit
       const nx = e.x + e.vx * dt, ny = e.y + e.vy * dt;
@@ -1326,12 +1326,13 @@
         if (Math.hypot(e.vx, e.vy) < 3) settle(e);
       }
     }
-    // what you can pick up: of the things within reach, the one closest to the cursor (or to your feet)
-    const prev = target;
-    target = null; let best = Infinity;
+  }
+  /** what you can pick up: of the things within reach, the one closest to the cursor (or to your feet) */
+  function findTarget() {
+    const prev = target; target = null; let best = Infinity;
     const aim = mouse.inside && !(ui && ui.open), mx = camLeft() + mouse.x, my = camTop() + mouse.y;
-    for (const e of pl.down ? [] : items) {             // nothing to pick up while you lie on the ground
-      if (!e.rest || e.live) continue;
+    if (!pl.down) for (let k = 0; k < items.length; k++) {             // nothing to pick up while you lie on the ground
+      const e = items[k]; if (!e.rest || e.live) continue;
       const dx = e.x - pl.x, dy = (e.y - pl.y) * 1.3;
       if (dx * dx + dy * dy > PICK_R * PICK_R) continue;
       const d = aim ? (e.x - mx) ** 2 + (e.y - 3 - my) ** 2 : dx * dx + dy * dy;
@@ -2600,37 +2601,41 @@
       if (blocked(pl.x, pl.y)) search: for (let q = 1; q < 28; q++) for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, x = pl.x + Math.cos(a) * q, y = pl.y + Math.sin(a) * q; if (!blocked(x, y) && !GN.castWall(pl.x, pl.y, Math.cos(a), Math.sin(a), q, TILE, wallAt)) { pl.x = x; pl.y = y; break search; } }
     }
   }
-  function updateDoors(dt) {
-    for (const w of folk) as(w, () => unwedge(dt));
-    let n = 0; doorBodies.length = 0;
-    for (const d of doors.doors) {
-      if (d.shut) continue;
-      if (!n++) for (const w of folk) if (!w.down) doorBodies.push({x: w.x, y: w.y, vx: w.vx, vy: w.vy, rx: HW, ry: HH, mass: 1.7, push(dx, dy) { move(w, dx, dy); this.x = w.x; this.y = w.y; },
-        slam(v, nx, ny, q) { as(w, () => {
-          if (pl.doorCd > 0 || pl.down) return; pl.doorCd = 0.7; const k = Math.min(1, v / 230);
-          if (q.why === 'broken' && q.flung > 0 && v > 150) { doorOnPlayer(q, nx, ny, 0.9); return; }
-          pl.vx = nx * 190 * k; pl.vy = ny * 190 * k; pl.stagger = 0.4; Snd.play('shovehit', {vol: 0.9 * k}); shake(0.3 * k); gun.camKick[0] += nx * 6 * k; gun.camKick[1] += ny * 5 * k; if (pl.use) cancelUse(); });
-        }});
-      const m = horde.count ? horde.query(d.hx - 24, d.hy - 24, d.hx + 24, d.hy + 24, doorBuf) : 0;
-      for (let k = 0; k < m; k++) {
-        const i = doorBuf[k]; if (!horde.alive[i] || horde.down[i]) continue; const uid = horde.uid[i]; if (doorBodies.some(b => b.uid === uid)) continue;
-        doorBodies.push({uid, x: horde.x[i], y: horde.y[i], vx: horde.vx[i], vy: horde.vy[i], rx: 6, ry: 3.6, mass: 1.1,
-          push(dx, dy) { const j = hb._index(uid, i); if (j < 0) return; horde.x[j] += dx; horde.y[j] += dy; horde._walls(j); this.x = horde.x[j]; this.y = horde.y[j]; },
-          slam(v, nx, ny, q) {
-            const j = hb._index(uid, i); if (j < 0 || horde.shv[j]) return; const p = Math.min(1.5, v / 170); Snd.play('shovehit', {x: this.x, y: this.y, vol: Math.min(1, 0.7 * p), merge: 0.04}); fx.emit('bump', this.x, this.y - 13, {count: [3, 6], dir: Math.atan2(ny, nx)});
-            if (hurtZombie(j, 12 * p, nx, ny, 90)) return; if (p < 0.75 || !fellZombie(j, nx, ny, p)) horde.shove(j, nx * 120 * p, ny * 100 * p);
-          }});
-      }
+  /** whoever a door can swing into. They're kept and used again, all of one make: made anew in every picture, the engine never got done with compiling this and threw away what it had, eight times a second, for as long as you played */
+  class DoorBody {
+    constructor() { this.who = null; this.uid = -1; this.i = 0; this.x = 0.5; this.y = 0.5; this.vx = 0.5; this.vy = 0.5; this.rx = 6.5; this.ry = 3.6; this.mass = 1.1; this.slammed = false; }
+    push(dx, dy) { const w = this.who; if (w) { move(w, dx, dy); this.x = w.x; this.y = w.y; return; } const j = hb._index(this.uid, this.i); if (j < 0) return; horde.x[j] += dx; horde.y[j] += dy; horde._walls(j); this.x = horde.x[j]; this.y = horde.y[j]; }
+    slam(v, nx, ny, q) {
+      if (this.who) { as(this.who, () => doorSlam(v, nx, ny, q)); return; } const j = hb._index(this.uid, this.i); if (j < 0 || horde.shv[j]) return; const p = Math.min(1.5, v / 170); Snd.play('shovehit', {x: this.x, y: this.y, vol: Math.min(1, 0.7 * p), merge: 0.04}); fx.emit('bump', this.x, this.y - 13, {count: [3, 6], dir: Math.atan2(ny, nx)});
+      if (hurtZombie(j, 12 * p, nx, ny, 90)) return; if (p < 0.75 || !fellZombie(j, nx, ny, p)) horde.shove(j, nx * 120 * p, ny * 100 * p);
     }
-    doors.update(dt, doorBodies);
-    // someone is still in the doorway of a door that just shut: it's only as thick as its panel until they're out
-    for (const d of doors.doors) if (d.thin && d.shut) {
-      const X = d.tx * TILE, Y = d.ty * TILE, over = (x, y, rx, ry) => x + rx > X && x - rx < X + TILE && y + ry > Y && y - ry < Y + TILE;
-      let any = folk.some(w => over(w.x, w.y, HW, HH)); const m = horde.count && !any ? horde.query(X - 8, Y - 8, X + TILE + 8, Y + TILE + 8, doorBuf) : 0;
-      for (let k = 0; k < m && !any; k++) { const q = doorBuf[k]; any = !!horde.alive[q] && over(horde.x[q], horde.y[q], 6.5, 4); }
-      if (!any) d.thin = false;
-    }
-    for (const d of doors.doors) if (!d.shut && Math.abs(d.a - (d.lightA || 0)) > 0.035) { d.lightA = d.a; light.touch(d.cx, d.cy); }
+  }
+  const doorPool = []; let doorN = 0, doorSeen = new Int32Array(1024), doorTick = 0;
+  function doorSlam(v, nx, ny, q) {
+    if (pl.doorCd > 0 || pl.down) return; pl.doorCd = 0.7; const k = Math.min(1, v / 230);
+    if (q.why === 'broken' && q.flung > 0 && v > 150) { doorOnPlayer(q, nx, ny, 0.9); return; }
+    pl.vx = nx * 190 * k; pl.vy = ny * 190 * k; pl.stagger = 0.4; Snd.play('shovehit', {vol: 0.9 * k}); shake(0.3 * k); gun.camKick[0] += nx * 6 * k; gun.camKick[1] += ny * 5 * k; if (pl.use) cancelUse();
+  }
+  function doorBody(who, i) {
+    const b = doorPool[doorN] || (doorPool[doorN] = new DoorBody()); doorN++; b.slammed = false; b.who = who; b.i = i;
+    if (who) { b.uid = -1; b.x = who.x; b.y = who.y; b.vx = who.vx; b.vy = who.vy; b.rx = HW; b.ry = HH; b.mass = 1.7; } else { b.uid = horde.uid[i]; b.x = horde.x[i]; b.y = horde.y[i]; b.vx = horde.vx[i]; b.vy = horde.vy[i]; b.rx = 6; b.ry = 3.6; b.mass = 1.1; }
+    doorBodies.push(b);
+  }
+  function doorCrowd(d) { const m = horde.query(d.hx - 24, d.hy - 24, d.hx + 24, d.hy + 24, doorBuf); for (let k = 0; k < m; k++) { const i = doorBuf[k]; if (!horde.alive[i] || horde.down[i] || doorSeen[i] === doorTick) continue; doorSeen[i] = doorTick; doorBody(null, i); } }
+  function doorsAbout() {
+    doorBodies.length = 0; doorN = 0; doorTick++; if (doorSeen.length < horde.count) doorSeen = new Int32Array(horde.count * 2); const L = doors.doors; let any = false; for (let k = 0; k < L.length; k++) if (!L[k].shut) { any = true; if (!horde.count) break; doorCrowd(L[k]); } if (any) for (let k = 0; k < folk.length; k++) if (!folk[k].down) doorBody(folk[k], 0);
+  }
+  /** someone is still in the doorway of a door that just shut: it's only as thick as its panel until they're out */
+  function doorThin(d) {
+    const X = d.tx * TILE, Y = d.ty * TILE, over = (x, y, rx, ry) => x + rx > X && x - rx < X + TILE && y + ry > Y && y - ry < Y + TILE;
+    let any = folk.some(w => over(w.x, w.y, HW, HH)); const m = horde.count && !any ? horde.query(X - 8, Y - 8, X + TILE + 8, Y + TILE + 8, doorBuf) : 0;
+    for (let k = 0; k < m && !any; k++) { const q = doorBuf[k]; any = !!horde.alive[q] && over(horde.x[q], horde.y[q], 6.5, 4); }
+    if (!any) d.thin = false;
+  }
+  function doorsAfter() { const L = doors.doors; for (let k = 0; k < L.length; k++) { const d = L[k]; if (d.shut) { if (d.thin) doorThin(d); } else if (Math.abs(d.a - (d.lightA || 0)) > 0.035) { d.lightA = d.a; light.touch(d.cx, d.cy); } } }
+  function unwedgeAll(dt) { for (let k = 0; k < folk.length; k++) as(folk[k], () => unwedge(dt)); }
+  function updateDoors(dt) { unwedgeAll(dt); doorsAbout(); doors.update(dt, doorBodies); doorsAfter(); doorHands(dt); }
+  function doorHands(dt) {
     // the key on the door, and the circle
     const busy = pl.down || (ui && ui.open) || !!pl.shove || !!pl.use && pl.use.d.use === 'build'; doorBy = busy && !doorUI.on ? null : doorInReach();
     if (doorUI.on) {
@@ -3489,7 +3494,7 @@
       if (!el) { el = document.createElement('div'); el.className = 'nm-tag'; el.append(document.createElement('span'), document.createElement('i')); if (voice) el.lastChild.style.backgroundImage = voice.ICON; ui.space.prepend(el); tagEls.set(w, el); }
       if (el.lastChild.hidden === icn) el.lastChild.hidden = !icn; const no = !w.talking && icn; if (voice && el.no !== no) { el.no = no; el.lastChild.style.backgroundImage = no ? voice.NOICON : voice.ICON; } if (!!el.solo === named) { el.solo = !named; el.classList.toggle('solo', !named); }
       const sx = (w.x - camLeft()) * VW4 - UX, sy = (w.y - camTop()) * VW4 - UY, show = !w.lugged && (w === ME || seeK(w.x, w.y) > 0) && !(boom.hidden(w.x, w.y - 6) || boom.blind > 0.3) && sx > -80 - UX && sx < 2000 + UX && sy > -20 - UY && sy < 1240 + UY; if (el.hidden === show) el.hidden = !show;      // not through smoke
-      if (show) { const name = named ? w.name : ''; if (el.firstChild.textContent !== name) el.firstChild.textContent = name; el.style.left = sx.toFixed(1) + 'px'; el.style.top = (sy - (w.down ? 16 : medical(pl.inv.hand) ? 44 : 38) * VW4).toFixed(1) + 'px'; }
+      if (show) { const name = named ? w.name : ''; if (el.firstChild.textContent !== name) el.firstChild.textContent = name; const at = `translate(${sx.toFixed(1)}px,${(sy - (w.down ? 16 : medical(pl.inv.hand) ? 44 : 38) * VW4).toFixed(1)}px) translate(-50%,-100%)`; if (el.at !== at) el.style.transform = el.at = at;          /* (moved, not laid out anew) */ }
     }
   }
   /** stand and look at you, follow you, or walk about. He finds his way by flooding outwards from where he wants to be */
@@ -4443,10 +4448,10 @@
   let supEl = null; const rims = [0, 0, 0];          // (how dark the edges of the picture are: blast, being shot at, aiming)
   let adsEl = null;
   function updateSuppression() {
-    if (adsEl) { const k = gunOf(pl.inv.hand) ? gun.adsK : 0; rims[2] = k < 0.01 ? 0 : k * 0.9; if (senses.whole) adsEl.hidden = true; else { adsEl.style.opacity = (k * 0.9).toFixed(3); adsEl.hidden = k < 0.01; } }
+    if (adsEl) { const k = gunOf(pl.inv.hand) ? gun.adsK : 0; rims[2] = k < 0.01 ? 0 : k * 0.9 * feel.fx; if (senses.whole) { if (!adsEl.hidden) adsEl.hidden = true; } else { adsEl.style.opacity = (k * 0.9).toFixed(3); adsEl.hidden = k < 0.01; } }
     if (!supEl) return;
     const v = Math.min(1, gun.sup);
-    rims[1] = v < 0.01 ? 0 : v; if (senses.whole) { supEl.hidden = true; return; } supEl.style.opacity = v.toFixed(3);
+    rims[1] = v < 0.01 ? 0 : v * feel.fx; if (senses.whole) { if (!supEl.hidden) supEl.hidden = true; return; } supEl.style.opacity = v.toFixed(3);
     supEl.hidden = v < 0.01;
   }
   function updateBullets(dt) {
@@ -5061,7 +5066,7 @@
   }
 
   const plDraw = {x: 0, y: 0};
-  const useGLnow = () => renderer === 'webgl' && !!glr, wholeNow = () => useGLnow() && glr.whole, over = {ready: false};
+  const useGLnow = () => renderer === 'webgl' && !!glr, wholeNow = () => useGLnow() && glr.whole, over = {ready: false}; let glShift = '';
   function render(time) {
     const t0 = performance.now();
     const s2 = cam.trauma * cam.trauma * feel.shake;
@@ -5084,7 +5089,7 @@
     const dpr = window.devicePixelRatio || 1, rb = screenRect();
     const snapX = (Math.round(rb.left * dpr) - rb.left * dpr) / dpr, snapY = (Math.round(rb.top * dpr) - rb.top * dpr) / dpr;
     const tf = `translate(${snapX - (left - ox) * scale}px,${snapY - (top - oy) * scale}px)`;
-    senses.scale = scale; senses.lite = eco; senses.whole = wholeNow() && !(optic && optic.webgl && window.Optics.WHOLE[optic.want]);          /* (through goggles that redraw everything, what your head does comes after them) */ if (wholeNow()) { canvas.style.transform = tf; glCanvas.style.transform = `translate(${snapX - (left - gleft) * scale}px,${snapY - (top - gtop) * scale}px)`; } else { canvas.style.transform = tf; topCanvas.style.transform = tf; if (glCanvas) glCanvas.style.transform = useGL ? `translate(${snapX - (left - gleft) * scale}px,${snapY - (top - gtop) * scale}px)` : tf;
+    senses.scale = scale; senses.lite = eco; senses.whole = wholeNow() && !(optic && optic.webgl && window.Optics.WHOLE[optic.want]);          /* (through goggles that redraw everything, what your head does comes after them) */ if (wholeNow()) { const t = `translate(${snapX - (left - gleft) * scale}px,${snapY - (top - gtop) * scale}px)`; if (t !== glShift) glCanvas.style.transform = glShift = t; } else { glShift = ''; canvas.style.transform = tf; topCanvas.style.transform = tf; if (glCanvas) glCanvas.style.transform = useGL ? `translate(${snapX - (left - gleft) * scale}px,${snapY - (top - gtop) * scale}px)` : tf;
     if (grainCanvas) grainCanvas.style.transform = tf; if (skyCanvas) { skyCanvas.style.transform = tf; const on = sky.on.length > 0; if (skyCanvas.hidden === on) skyCanvas.hidden = !on; } }
     const lit = lightMode !== 'day';
     light.wallH = WALL_H;                             // walls stand up in the light map: faces lit from the ground in front
@@ -5097,7 +5102,7 @@
       // the light map sits on its own world-locked grid: size it to its pixels, and shift it from the ground's origin
       const lw = light.cw / light.res * scale + 'px', lh = light.ch / light.res * scale + 'px';
       if (light.canvas.style.width !== lw) { light.canvas.style.width = lw; light.canvas.style.height = lh; }
-      light.canvas.style.transform = `translate(${snapX - (left - ox) * scale + (light.ox - camX) * scale}px,${snapY - (top - oy) * scale + (light.oy - camY) * scale}px)`;
+      if (!wholeNow()) light.canvas.style.transform = `translate(${snapX - (left - ox) * scale + (light.ox - camX) * scale}px,${snapY - (top - oy) * scale + (light.oy - camY) * scale}px)`;
     }
     drawRoof(camX, camY, (x, y) => `translate(${snapX - (left - ox) * scale + (x - camX) * scale}px,${snapY - (top - oy) * scale + (y - camY) * scale}px)`);
     // the GPU lights walls per pixel from the same map as the ground (GL view origin is cxf, cyf; the map's is camX, camY)
@@ -5465,7 +5470,7 @@
   const overO = {top: null}; let grainPos = [0, 0, 0];
   function finishPicture(time) {
     if (!over.ready || !wholeNow()) return; over.ready = false; const O = overO, day = lightMode === 'day'; O.top = topCanvas; O.x = over.x; O.y = over.y; O.sky = skyCanvas && sky.on.length ? skyCanvas : null;
-    if (grainCanvas && !grainCanvas.hidden && !eco && !day) { const rate = reduceMotion && reduceMotion.matches ? 4 : 30; if (time - grainT >= 1 / rate || time < grainT) { grainT = time; grainPos = [Math.random() * 256 | 0, Math.random() * 256 | 0]; } O.grain = [grainPos[0], grainPos[1], (lightMode === 'dusk' ? 0.15 : 0.3) + 0.25 * eyes]; } else O.grain = null;
+    if (grainCanvas && !grainCanvas.hidden && !eco && !day && feel.fx) { const rate = reduceMotion && reduceMotion.matches ? 4 : 30; if (time - grainT >= 1 / rate || time < grainT) { grainT = time; grainPos = [Math.random() * 256 | 0, Math.random() * 256 | 0]; } O.grain = [grainPos[0], grainPos[1], ((lightMode === 'dusk' ? 0.15 : 0.3) + 0.25 * eyes) * feel.fx]; } else O.grain = null;
     O.dark = light.darkT || 0.45; O.taps = eco ? 7 : 19; O.shade = senses.whole ? senses.shade : null; O.shadeVer = senses.shadeVer; O.dirt = senses.whole ? senses.dirt : null; O.dirtK = senses.dirtK; O.inner = [over.lx, over.ly, VW, VH]; rims[0] = senses.dim || 0; O.rims = senses.whole ? rims : null; glr.finish(O);
   }
 
@@ -5717,12 +5722,12 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     if (!EXE && window.claude && window.claude.use) window.claude.use('desktop').then(async d => { desk = d; if (!d || !d.window) return; try { await d.app.dock.setIcon(appIcon()); } catch (e) { /* keeps the plain one */ } try { await d.window.setOptions({width: 1456, height: 860, minWidth: 640, minHeight: 400, backgroundColor: '#000000'}); } catch (e) { /* keeps its size */ } }).catch(() => {});
   }
   // ---------------------------------------------------------------- the menu: what's on its pages (mainmenu.js draws it)
-  let benchOn = false, loopN = 0, gfxWas = '', mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, sight: false, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, marks: true, hints: true, fps: true, ping: true, full: true, cap: 0, gfx: 'auto', lvl: -1};
+  let benchOn = false, loopN = 0, gfxWas = '', mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, sight: false, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, effects: 1, parts: 1, marks: true, hints: true, fps: true, ping: true, full: true, cap: 0, gfx: 'auto', lvl: -1};
   try { const q = JSON.parse(localStorage.getItem(PREF) || '{}'); for (const k in pref) if (typeof q[k] === typeof pref[k]) pref[k] = q[k]; } catch (e) { /* storage may be off */ }
   if (Array.isArray(pref.mix)) pref.mix = {}; for (const [k] of window.Snd && Snd.KINDS || []) if (typeof pref.mix[k] === 'number') Snd.setKind(k, pref.mix[k]);
   const savePref = () => { try { localStorage.setItem(PREF, JSON.stringify(pref)); } catch (e) { /* storage may be off */ } };
   function setLook(o) { Object.assign(pref, o); savePref(); ME.look = window.Looks ? window.Looks.fair(pref) : null; ME.inv.ver++; }
-  function usePrefs() { if (pref.gfx !== 'auto') { setEco(pref.gfx === 'low' || pref.gfx === 'min'); least = pref.gfx === 'min'; } else if (gfxWas !== 'auto') { if (gfxWas || pref.lvl < 0) pref.lvl = (navigator.hardwareConcurrency || 4) <= 2 ? 2 : (navigator.deviceMemory || 8) <= 4 ? 1 : 0; setEco(pref.lvl > 0); least = pref.lvl > 1; ecoT = 0; }          /* (automatic: what this computer needed last time; at first a guess by its cores and memory) */ gfxWas = pref.gfx; feel.shake = pref.shake; feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
+  function usePrefs() { if (pref.gfx !== 'auto') { setEco(pref.gfx === 'low' || pref.gfx === 'min'); least = pref.gfx === 'min'; } else if (gfxWas !== 'auto') { if (gfxWas || pref.lvl < 0) pref.lvl = (navigator.hardwareConcurrency || 4) <= 2 ? 2 : (navigator.deviceMemory || 8) <= 4 ? 1 : 0; setEco(pref.lvl > 0); least = pref.lvl > 1; ecoT = 0; }          /* (automatic: what this computer needed last time; at first a guess by its cores and memory) */ gfxWas = pref.gfx; feel.shake = pref.shake; feel.fx = pref.effects; fx.much = gore.much = pref.parts; if (senses) senses.much = pref.effects; if (sky.want) sky.want(pref.parts, pref.effects); feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
   /** a new game as it's set on the Play page: its place, you as you start out, then whoever else is to be there */
   function newGame() {
     const run = t => con.run(t); setFly(false); if (ui.open) ui.close(); if (pl !== ME) return; decorAmount = pref.decor; if (pref.place === 'arena') run('map arena'); else run(`map ${pref.place} ${pref.size}` + (/^\d+$/.test(pref.seed) ? ' ' + pref.seed : '')); run('clear'); run('light ' + pref.time); run('sight ' + (pref.sight ? 'on' : 'off')); run(pref.sky === 'clear' ? 'weather clear' : 'weather ' + pref.sky + ' 80');
@@ -5778,7 +5783,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
         game: () => [{t: 'Enemy survivors', ...set('foeSkill'), of: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]}, {t: 'Hit marks', ...set('marks'), of: ONOFF}, {t: 'Keys along the bottom', ...set('hints'), of: ONOFF}],
         video: () => [{t: 'Display', get: full, set: v => { if (EXE) { exeFull = pref.full = v; savePref(); EXE.full(v); setTimeout(() => { if (mm.on && mm.page === 'video') EXE.info().then(i => { exeV = i || exeV; mm.go('video'); }); }, 350); } else try { if (v) screenEl.parentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); } catch (e) { /* not allowed here */ } }, of: [[true, 'Fullscreen'], [false, 'Window']]},
           ...(EXE && EXE.size && !exeFull && exeV && exeV.size ? [{t: 'Window size', get: () => exeV.size.join(' x '), set: v => { const s = v.split(' x ').map(Number); exeV.size = s; EXE.size(...s); }, of: winSizes()}] : []),
-        ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Graphics', ...set('gfx'), of: [['auto', 'Automatic'], ['full', 'Full'], ['low', 'Light'], ['min', 'Lightest']]}, {t: 'Fps limit', ...set('cap'), of: [[0, 'Off'], ...[30, 45, 60, 75, 90, 120, 144, 165, 240].map(n => [n, String(n)])]}, {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
+        ...(glr ? [EXE && EXE.graphics && exeV && exeV.way !== undefined ? {t: 'Drawn by', get: () => renderer === 'canvas' ? 'canvas' : exeV.way, set: v => { renderer = v === 'canvas' ? v : 'webgl'; if (v !== 'canvas' && v !== exeV.way) { exeV.way = v; exeV.wayBad = ''; EXE.graphics(v); } syncToggles(); }, of: [['', exeV.wayNow ? 'Direct3D, after a restart' : 'Direct3D 11'], ['vulkan', exeV.wayNow ? 'Vulkan' : exeV.wayBad ? 'Vulkan (did not work)' : 'Vulkan, after a restart'], ['canvas', 'Processor']]} : {t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Graphics', ...set('gfx'), of: [['auto', 'Automatic'], ['full', 'Full'], ['low', 'Light'], ['min', 'Lightest']]}, {t: 'Fps limit', ...set('cap'), of: [[0, 'Off'], ...[30, 45, 60, 75, 90, 120, 144, 165, 240].map(n => [n, String(n)])]}, {t: 'Screen effects', ...set('effects'), of: [[1, 'Full'], [0.5, 'Less'], [0, 'Off']]}, {t: 'Particles', ...set('parts'), of: [[1, 'Full'], [0.4, 'Less'], [0, 'Off']]}, {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
         sound: () => [{t: 'Sound', get: () => !sndUserMuted, set: v => { if (v === sndUserMuted) $('soundBtn').click(); }, of: ONOFF}, {t: 'Volume', get: () => SND.level, set: v => { Snd.unlock(); setVolume(v); if (sndUserMuted && v > 0) $('soundBtn').click(); }, bar: [0, 100, 5], try: v => Snd.play('uitick', {vol: 0.7 * louder(v, SND.level)})},
           ...(Snd.KINDS || []).map(([k, t, key, o]) => k === 'voice' && voice ? {t, id: 'voice:vol', get: () => voice.set.vol, set: v => { Snd.unlock(); voice.change('vol', v); }, bar: [0, voice.MOST, 10]} : ({t, get: () => Snd.kind(k), set: v => { Snd.unlock(); Snd.setKind(k, v); pref.mix[k] = Snd.kind(k); savePref(); }, bar: [0, 100, 5], try: key ? v => Snd.play(key, {merge: 0.12, ...o, vol: (o && o.vol || 0.8) * louder(v, Snd.kind(k))}) : null}))],
       }, music: window.Music || null, intro: window.Title && window.Title.intro ? window.Title.intro : null,
@@ -5788,6 +5793,8 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     });
     usePrefs(); setLook({}); if (!navigator.webdriver) { mm.open(); mm.startIntro(); } else mm.first = false;          // (a browser run by a test goes straight into the game)
   }
+  /** the program is told what draws the picture: if that's no graphics card at all, a choice like Vulkan is taken back */
+  if (window.tiki && window.tiki.drawn) setTimeout(() => { const card = graphicsCard(); window.tiki.drawn({ok: !!glr && !/swiftshader|llvmpipe|basic render|unknown|^none/i.test(card), card}); }, 5000);
   /** the app's icon: a tiki mask off the sprite sheet */
   function appIcon() {
     const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.imageSmoothingEnabled = false;

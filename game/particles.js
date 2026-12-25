@@ -95,6 +95,7 @@
       this.layer = new Uint8Array(n); this.add = new Uint8Array(n); this.blob = new Uint8Array(n); this.streak = new Float32Array(n); this.wall = new Uint8Array(n);
       this.solid = this.covered = this.veiled = null;      // solid(x, y): walls, for presets with walls: 1. covered(x, y, z): a wall stands in front of it
       this.cols = new Array(n);
+      this.much = 1;                    // how many of them the player wants: 1, less, or 0. What tells you something (fire, spores) always shows
       this.count = 0;                   // live particles are packed in [0, count)
     }
 
@@ -103,6 +104,7 @@
       const p = o ? Object.assign({}, PRESETS[name], o) : PRESETS[name];
       if (!p) return 0;
       let n = Math.round(rnd(p.count || [1, 1])); if (this.less && n > 2) n = Math.ceil(n * 0.55);          // (light graphics)
+      if (this.much < 1 && name !== 'flame' && name !== 'sporepuff') { n = Math.floor(n * this.much + Math.random() * (this.much > 0 ? 1 : 0)); if (!n) return 0; }
       const spread = p.spread === undefined ? Math.PI * 2 : p.spread, dir = p.dir || 0;
       const layer = LAYERS[p.layer || 'low'], add = p.blend === 'lighter' ? 1 : 0, blob = p.shape === 'blob' ? 1 : 0;
       const size = p.size || [1, 1], cols = p.colors || ['#fff'];
