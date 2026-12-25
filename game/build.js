@@ -12,7 +12,7 @@
  */
 (function (global) {
   'use strict';
-  const T = 16, R = Math.random, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), TAU = Math.PI * 2, rnd = (a, b) => a + R() * (b - a);
+  let dice = 0; const T = 16, R = () => { if (!dice) return Math.random(); dice = dice * 16807 % 2147483647; return dice / 2147483647; }, seeded = (n, f) => { const was = dice; dice = n % 2147483646 + 1; try { return f(); } finally { dice = was; } }, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), TAU = Math.PI * 2, rnd = (a, b) => a + R() * (b - a);
   const WOOD = {bang: ['thud', 1.1, 'woodcrack', 1.1], brk: 'woodbreak', chips: ['#b08250', '#8a5a34', '#c9a064']}, METAL = {bang: ['clank', 0.9, 'thud', 1.3], brk: 'clankbig', chips: ['#8b949c', '#59616a', '#c3ccd1'], sparks: true}, SAND = {bang: ['thud', 0.8], brk: 'thud', chips: ['#c9b183', '#a48c60', '#e0cb9c']}, SOFT = {bang: ['thud', 1.4], brk: 'thud', chips: ['#cfc6ae', '#a99f86']};
   /* g: which list it is in; cost: item -> how many; food: hunger it takes; t: seconds of work; hp; snap: 'tile' | 'window' | 'door' | none (anywhere);
      cover: how often a bullet stops in it; burns; mat: what it sounds like; box: half its footprint on the ground (across, deep) */
@@ -191,19 +191,23 @@
 
     // ------------------------------------------------------------ every frame
     update(dt) {
-      const C = this.C, H = C.horde; this.time += dt; this._holding(dt); if (!this.list.length) return;
+      const C = this.C, H = C.horde; this.time += dt; this._holding(dt); if (!this.list.length) return; const guest = !!C.guest && C.guest();
       this._push();
       for (const p of this.list.slice()) {
         if (p.dead) continue; if (p.joltT < 1) p.joltT += dt; if (p.cd > 0) p.cd -= dt; if (p.wait > 0) { p.wait -= dt; continue; }
-        if (p.D.burns || p.k === 'slick' || p.D.g === 'storage' && p.D.mat === WOOD) { if ((p.fireT = (p.fireT || R()) - dt) <= 0) { p.fireT = 0.25; if (C.burning(p.x, p.y - 3)) { if (p.k === 'slick') { this._ignite(p); continue; } this.hurt(p, 9, {quiet: true}); if (p.dead) continue; C.fx('flame', p.x + rnd(-6, 6), p.y - 2, {z: rnd(2, 14)}); } } }
+        if (guest) { /* (somebody else's world: what burns is told) */ } else if (p.D.burns || p.k === 'slick' || p.D.g === 'storage' && p.D.mat === WOOD) { if ((p.fireT = (p.fireT || R()) - dt) <= 0) { p.fireT = 0.25; if (C.burning(p.x, p.y - 3)) { if (p.k === 'slick') { this._ignite(p); continue; } this.hurt(p, 9, {quiet: true}); if (p.dead) continue; C.fx('flame', p.x + rnd(-6, 6), p.y - 2, {z: rnd(2, 14)}); } } }
         if (p.lamp && (p.flT = (p.flT || 0) - dt) <= 0) { p.flT = 0.06; C.fx('flame', p.x, p.y - 1, {z: 24}); if (R() < 0.1) C.fx('ember', p.x, p.y, {z: 28}); }
         if (!p.D.trap) continue;
         if (p.lit > 0) { p.lit -= dt; if ((p.beepT = (p.beepT || 0) - dt) <= 0) { p.beepT = 0.16; C.snd('beep', {x: p.x, y: p.y, vol: 0.5, rate: 1.5}); } if (p.lit <= 0) this._mine(p); continue; }
         const F = this._run[p.k]; if (F) F.call(this, p, dt); if (p.dead || !p.Z) continue;
         const step = this._trip[p.k]; if (!step || p.st !== 'set' && p.st !== 'bare') continue;
-        this.feet(p.Z[0], p.Z[1], p.Z[2], p.Z[3], v => { if (p.dead || p.st !== 'set' && p.st !== 'bare') return; if ((p.seen.get(v.id) || 0) > this.time) return; if (v.w && v.w.wary && v.w.wary.has(p.id)) return; if (p.seen.size > 400) p.seen.clear(); step.call(this, p, v); });
+        this.feet(p.Z[0], p.Z[1], p.Z[2], p.Z[3], v => { if (p.dead || p.st !== 'set' && p.st !== 'bare') return; if ((p.seen.get(v.id) || 0) > this.time) return; if (v.w && v.w.wary && v.w.wary.has(p.id)) return; if (C.mine && !C.mine(v)) return; if (p.seen.size > 400) p.seen.clear(); this.trip(p, v); });
       }
     }
+    /** it goes off, under v (or whatever stands there) */
+    trip(p, v) { this._trip[p.k].call(this, p, v); }
+    /** gone, and nothing left of it */
+    undo(p) { this._gone(p); }
     /** chests and posts are in the way: bodies go round them, and the dead lean on them */
     _push() {
       const C = this.C, H = C.horde, buf = this._buf2 || (this._buf2 = new Int32Array(96)); if (!H.count) return;
@@ -220,20 +224,25 @@
   /** things some traps do without anybody on them */
   Works.prototype._run = {
     decoy(p, dt) { const C = this.C; if (p.st !== 'on') return; p.left -= dt; if ((p.sT = (p.sT || 0) - dt) <= 0) { p.sT = rnd(0.9, 1.5); C.snd('static', {x: p.x, y: p.y, vol: 1, rate: rnd(0.8, 1.3)}); if (R() < 0.4) C.snd('beep', {x: p.x, y: p.y, vol: 0.5, rate: rnd(0.7, 1.2), delay: 0.3}); } if (p.left <= 0) { p.st = 'flat'; C.snd('lampclick', {x: p.x, y: p.y, vol: 0.8}); }
-      if ((p.hitT = (p.hitT || 0) - dt) <= 0) { p.hitT = 0.3; const H = C.horde; this.feet(p.x - 24, p.y - 20, p.x + 24, p.y + 18, v => { if (v.uid && H.attacks && !H.dAtk[v.i] && H.dCd[v.i] <= 0 && !H.atk[v.i] && !(H.stunT[v.i] > 0)) H._startDoor(v.i, p); }); } },
+      if ((p.hitT = (p.hitT || 0) - dt) <= 0) { p.hitT = 0.3; const H = C.horde; this.feet(p.x - 24, p.y - 20, p.x + 24, p.y + 18, v => { if (v.uid && !(C.guest && C.guest()) && H.attacks && !H.dAtk[v.i] && H.dCd[v.i] <= 0 && !H.atk[v.i] && !(H.stunT[v.i] > 0)) H._startDoor(v.i, p); }); } },
     shelltrap(p) {
       if (p.st !== 'set' || (p.look = (p.look || 0) + 1) % 2) return; const C = this.C, c = Math.cos(p.dir), s = Math.sin(p.dir), L = 78, ax = p.x + c * 12, ay = p.y + s * 8, bx = p.x + c * L, by = p.y + s * L; let hit = null;
-      this.feet(Math.min(ax, bx) - 6, Math.min(ay, by) - 5, Math.max(ax, bx) + 6, Math.max(ay, by) + 5, v => { const d = (v.x - p.x) * c + (v.y - p.y) * s; if (d > 8 && (!hit || d < hit.d) && !(v.w && v.w.wary && v.w.wary.has(p.id)) && C.open(p.x + c * 9, p.y + s * 9, v.x, v.y)) hit = {d, v}; }); if (!hit) return;
-      p.st = 'empty'; p.joltT = 0; p.jolt = 2; C.snd('twang', {x: p.x, y: p.y, vol: 0.6}); C.shell(p.x + c * 11, p.y + s * 6, p.dir + rnd(-0.03, 0.03), p.by);
+      this.feet(Math.min(ax, bx) - 6, Math.min(ay, by) - 5, Math.max(ax, bx) + 6, Math.max(ay, by) + 5, v => { const d = (v.x - p.x) * c + (v.y - p.y) * s; if (d > 8 && (!hit || d < hit.d) && (!C.mine || C.mine(v)) && !(v.w && v.w.wary && v.w.wary.has(p.id)) && C.open(p.x + c * 9, p.y + s * 9, v.x, v.y)) hit = {d, v}; }); if (hit) this.trip(p, hit.v);
     },
     logswing(p) {
-      if (p.st !== 'set' || (p.look = (p.look || 0) + 1) % 2) return; const c = Math.cos(p.dir), s = Math.sin(p.dir), Z = p.up ? [p.x - 13, s > 0 ? p.y + 4 : p.y - 34, p.x + 13, s > 0 ? p.y + 32 : p.y - 6] : [c > 0 ? p.x + 6 : p.x - 42, p.y - 11, c > 0 ? p.x + 42 : p.x - 6, p.y + 9]; let any = false;
-      this.feet(...Z, v => { if (!(v.w && v.w.wary && v.w.wary.has(p.id))) any = true; }); if (!any) return; const C = this.C; p.st = 'sprung'; p.joltT = 0; p.jolt = 2.5; C.snd('logswing', {x: p.x, y: p.y, vol: 1.1}); C.slash(p.x + c * 14, p.y + s * 10, p.dir);
-      this.feet(...Z, v => { C.hurt(v, {dmg: v.w ? 26 : 62, part: R() < 0.7 ? 'torso' : 'armL', frac: 0.55, dx: c, dy: s, cause: 'log'}); C.fell(v, c, s, 1.7); }); C.shake(p.x, p.y, 0.35);
+      if (p.st !== 'set' || (p.look = (p.look || 0) + 1) % 2) return; const C = this.C; let hit = null; this.feet(...logZone(p), v => { if (!hit && (!C.mine || C.mine(v)) && !(v.w && v.w.wary && v.w.wary.has(p.id))) hit = v; }); if (hit) this.trip(p, hit);
     },
   };
+  const logZone = p => { const c = Math.cos(p.dir), s = Math.sin(p.dir); return p.up ? [p.x - 13, s > 0 ? p.y + 4 : p.y - 34, p.x + 13, s > 0 ? p.y + 32 : p.y - 6] : [c > 0 ? p.x + 6 : p.x - 42, p.y - 11, c > 0 ? p.x + 42 : p.x - 6, p.y + 9]; };
   /** what happens to whoever steps into it */
   Works.prototype._trip = {
+    shelltrap(p) {
+      const C = this.C, c = Math.cos(p.dir), s = Math.sin(p.dir); p.st = 'empty'; p.joltT = 0; p.jolt = 2; C.snd('twang', {x: p.x, y: p.y, vol: 0.6}); C.shell(p.x + c * 11, p.y + s * 6, p.dir + rnd(-0.03, 0.03), p.by);
+    },
+    logswing(p) {
+      const c = Math.cos(p.dir), s = Math.sin(p.dir), Z = logZone(p), C = this.C; p.st = 'sprung'; p.joltT = 0; p.jolt = 2.5; C.snd('logswing', {x: p.x, y: p.y, vol: 1.1}); C.slash(p.x + c * 14, p.y + s * 10, p.dir);
+      this.feet(...Z, v => { C.hurt(v, {dmg: v.w ? 26 : 62, part: R() < 0.7 ? 'torso' : 'armL', frac: 0.55, dx: c, dy: s, cause: 'log'}); C.fell(v, c, s, 1.7); }); C.shake(p.x, p.y, 0.35);
+    },
     barbed(p, v) { const C = this.C; p.seen.set(v.id, this.time + 0.5); C.slow(v, 0.7, 0.32); if (v.v < 4 && R() < 0.6) return; C.hurt(v, {dmg: v.w ? 3.2 : 7, part: R() < 0.5 ? 'legL' : 'legR', bleed: 0.32, cause: 'wire'}); C.bleed(v, 0.25); C.snd('clank', {x: v.x, y: v.y, vol: 0.28, rate: 1.7, merge: 0.05}); this.hurt(p, v.w ? 1 : 3, {quiet: true, x: v.x, y: v.y}); },
     nailboard(p, v) { const C = this.C; p.seen.set(v.id, this.time + 1.6); C.hurt(v, {dmg: v.w ? 9 : 20, part: R() < 0.5 ? 'legL' : 'legR', bleed: 0.7, dirt: 0.25, cause: 'nails'}); C.bleed(v, 0.4); C.slow(v, 4.5, 0.55); C.snd('meleestab', {x: v.x, y: v.y, vol: 0.7}); this.hurt(p, 9, {quiet: true}); },
     beartrap(p, v) {
@@ -249,7 +258,7 @@
       C.snd('trapset', {x: p.x, y: p.y, vol: 1, rate: 1.5}); this._boomNow(p, rnd(0.55, 0.95));
     },
     alarm(p, v) { const C = this.C; p.seen.set(v.id, this.time + 2.5); if (p.cd > 0) return; p.cd = 1.6; p.joltT = 0; p.jolt = 1.6; C.snd('cans', {x: p.x, y: p.y, vol: 0.9}); C.snd('alarm', {x: p.x, y: p.y, vol: 0.8, delay: 0.12}); C.rang(p, v); },
-    slick(p, v) { const C = this.C; if (v.w && v.w.fire > 0) { this._ignite(p); return; } p.seen.set(v.id, this.time + (v.w ? 0.35 : 1.2)); if (v.v < (v.w ? 95 : 40) || R() > (v.w ? 0.75 : 0.4)) return; p.seen.set(v.id, this.time + 4); const d = dirOf(v); C.snd('slip', {x: v.x, y: v.y, vol: 0.9}); C.fell(v, d[0], d[1], 0.9); },
+    slick(p, v) { const C = this.C; if (v.fire || v.w && v.w.fire > 0) { this._ignite(p); return; } p.seen.set(v.id, this.time + (v.w ? 0.35 : 1.2)); if (v.v < (v.w ? 95 : 40) || R() > (v.w ? 0.75 : 0.4)) return; p.seen.set(v.id, this.time + 4); const d = dirOf(v); C.snd('slip', {x: v.x, y: v.y, vol: 0.9}); C.fell(v, d[0], d[1], 0.9); },
     sporejar(p) { const C = this.C; p.st = 'broken'; p.wait = 0; C.snd('glassbreak', {x: p.x, y: p.y, vol: 0.8, rate: 1.2}); C.blast(p.x, p.y, 'sporebomb'); p.hp = Math.min(p.hp, 6); },
     shockmat(p, v) {
       const C = this.C; if (p.left <= 0) return; p.seen.set(v.id, this.time + 2.6); if (p.cd > 0) return; p.cd = 0.25; p.left--; C.snd('zap', {x: p.x, y: p.y, vol: 0.9, rate: rnd(1.05, 1.3)}); C.flash(p.x, p.y, [0.6, 0.8, 1]); C.fx('flashsparks', v.x, v.y, {z: 6, count: [9, 14], speed: [20, 90]});
@@ -293,5 +302,5 @@
     this.ver++;
   };
 
-  global.Build = {turnOf, picOf, halfOf, propDef, DEFS, GROUPS, REACH, PINNED, WORK, Works, sheet, keyOf, WOOD, METAL};
+  global.Build = {seeded, turnOf, picOf, halfOf, propDef, DEFS, GROUPS, REACH, PINNED, WORK, Works, sheet, keyOf, WOOD, METAL};
 })(typeof window !== 'undefined' ? window : globalThis);

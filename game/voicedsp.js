@@ -61,6 +61,11 @@
     }
   }
   global.VoiceDSP = VoiceDSP;
+  // (what goes over the network: the cleaned voice in pieces of a fiftieth of a second)
+  if (typeof registerProcessor === 'function') registerProcessor('voice-grab', class extends AudioWorkletProcessor {
+    constructor() { super(); this.n = Math.round(sampleRate / 50); this.b = new Float32Array(this.n); this.k = 0; this.dead = false; this.port.onmessage = () => { this.dead = true; }; }
+    process(inputs) { const i = inputs[0] && inputs[0][0]; for (let q = 0; q < 128; q++) { this.b[this.k++] = i ? i[q] : 0; if (this.k === this.n) { this.port.postMessage(this.b, [this.b.buffer]); this.b = new Float32Array(this.n); this.k = 0; } } return !this.dead; }
+  });
   if (typeof registerProcessor === 'function') registerProcessor('voice-dsp', class extends AudioWorkletProcessor {
     constructor() { super(); this.d = new VoiceDSP(sampleRate); this.n = 0; this.dead = false; this.port.onmessage = e => { if (e.data === 'stop') this.dead = true; else this.d.nr = !!e.data.nr; }; }
     process(inputs, outputs) {

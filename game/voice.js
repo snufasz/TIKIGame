@@ -3,7 +3,7 @@
  * and gets to your ears the way every other sound does (Snd.live: distance, walls, the way round through a doorway, the
  * ring of the room, your ears after a blast, under water while you're out cold).
  *
- * There is no other player yet, so the fake one says what you say: his mouth is where another player's voice will come out.
+ * With other players (C.linked) yours goes to them as Opus over the network, and theirs comes out of their mouths. Alone, the fake player says what you say.
  *
  *   walkie   in your hand while you speak: everybody else who has one on them hears you, however far. Yours plays what
  *            others send from anywhere in your bags. One lying on the ground plays it too, for whoever is near. It picks up everything
@@ -29,14 +29,14 @@
     const Snd = C.Snd, set = {on: false, mic: '', out: '', mode: 'open', nr: true, echo: false, mute: false, vol: 100}; try { Object.assign(set, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { /* storage may be off */ }
     const save = () => { try { localStorage.setItem(KEY, JSON.stringify(set)); } catch (e) { /* storage may be off */ } };
     let stream = null, src = null, dsp = null, soft = null, feed = null, run = 0, state = 'off', why = '', key = false, sim = null, dev = {mic: [], out: []}, now = 0, posT = 0, noiseT = 0, hadT = 0, hissT = 0, bangT = 0;
-    const heard = {speaking: false, loud: 0, level: 0}, mouths = new Map(), radios = new Map(), tx = new Map(), chains = new Map(), has = new Set(); let onChange = () => {};
+    const heard = {speaking: false, loud: 0, level: 0}, mouths = new Map(), radios = new Map(), tx = new Map(), chains = new Map(), wires = new Map(), has = new Set(); let grab = null, enc = null, onChange = () => {};
     const tell = (s, w = '') => { state = s; why = w; onChange(); };
 
     // ---------------------------------------------------------------- the microphone
     async function devices() { try { const L = await navigator.mediaDevices.enumerateDevices(); dev = {mic: L.filter(d => d.kind === 'audioinput' && d.deviceId), out: L.filter(d => d.kind === 'audiooutput' && d.deviceId)}; } catch (e) { dev = {mic: [], out: []}; } onChange(); }
     function stop(s = 'off', w = '') {
-      run++; if (stream) for (const t of stream.getTracks()) { t.onended = null; t.stop(); } if (dsp && dsp.port) try { dsp.port.postMessage('stop'); } catch (e) {} for (const n of [src, dsp, feed]) if (n) try { n.disconnect(); } catch (e) {}
-      stream = src = dsp = soft = feed = null; for (const h of mouths.values()) Snd.hush(h.live); mouths.clear(); for (const c of chains.values()) c.fed = false; heard.speaking = false; heard.loud = heard.level = 0; tell(s, w);
+      run++; if (stream) for (const t of stream.getTracks()) { t.onended = null; t.stop(); } if (dsp && dsp.port) try { dsp.port.postMessage('stop'); } catch (e) {} if (grab) { if (grab.port) try { grab.port.postMessage('stop'); } catch (e) {} } if (enc) try { enc.close(); } catch (e) {} for (const n of [src, dsp, feed, grab]) if (n) try { n.disconnect(); } catch (e) {}
+      stream = src = dsp = soft = feed = grab = enc = null; for (const [w, h] of mouths) if (!h.wire) { Snd.hush(h.live); mouths.delete(w); } for (const c of chains.values()) if (c.fed && !c.wire) c.fed = null; heard.speaking = false; heard.loud = heard.level = 0; tell(s, w);
     }
     async function start() {
       if (state === 'asking') return; stop('asking'); const me = ++run; Snd.unlock(); const ctx = Snd.ctx;
@@ -50,9 +50,23 @@
         src = ctx.createMediaStreamSource(s);
         try { if (!ctx.voiceMod) ctx.voiceMod = ctx.audioWorklet.addModule('voicedsp.js'); await ctx.voiceMod; if (me !== run) return; dsp = new AudioWorkletNode(ctx, 'voice-dsp', {numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1], channelCount: 1, channelCountMode: 'explicit'}); dsp.port.onmessage = e => { [heard.speaking, heard.loud, heard.level] = e.data; }; dsp.port.postMessage({nr: set.nr}); }
         catch (e) { if (me !== run) return; ctx.voiceMod = null; soft = new global.VoiceDSP(ctx.sampleRate); soft.nr = set.nr; dsp = ctx.createScriptProcessor(512, 1, 1); dsp.onaudioprocess = q => { soft.run(q.inputBuffer.getChannelData(0), q.outputBuffer.getChannelData(0)); heard.speaking = soft.speaking; heard.loud = soft.loud; heard.level = soft.level; }; }
-        feed = ctx.createGain(); feed.gain.value = 0; src.connect(dsp); dsp.connect(feed); const still = ctx.createGain(); still.gain.value = 0; feed.connect(still); still.connect(ctx.destination);           // (it only runs if it leads somewhere)
+        feed = ctx.createGain(); feed.gain.value = 0; src.connect(dsp); dsp.connect(feed); const still = ctx.createGain(); still.gain.value = 0; feed.connect(still); wire(ctx, still); still.connect(ctx.destination);           // (it only runs if it leads somewhere)
       } catch (e) { return stop('no', 'The microphone didn\u2019t start.'); }
       tell('on'); setOut(set.out, true); devices();
+    }
+    // ---------------------------------------------------------------- over the network: Opus, twenty milliseconds at a time
+    function wire(ctx, still) {
+      if (!C.send || !global.AudioEncoder || !dsp.port) return; try {
+        enc = new AudioEncoder({error: () => { enc = null; }, output: c => { const b = new Uint8Array(c.byteLength); c.copyTo(b); C.send(b, heard.speaking, heard.loud); }}); enc.configure({codec: 'opus', sampleRate: 48000, numberOfChannels: 1, bitrate: 26000, opus: {application: 'voip', frameDuration: 20000}});
+        grab = new AudioWorkletNode(ctx, 'voice-grab', {numberOfInputs: 1, numberOfOutputs: 1, channelCount: 1, channelCountMode: 'explicit'}); feed.connect(grab); grab.connect(still); let t = 0;
+        grab.port.onmessage = e => { if (!enc || enc.state !== 'configured' || !feed || !feed.want || !C.linked() || enc.encodeQueueSize > 8) return; let d = e.data; if (d.length !== 960) { const o = new Float32Array(960), k = d.length / 960; for (let i = 0; i < 960; i++) { const x = i * k, j = Math.floor(x), f = x - j; o[i] = d[j] * (1 - f) + (d[Math.min(d.length - 1, j + 1)]) * f; } d = o; } const a = new AudioData({format: 'f32', sampleRate: 48000, numberOfFrames: 960, numberOfChannels: 1, timestamp: t, data: d}); t += 20000; enc.encode(a); a.close(); };
+      } catch (e) { enc = null; }
+    }
+    /** a piece of what somebody else says */
+    function said(w, bytes, speaking, loud) {
+      const ctx = Snd.ctx; if (!ctx || !global.AudioDecoder) return; let q = wires.get(w);
+      if (!q) { q = {node: ctx.createGain(), next: 0, n: 0, speaking: false, loud: 0, until: 0}; q.dec = new AudioDecoder({error: () => { wires.delete(w); }, output: a => { const n = a.numberOfFrames, rate = a.sampleRate, b = ctx.createBuffer(1, n, rate); a.copyTo(b.getChannelData(0), {planeIndex: 0, format: 'f32-planar'}); a.close(); const t = ctx.currentTime; if (q.next < t + 0.015) q.next = t + 0.09; if (q.next > t + 0.4) return; const s = ctx.createBufferSource(); s.buffer = b; s.connect(q.node); s.start(q.next); s.onended = () => s.disconnect(); q.next += n / rate; }}); q.dec.configure({codec: 'opus', sampleRate: 48000, numberOfChannels: 1}); wires.set(w, q); }
+      q.speaking = speaking; q.loud = loud; q.until = now + 0.3; if (q.dec.state === 'configured' && q.dec.decodeQueueSize < 12) q.dec.decode(new EncodedAudioChunk({type: 'key', timestamp: q.n++ * 20000, duration: 20000, data: bytes}));
     }
     /** which loudspeakers or headphones the game plays through */
     async function setOut(id, quiet) { const ctx = Snd.ctx; if (!ctx || !ctx.setSinkId) return false; if (quiet && !id) return true; try { await ctx.setSinkId(id); set.out = id; if (!quiet) save(); return true; } catch (e) { if (!quiet) why = 'That output didn\u2019t work.'; set.out = ''; onChange(); return false; } }
@@ -77,21 +91,22 @@
       now += dt; const me = C.me(), mate = C.echo(), D = sim || heard, muted = C.out(me) || C.away() || set.mute, open = (sim || state === 'on') && !muted && (set.mode === 'open' || key), speaks = open && D.speaking;
       if (feed) { const g = open ? 1 : 0; if (feed.want !== g) { feed.want = g; gain(feed, g, g ? 0.008 : 0.015); } }
       if ((hadT -= dt) <= 0) { hadT = 0.25; has.clear(); for (const w of C.folk()) if (C.has(w)) has.add(w); }
-      const folk = C.folk(), mine = C.holds(me), mateOn = mate && !C.out(mate), says = new Set(), byRadio = mine && mateOn && has.has(mate) && !C.holds(mate); if (speaks) says.add(me);
+      const folk = C.folk(), far = !!C.linked && C.linked(), others = far ? folk.filter(w => w.net && !w.net.foe) : mate ? [mate] : [], mine = C.holds(me), mateOn = mate && !C.out(mate), says = new Set(), byRadio = mine && mateOn && has.has(mate) && !C.holds(mate); if (speaks) says.add(me);
       if (speaks && mateOn && !byRadio) says.add(mate);             // (you're on the radio to him: then it comes out of his radio, not his mouth)
+      for (const [w, q] of wires) if (!folk.includes(w)) { try { q.dec.close(); } catch (e) {} q.node.disconnect(); wires.delete(w); } else if (now < q.until && q.speaking && !C.out(w)) says.add(w);
       me.muted = set.mute && !C.out(me) && !!(sim || state === 'on') && D.speaking && (set.mode === 'open' || key);                 // talking to nobody
-      for (const w of folk) { w.talking = says.has(w); if (w.talking) w.talkLoud = D.loud; }
+      for (const w of folk) { w.talking = says.has(w); if (w.talking) w.talkLoud = wires.has(w) ? wires.get(w).loud : D.loud; }
       // who is sending: whoever has one in his hand. You, unless you're muted (or, holding B to talk, while you do)
       const sends = w => C.holds(w) && !C.out(w) && (w !== me || !C.away() && !set.mute && (set.mode === 'open' || key));
-      for (const w of [me, mate]) if (w && sends(w)) { if (!tx.has(w)) squelch('radioon', w); tx.set(w, now + 0.15); } for (const [w, t] of tx) if (now > t || !folk.includes(w) || C.out(w) || !C.holds(w)) { tx.delete(w); squelch('radiooff', w); }
+      for (const w of [me, ...others]) if (sends(w)) { if (!tx.has(w)) squelch('radioon', w); tx.set(w, now + 0.15); } for (const [w, t] of tx) if (now > t || !folk.includes(w) || C.out(w) || !C.holds(w)) { tx.delete(w); squelch('radiooff', w); }
       const spots = [];           // where it comes out: k whose radio, s who is sending
       for (const s of tx.keys()) { for (const w of has) if (w !== s && !(tx.has(w) && w !== me)) spots.push({k: w, s, x: w.x, y: w.y, own: w === me, hand: C.holds(w)}); for (const g of C.items()) if (spots.length < 8) spots.push({k: g, s, x: g.x, y: g.y, hand: true}); }
       if (speaks) hissT = now + 0.6;
       if (Snd.ctx) {
         const place = (posT -= dt) <= 0; if (place) posT = 0.06; const vol = Math.pow(set.vol / 100, 1.7) * 1.5, taps = [];
-        for (const s of tx.keys()) { let c = chains.get(s); if (!c) { c = makeRadio(); c.tap = {node: c.inn, heard: g => { if (g > 0.02) hissT = Math.max(hissT, now + 0.5); if (g > 0.25) bangT = now + 0.4; }}; c.inn.gain.value = 1; chains.set(s, c); } c.last = now; if (feed && !c.fed) { c.fed = true; feed.connect(c.inn); } Object.assign(c.tap, {x: s.x, y: s.y, own: s === me}); taps.push(c.tap); const hs = now < hissT ? 1 : 0; if (c.hs !== hs) { c.hs = hs; gain(c.hiss, hs ? 0.02 : 0.0015, 0.06); } }
-        Snd.taps = taps; for (const [s, c] of chains) if (now - c.last > 1.2) { if (c.fed && feed) try { feed.disconnect(c.inn); } catch (e) {} for (const [q, h] of radios) if (h.s === s) { Snd.hush(h.live); radios.delete(q); } const old = c; setTimeout(() => old.end(), 300); chains.delete(s); }
-        if (mateOn && feed) from(mouths, mate, feed, 'voice'); for (const [w, h] of mouths) { if (!folk.includes(w)) { Snd.hush(h.live); mouths.delete(w); continue; } const v = open && w === mate && mateOn && !byRadio ? vol : 0; if (place || h.v !== v) { Snd.place(h.live, w.x, w.y, v); h.v = v; } }
+        for (const s of tx.keys()) { let c = chains.get(s); if (!c) { c = makeRadio(); c.tap = {node: c.inn, heard: g => { if (g > 0.02) hissT = Math.max(hissT, now + 0.5); if (g > 0.25) bangT = now + 0.4; }}; c.inn.gain.value = 1; chains.set(s, c); } c.last = now; const from1 = s === me || !far ? feed : wires.has(s) ? wires.get(s).node : null; if (from1 && !c.fed) { c.fed = from1; c.wire = from1 !== feed; from1.connect(c.inn); } Object.assign(c.tap, {x: s.x, y: s.y, own: s === me}); taps.push(c.tap); const hs = now < hissT ? 1 : 0; if (c.hs !== hs) { c.hs = hs; gain(c.hiss, hs ? 0.02 : 0.0015, 0.06); } }
+        Snd.taps = taps; for (const [s, c] of chains) if (now - c.last > 1.2) { if (c.fed) try { c.fed.disconnect(c.inn); } catch (e) {} for (const [q, h] of radios) if (h.s === s) { Snd.hush(h.live); radios.delete(q); } const old = c; setTimeout(() => old.end(), 300); chains.delete(s); }
+        if (mateOn && feed && !far) from(mouths, mate, feed, 'voice'); for (const [w, q] of wires) { const h = from(mouths, w, q.node, 'voice'); if (h) h.wire = true; } for (const [w, h] of mouths) { if (!folk.includes(w)) { Snd.hush(h.live); mouths.delete(w); continue; } const v = h.wire ? (C.out(w) ? 0 : vol) : open && w === mate && mateOn && !byRadio ? vol : 0; if (place || h.v !== v) { Snd.place(h.live, w.x, w.y, v); h.v = v; } }
         for (const s of spots) { let h = [...radios.values()].find(q => q.k === s.k && q.s === s.s); if (!h && chains.has(s.s)) { h = {live: Snd.live(chains.get(s.s).out, 'radio'), k: s.k, s: s.s}; radios.set(h, h); } if (h) h.spot = s; }
         for (const h of radios.values()) { const s = spots.find(q => q.k === h.k && q.s === h.s); if (!s) { if (h.gone === undefined) { h.gone = now; Snd.place(h.live, h.spot.x, h.spot.y, 0, h.spot.own); } else if (now - h.gone > 0.8) { Snd.hush(h.live); radios.delete(h); } continue; } h.gone = undefined; if (place) Snd.place(h.live, s.x, s.y, vol * (s.own ? s.hand ? 0.62 : 0.45 : s.hand ? 1.1 : 0.75), s.own, s.hand ? 0 : 1900); }
       }
@@ -102,7 +117,7 @@
     const squelch = (k, w) => { if (!Snd.ctx) return; const v = set.vol / 100; if (w === C.me()) beep(k, {vol: 0.16 * v}); for (const q of has) if (q !== w) beep(k, q === C.me() ? {vol: 0.35 * v} : {x: q.x, y: q.y, vol: 0.7 * v}); for (const g of C.items()) beep(k, {x: g.x, y: g.y, vol: 0.7 * v}); };
 
     const A = {
-      set, tick, start, stop, setOut, devices, ICON: icon(), NOICON: icon(true), get state() { return state; }, get why() { return why; }, get dev() { return dev; }, get heard() { return sim || heard; }, get sending() { return tx.size > 0; }, get senders() { return [...tx.keys()]; }, chains, get radios() { return radios; }, get mouths() { return mouths; }, get node() { return dsp; }, get soft() { return !!soft; },
+      said, wires, set, tick, start, stop, setOut, devices, ICON: icon(), NOICON: icon(true), get state() { return state; }, get why() { return why; }, get dev() { return dev; }, get heard() { return sim || heard; }, get sending() { return tx.size > 0; }, get senders() { return [...tx.keys()]; }, chains, get radios() { return radios; }, get mouths() { return mouths; }, get node() { return dsp; }, get soft() { return !!soft; },
       set onChange(f) { onChange = f; }, get canOut() { return !!(global.AudioContext && AudioContext.prototype.setSinkId); },
       turn(on) { set.on = !!on; save(); if (on) start(); else stop(); }, change(k, v) { set[k] = v; save(); if (k === 'nr') { if (dsp && dsp.port) dsp.port.postMessage({nr: v}); if (soft) soft.nr = v; } if ((k === 'mic' || k === 'echo') && state === 'on') start(); if (k === 'out') setOut(v); onChange(); },
       /** the first click or key: on again if it was on last time */

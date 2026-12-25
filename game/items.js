@@ -57,7 +57,9 @@
     burnkit: {name: 'Burn kit', cat: 'Medical', w: 0.4, uses: 3, use: 'dress', part: true, eff: {}, fix: {burn: true}, facts: [['Cures', 'Burns'], ['Doses', '3']], desc: 'Cooling gel and clean film. A burn left open is an infection waiting to happen.'},
     tweezers: {name: 'Tweezers', cat: 'Medical', w: 0.03, use: 'pluck', part: true, keep: true, eff: {}, fix: {shrap: true}, facts: [['Removes', 'Shrapnel'], ['Wear out', 'Never']], desc: 'Splinters out, one by one. You can do it with your fingers. You will wish you had not.'},
     bonegrow: {name: 'Bone regrow syringe', cat: 'Medical', w: 0.06, stack: 2, use: 'inject', time: 1.8, eff: {regrow: 12, pain: 14}, facts: [['Cures', 'Every fracture'], ['Takes', '12 s']], desc: 'Knits broken bones in seconds. You can hear it working.'},
-    defib: {name: 'Defibrillator', cat: 'Medical', w: 1.8, uses: 3, use: 'shock', revive: true, eff: {}, facts: [['Revives', 'Another player'], ['Charges', '3']], desc: 'Brings back a player who has just died. Only works on somebody else.'},
+    defib: {name: 'Defibrillator', cat: 'Medical', w: 1.8, use: 'shock', revive: true, panel: true, keep: true, late: 300, cell2: 0.5, eff: {}, facts: [['Revives', 'Up to 5 min after'], ['Uses', 'Half a battery']], desc: 'Brings somebody back who has died, if you can work it. Turn the knobs until all four values are right, charge it, and shock on the beat. Every shock takes half a battery.'},
+    aed: {name: 'Emergency defib', cat: 'Medical', w: 0.8, use: 'aed', revive: true, keep: true, late: 60, cell2: 1, needs: 'aedmodule', odds: 0.9, back: 18, eff: {}, facts: [['Revives', 'Up to 60 s after'], ['Works', '9 times in 10'], ['Uses', 'A battery']], desc: 'Hold it on somebody who died a moment ago and it does the rest by itself. Needs a defib module and a battery in your bags. The battery is gone afterwards.'},
+    aedmodule: {name: 'Defib module', cat: 'Medical', w: 0.15, desc: 'The part that makes an emergency defib work. It is not used up.', stats: [['For', 'Emergency defib']]},
     grenade: {name: 'Frag grenade', cat: 'Throwable', w: 0.4, stack: 4, boom: 'grenade', desc: 'Pull the pin, hold it as long as you like, let go to throw. Just over three seconds later it is a cloud of splinters. Blows doors in.'},
     impact: {name: 'Impact grenade', cat: 'Throwable', w: 0.35, stack: 4, boom: 'impact', desc: 'Goes off on the first thing it touches: a wall, the ground, a face. Nowhere to run, no time to throw it back. Blows doors in.'},
     smoke: {name: 'Smoke bomb', cat: 'Throwable', w: 0.5, stack: 3, boom: 'smoke', desc: 'Fills a room with thick smoke for fifteen seconds. Zombies lose you in it unless they are right on top of you.'},
@@ -257,6 +259,7 @@
     splint: {verb: 'Splint', ing: 'Splinting', done: 'Used', pose: 'wrap', time: 3.6, rate: 2.6, hold: [0, 0, 0], fx: 'fibres', every: 0.6, colors: ['#ece6d6', '#b98348']},
     drip: {verb: 'Hook up', ing: 'Hooking up', done: 'Used', pose: 'wrap', time: 6, rate: 1.6, hold: [0, 0, 0], fx: null},
     sniff: {verb: 'Sniff', ing: 'Sniffing', done: 'Used', pose: 'mouth', time: 0.8, rate: 5, hold: [0, 0, 0], fx: null},
+    aed: {verb: 'Revive', ing: 'Reviving', done: 'Used', pose: 'wrap', time: 4.4, rate: 1.2, hold: [0, 0, 0], fx: null},
     shock: {verb: 'Revive', ing: 'Reviving', done: 'Used', pose: 'wrap', time: 2.6, rate: 1.2, hold: [0, 0, 0], fx: null},
     dab: {verb: 'Clean', ing: 'Cleaning the wound', done: 'Cleaned with', pose: 'wrap', time: 1.8, rate: 4, hold: [0, 0, 0], fx: 'drips', every: 0.4, colors: ['#dff2f6', '#8fd0e0']},
     dress: {verb: 'Dress', ing: 'Dressing the burn', done: 'Used', pose: 'wrap', time: 3, rate: 2.5, hold: [0, 0, 0], fx: 'fibres', every: 0.6, colors: ['#ece6d6', '#cfe6ea']},
@@ -275,7 +278,7 @@
     buildhammer: {a: [-35, -50, -50], grip: [2, 4]}, planks: {a: [0, 0, 0], grip: [6, 2]}, nails: {a: [0, 0, 0], grip: [4, 3]}, cloth: {a: [0, 0, 0], grip: [4, 1]}, wire: {a: [0, 0, 0], grip: [4, 1]},
     flashlight: {a: [15, 70, 110], grip: [3, 2]}, battery: {a: [0, 60, 90], grip: [2, 1]}, torch: {a: [-68, -80, -80], grip: [5, 3]},
     bottle: {a: [90, 90, 90], grip: [6, 2]}, beer: {a: [90, 90, 90], grip: [7, 2]}, grenade: {a: [-70, -70, -70], grip: [4, 4]}, impact: {a: [-70, -70, -70], grip: [5, 3]}, smoke: {a: [-80, -80, -80], grip: [4, 3]}, flashbang: {a: [-80, -80, -80], grip: [4, 3]}, molotov: {a: [0, 0, 0], grip: [2, 6]}, incendiary: {a: [0, 0, 0], grip: [3, 6]}, sporebomb: {a: [0, 0, 0], grip: [3, 6]}, bonegrow: {a: [20, 70, 110], grip: [3, 1]}, tweezers: {a: [20, 70, 110], grip: [2, 1]}, antiseptic: {a: [0, 0, 0], grip: [3, 4]}, dynamite: {a: [-75, -80, -80], grip: [3, 4]},
-    medkit: {a: [0, 0, 0], grip: [5, 1]}, defib: {a: [0, 0, 0], grip: [5, 1]}, morphine: {a: [20, 70, 110], grip: [3, 1]}, syringe: {a: [20, 70, 110], grip: [3, 1]},
+    medkit: {a: [0, 0, 0], grip: [5, 1]}, defib: {a: [0, 0, 0], grip: [5, 1]}, aed: {a: [0, 0, 0], grip: [4, 1]}, aedmodule: {a: [0, 0, 0], grip: [3, 1]}, morphine: {a: [20, 70, 110], grip: [3, 1]}, syringe: {a: [20, 70, 110], grip: [3, 1]},
     rope: {a: [0, 0, 0], grip: [4, 1]}, hikingpack: {a: [0, 0, 0], grip: [5, 1]}, daypack: {a: [0, 0, 0], grip: [4, 1]}, slingbag: {a: [0, 0, 0], grip: [3, 1]}, drawbag: {a: [0, 0, 0], grip: [4, 1]}, medbag: {a: [0, 0, 0], grip: [5, 1]}, basket: {a: [0, 0, 0], grip: [5, 1]}, assaultpack: {a: [0, 0, 0], grip: [5, 1]}, duffel: {a: [0, 0, 0], grip: [6, 1]}, rucksack: {a: [0, 0, 0], grip: [6, 1]}, expedition: {a: [0, 0, 0], grip: [6, 1]},
   };
   // melee weapons (melee.js): what they are, and how one lies in the hand of the figure in the inventory
@@ -313,7 +316,7 @@
   const AMMO = {};
   for (const [key, d] of Object.entries(DEFS)) if (d.cal && !d.mag) AMMO[d.cal] = key;
 
-  let uid = 1;
+  let uid = 1; const ids = n => { uid = Math.max(uid, n); };          // (every computer counts from somewhere else)
   function make(key, n = 1) {
     const d = DEFS[key];
     if (!d) throw new Error('unknown item ' + key);
@@ -539,6 +542,8 @@
       return got;
     }
     /** how many of an item you carry (not what is in an open chest) */
+    /** take this very thing out, wherever it is */
+    lose(it) { if (this.hand === it) this.hand = null; for (const k in this.wear) if (this.wear[k] === it) this.wear[k] = null; for (const c of this.containers()) { const i = c.slots.indexOf(it); if (i >= 0) c.slots[i] = null; } this.ver++; }
     count(key) { let n = 0; const see = it => { if (it && it.key === key) n += it.n; }; see(this.hand); for (const c of this.containers()) if (!c.box) c.slots.forEach(see); return n; }
     /** use up n of an item; false if you haven't got that many */
     spend(key, n) {
@@ -568,5 +573,5 @@
     }
   }
 
-  global.Inv = {GUARD, GUARD_NAME, DEFS, SETS, PIECES, SLOTS, CARRY, USES, HOLD, AMMO, batteryWord, make, def, magIs, isEmpty, itemWeight, Inventory};
+  global.Inv = {ids, GUARD, GUARD_NAME, DEFS, SETS, PIECES, SLOTS, CARRY, USES, HOLD, AMMO, batteryWord, make, def, magIs, isEmpty, itemWeight, Inventory};
 })(typeof window !== 'undefined' ? window : globalThis);

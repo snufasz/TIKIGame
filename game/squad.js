@@ -404,7 +404,7 @@
     /** nothing going on, and a trap right there: somebody who knows how takes it apart. True while at it */
     function defuse(b, foe, beast) {
       const w = b.w; if (w.use && w.use.at) { if (foe || beast) { C.cancelUse(); return false; } stop(b); C.trigger(false); return true; } if (foe || beast || b.skill < 0.55 || !w.wary || !w.wary.size || now < (b.defT || 0) || lead && now - lead.t < 3) return false;
-      b.defT = now + 1; for (const p of C.works.list) if (p.D.trap && p.st !== 'sprung' && p.st !== 'bloody' && w.wary.has(p.id) && Math.hypot(p.x - w.x, p.y - w.y) < 34 && !men.some(m => m !== b && m.w.use && m.w.use.at)) { stop(b); C.trigger(false); if (C.handWork(p.x, p.y, 2.4, 'trapset', () => { if (!p.dead) C.works._gone(p); })) return true; }
+      b.defT = now + 1; for (const p of C.works.list) if (p.D.trap && p.st !== 'sprung' && p.st !== 'bloody' && w.wary.has(p.id) && Math.hypot(p.x - w.x, p.y - w.y) < 34 && !men.some(m => m !== b && m.w.use && m.w.use.at)) { stop(b); C.trigger(false); if (C.handWork(p.x, p.y, 2.4, 'trapset', () => { if (!p.dead) C.works.undo(p); })) return true; }
       return false;
     }
     /** holding a house with time to spare: boards over the windows nobody shoots out of, planks across the locked doors. They bring enough for a few */

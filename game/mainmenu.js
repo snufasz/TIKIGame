@@ -21,7 +21,7 @@
 .mm-of{display:flex;align-items:center;gap:4px;flex:none}.mm-of b{font-weight:400;min-width:330px;text-align:center;color:#f2d99a}.mm-of button{padding:6px 14px;color:#f2b33d}.mm-of button:hover{color:#15180f;background:#f2b33d}.mm-row input[type=range]{width:360px;accent-color:#f2b33d;cursor:pointer}.mm-row output{width:70px;text-align:right;color:#f2d99a}
 .mm-rows>button{min-height:54px;padding:0 14px;background:rgba(21,24,15,.34)}.mm-rows>button:hover,.mm-rows>button.at,.mm-list button:hover,.mm-list button.at{color:#15180f;background:#f2b33d}
 .mm-more::after{content:'>';float:right;color:#f2b33d}.mm-more:hover::after,.mm-more.at::after{color:#15180f}
-.mm-row input[type=text]{width:330px;box-sizing:border-box;font:400 26px/1.2 Silkscreen,monospace;color:#f2d99a;background:#15180f;border:3px solid #4a5038;padding:6px 12px;text-align:center}.mm-row input[type=text]:focus{outline:0;border-color:#f2b33d}.mm-row.note{color:#b9b498;min-height:40px;font-size:22px}
+.mm-row input[type=text]{width:330px;box-sizing:border-box;font:400 26px/1.2 Silkscreen,monospace;color:#f2d99a;background:#15180f;border:3px solid #4a5038;padding:6px 12px;text-align:center}.mm-row input.wide{width:470px;text-transform:none}.mm-row input[type=text]:focus{outline:0;border-color:#f2b33d}.mm-row.note{color:#b9b498;min-height:40px;font-size:22px}
 .mm-who{display:flex;gap:40px;min-height:0}.mm-who canvas{width:440px;height:550px;image-rendering:pixelated;background:#20251a;border:4px solid #15180f;flex:none;cursor:ew-resize}.mm-who .mm-rows{flex:1}.mm-who .mm-of b{min-width:0;width:264px;font-size:24px}.mm-who .mm-row{gap:8px}.mm-sw{display:grid;grid-template-columns:repeat(9,1fr);gap:8px;margin:2px 0 18px}.mm-sw button{height:50px;padding:0;border:4px solid #15180f}.mm-sw button:hover,.mm-sw button.at{border-color:#e8e2c8}.mm-sw button[aria-pressed=true]{border-color:#f2b33d}
 .mm-book{display:flex;gap:30px;min-height:0;flex:1}.mm-list{width:390px;flex:none;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#6b6f55 transparent;display:flex;flex-direction:column}.mm-list button{font-size:20px;padding:7px 10px}.mm-list button[aria-pressed=true]:not(.at):not(:hover){color:#f2b33d}.mm-text{flex:1;min-width:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#6b6f55 transparent;font:400 25px/1.5 Rubik,"Segoe UI",system-ui,sans-serif;letter-spacing:0;color:#ddd7bd;padding-right:12px;overflow-wrap:anywhere}.mm-text h3{margin:0 0 12px;font:700 32px/1.1 Silkscreen,monospace;color:#f0ead2}.mm-text p{margin:0 0 14px}.mm-text b{color:#f2d99a;font-weight:500}.mm-text dl{margin:0;display:block}.mm-text dl div{display:block;margin:0 0 9px}.mm-text dl dt{font:inherit;color:#f2d99a}.mm-text dl dd{margin:0;color:#b9b498;font-size:22px}
 .mm-foot{position:absolute;left:calc(40px - var(--ox,0px));bottom:calc(30px - var(--oy,0px));font-size:19px;color:#b9b2c0}.mm.sub .mm-foot{display:none}.mm-box{color:#e8e2c8;font:400 22px/1.35 Silkscreen,monospace;overflow-y:auto;scrollbar-width:thin;scrollbar-color:#6b6f55 transparent}.mm-box .vc-h{display:none}.mm-box .vc-box{position:static;width:620px;max-height:none;background:none;padding:0;font:inherit;gap:16px}`;
@@ -33,7 +33,7 @@
     /** everything the keys can stand on, in order */
     const spot = (e, o) => { spots.push({e, ...o}); const n = spots.length - 1; e.addEventListener('pointerenter', () => mark(n, true)); return e; };
     function mark(n, quiet) { if (n === at) return; at = n; spots.forEach((s, i) => s.e.classList.toggle('at', i === n)); const s = spots[n]; if (s && !quiet) { s.e.scrollIntoView && s.e.scrollIntoView({block: 'nearest'}); snd('tick'); } }
-    const pages = () => [first ? ['play', 'Play'] : ['resume', 'Resume'], ['character', 'Character'], ['settings', 'Settings'], ['guide', 'Guide'], ...(first ? [] : [['leave', 'Main menu']]), ...(first && A.quit ? [['quit', 'Quit']] : [])], NAMES = {play: 'New game'}, TABS = [['game', 'Game'], ['video', 'Video'], ['sound', 'Sound'], ...(A.voice ? [['voice', 'Voice chat']] : []), ['keys', 'Keys']], isTab = k => TABS.some(t => t[0] === k);
+    const pages = () => [...(first ? !A.online || A.online() ? [['play', 'Play']] : [] : [['resume', 'Resume']]), ...(first && A.alone && A.alone() ? [['new', 'New game']] : []), ['character', 'Character'], ['settings', 'Settings'], ['guide', 'Guide'], ...(first ? [] : [['leave', A.linked && A.linked() ? 'Leave server' : 'Main menu']]), ...(first && A.quit ? [['quit', 'Quit']] : [])], NAMES = {play: 'Join a server', new: 'New game'}, TABS = [['game', 'Game'], ['video', 'Video'], ['sound', 'Sound'], ...(A.voice ? [['voice', 'Voice chat']] : []), ['keys', 'Keys']], isTab = k => TABS.some(t => t[0] === k);
     function button(text, f, cls) { const b = el('button', cls || '', text); b.type = 'button'; b.tabIndex = -1; b.addEventListener('click', () => { snd('click'); f(); }); return b; }
     function rows(L, into) {
       const box = el('div', 'mm-rows'); into.append(box); for (const q of L) {
@@ -42,12 +42,19 @@
         const r = el('div', 'mm-row'), show = () => { if (q.bar) { inp.value = q.get(); out.textContent = String(q.get()); } else if (q.of) val.textContent = (q.of.find(v => v[0] === q.get()) || q.of[0])[1]; }; let inp, out, val; r.append(el('span', '', q.t));
         if (q.of) { const step = d => { const i = q.of.findIndex(v => v[0] === q.get()); q.set(q.of[((i < 0 ? 0 : i) + d + q.of.length) % q.of.length][0]); show(); snd('tick'); }, o = el('div', 'mm-of'); val = el('b'); o.append(button('<', () => step(-1)), val, button('>', () => step(1))); r.append(o); spot(r, {go: () => step(1), step}); q.show = show; }
         else if (q.bar) { inp = el('input'); inp.type = 'range'; [inp.min, inp.max, inp.step] = q.bar; inp.tabIndex = -1; out = el('output'); inp.setAttribute('aria-label', q.t); inp.addEventListener('input', () => { q.set(+inp.value); out.textContent = inp.value; }); const heard = () => q.try ? q.try() : snd('tick'); inp.addEventListener('change', () => { heard(); root.focus(); }); r.append(inp, out); spot(r, {step: d => { q.set(Math.max(q.bar[0], Math.min(q.bar[1], q.get() + d * q.bar[2]))); show(); heard(); }}); }
-        else if (q.type) { inp = el('input'); inp.type = 'text'; inp.value = q.get(); inp.placeholder = q.type; inp.maxLength = q.max || 12; inp.setAttribute('aria-label', q.t); inp.addEventListener('input', () => q.set(inp.value)); r.append(inp); spot(r, {go: () => inp.focus()}); }
+        else if (q.type) { inp = el('input'); inp.type = 'text'; inp.value = q.get(); inp.placeholder = q.type; inp.maxLength = q.max || 12; inp.setAttribute('aria-label', q.t); if (q.wide) inp.classList.add('wide'); inp.addEventListener('input', () => q.set(inp.value)); if (q.enter) inp.addEventListener('keydown', e => { if (e.key === 'Enter') q.enter(); }); r.append(inp); spot(r, {go: () => inp.focus()}); }
         show(); box.append(r);
       } return box;
     }
     const PAGE = {
-      play() { rows(A.play(), page); const b = button('Start', () => { if (busy) return; busy = true; b.textContent = 'Loading'; setTimeout(() => { try { A.start(); } finally { busy = false; } first = false; close(); }, 40); }, 'mm-big mm-go'); end.append(spot(b, {go: () => b.click()})); },
+      /** a code or an address, and the servers you were on */
+      play() {
+        const J = A.join, go2 = async w => { if (busy) return; busy = true; J.said = ''; b.textContent = 'Joining'; try { await J.go(w, t => { J.said = t; }); J.said = ''; first = false; busy = false; close(); } catch (e) { J.said = e && e.message || String(e); snd('deny'); } busy = false; b.textContent = 'Join'; };
+        rows([{t: 'Your name', type: 'Player', max: 16, wide: true, get: J.name, set: J.setName}, {t: 'Join code or address', type: 'ABCD-EFGH', max: 60, wide: true, get: J.where, set: J.setWhere, enter: () => go2(J.where())}, {note: true, t: J.said || ' ', live: () => J.said || ' '}], page);
+        const L = J.known(); if (L.length) { page.append(el('div', 'mm-row plain', 'Servers you were on')); rows(L.map(q => ({t: q.name || q.where, do: () => { J.setWhere(q.where); go2(q.where); }, more: true})), page); }
+        const b = button('Join', () => go2(J.where()), 'mm-big mm-go'); end.append(spot(b, {go: () => b.click()}));
+      },
+      new() { rows(A.play(), page); const b = button('Start', () => { if (busy) return; busy = true; b.textContent = 'Loading'; setTimeout(() => { try { A.start(); } finally { busy = false; } first = false; close(); }, 40); }, 'mm-big mm-go'); end.append(spot(b, {go: () => b.click()})); },
       character() {
         const box = el('div', 'mm-who'), c = el('canvas'), side = el('div', 'mm-rows'); c.width = 40; c.height = 50; box.append(c, side); page.append(box); const q = A.look, sw = el('div', 'mm-sw'), R = [];
         side.append(el('div', 'mm-row plain', 'Skin')); A.skins.forEach(([k, n, col]) => { const b = button('', () => { A.setLook({skin: k}); [...sw.children].forEach(x => x.setAttribute('aria-pressed', x === b)); }); b.style.background = col; b.title = n; b.setAttribute('aria-label', n); b.setAttribute('aria-pressed', q().skin === k); sw.append(spot(b, {go: () => b.click(), wide: 9})); }); side.append(sw);
@@ -67,7 +74,7 @@
         const set = isTab(k); head.textContent = set ? 'Settings' : NAMES[k] || k[0].toUpperCase() + k.slice(1); tabs.hidden = !set; if (set) { tabAt = k; for (const [p, n] of TABS) { const b = button(n, () => go(p)); b.setAttribute('aria-pressed', p === k); tabs.append(spot(b, {go: () => b.click(), tab: p})); } n0 = spots.length; }
         const b = button('Back', () => go(''), 'mm-big'); end.append(b); PAGE[k](); spot(b, {go: () => b.click()});
       }
-      at = -1; mark(k === 'play' ? spots.findIndex(s => s.e.classList.contains('mm-go')) : n0, true); foot.textContent = A.foot();
+      at = -1; mark(k === 'play' || k === 'new' ? spots.findIndex(s => s.e.classList.contains('mm-go')) : n0, true); foot.textContent = A.foot();
     }
     let tabAt = 'game'; const theme = fade => { if (A.music) A.music.play('theme', {loop: true, fade}); };
     // ---- the studio's few seconds, before the first screen the first time. Any key or a click and it's over
@@ -89,6 +96,8 @@
     }, true);
     for (const t of ['keyup', 'keypress']) addEventListener(t, e => { if (on && !A.busy() && !/^F\d+$/.test(e.key)) e.stopImmediatePropagation(); }, true);
     return {el: root, get on() { return on; }, get first() { return first; }, set first(v) { first = v; }, get page() { return cur; }, open, close, go, sign() { foot.textContent = A.foot(); }, toggle() { on ? close() : open(); },
+      /** back to the first screen from wherever you are */
+      leave() { first = true; if (!on) open(); A.leave(); go(''); theme(1.5); },
       /** every frame while it's open */
       get covers() { return on && first && !!art; },
       startIntro, get intro() { return !!show; },

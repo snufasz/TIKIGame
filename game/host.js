@@ -1,0 +1,59 @@
+/*
+ * host.js — a server: the ordinary game with nobody at it, that others come into (sync.js says how, net.js how they get here).
+ * It has its own clock, keeps the world on disk, and knows who may do what. What you see of it is serverui.js.
+ *
+ *   const H = Host.create({world: Game.world, NET, frame: dt => ..., store: {load(name), save(name, text)}, ask: {listen(port, cb), ...}, version})
+ *   await H.start({name, max, place, size, zombies, ...})      H.run('spawn zombie 5')      H.stop()
+ */
+(function (global) {
+  'use strict';
+  const FIRST = {name: 'Tiki server', max: 12, place: 'city', size: 'small', decor: 100, router: false, seed: '', time: 'day', sky: 'clear', zombies: 40, foes: 0, port: 27115};
+  function create(A) {
+    const G = A.world, N = A.NET, H = {log: [], on: false, code: '', status: '', conf: {...FIRST}, people: {}, players: N.players, changed: () => {}, FIRST}; let link = null, timer = 0, last = 0, saveT = 0, owe = 0;
+    const note = t => { H.log.push([Date.now(), t]); if (H.log.length > 400) H.log.shift(); if (H.logged) H.logged(t); }, who = key => H.people[key] || (H.people[key] = {name: '', admin: false, ban: false, at: null}); H.note = note;
+    const read = async n => { try { return JSON.parse(await A.store.load(n) || 'null'); } catch (e) { note('Could not read ' + n + ': ' + e.message); return null; } };
+    H.load = async () => { Object.assign(H.conf, await read('server') || {}); H.people = await read('players') || {}; H.has = !!(await read('world')); return H; };
+    const keepConf = () => A.store.save('server', JSON.stringify(H.conf)), keepPeople = () => A.store.save('players', JSON.stringify(H.people)); H.keepConf = keepConf;
+    /** everything as it is now, on disk */
+    H.save = async () => { if (!H.on) return; for (const P of H.players.values()) if (P.in) who(P.key).at = N.savedOf(P); const W = {v: 1, map: G.mapNow(), light: G.light(), sky: G.skyState(), items: G.itemsOut(), doors: G.doorsOut(), works: G.worksOut(), boxes: G.boxesOut(), zeds: G.zedsOut()}; await A.store.save('world', JSON.stringify(W)); await keepPeople(); };
+    const run = t => G.runHere(t);
+    async function world(fresh) {
+      const W = fresh ? null : await read('world'), C = H.conf; if (W && W.map) { try { G.goMap(W.map); G.clearAll(); G.setEnv({light: W.light, sky: W.sky || []}); G.worksIn(W.works || {}); G.boxesIn(W.boxes || []); G.doorsIn(W.doors); G.itemsIn((W.items || []).map(q => ({...q, n: N.itemId()}))); G.zedsIn(W.zeds || []); note('The world is as it was left'); return; } catch (e) { note('The saved world could not be used: ' + e.message); } }
+      if (C.place === 'arena') run('map arena'); else { G.decor(+C.decor); run(`map ${C.place} ${C.size}` + (/^\d+$/.test(C.seed) ? ' ' + C.seed : '')); } G.clearAll(); run('light ' + C.time); run(C.sky === 'clear' ? 'weather clear' : `weather ${C.sky} 80`); for (const k in H.people) if (H.people[k].at) { const at = H.people[k].at; at.x = at.y = null; } if (+C.zombies) scatter(+C.zombies); if (+C.foes) run('spawn enemy ' + C.foes); note('A new world: ' + C.place + (C.place === 'arena' ? '' : ', ' + C.size));
+    }
+    /** zombies all over the place, not on top of whoever comes in */
+    function scatter(n) { const L = []; for (let k = 0; k < n * 6 && L.length < n; k++) { const p = G.anywhere(); if (p) L.push([p[0], p[1], Math.random() * 4 | 0, 0, 1]); } G.zedsIn(L); }
+    H.start = async (fresh, o = {}) => {
+      if (H.on) return; await keepConf(); const C = H.conf; H.status = 'Making the world'; H.changed(); await new Promise(r => setTimeout(r, 30));
+      N.serve({v: A.version(), id: () => C.id, max: Math.max(2, Math.min(12, +C.max || 12)), name: C.name, log: note, changed: () => { H.changed(); keepPeople(); }, isAdmin: k => !!(H.people[k] && H.people[k].admin), banned: k => !!(H.people[k] && H.people[k].ban), saved: k => H.people[k] && H.people[k].at || null, keep: (k, d) => { const p = who(k); p.name = d.name; p.at = d; }, run: command});
+      await world(fresh); if (!C.id) { C.id = global.Net.newCode().toLowerCase() + global.Net.newCode().toLowerCase(); } if (!C.code) C.code = global.Net.newCode(); await keepConf(); C.running = true; await keepConf(); H.on = true; H.has = true; last = performance.now(); timer = setInterval(turn, 8); saveT = 60;
+      link = global.Net.host({code: C.code, info: () => ({v: A.version(), name: C.name, id: C.id, n: H.players.size, max: +C.max}), direct: () => H.direct || '', on: {open: c => N.arrive(c), status: t => { H.status = t; H.changed(); }}}); H.code = link.code; if (A.listen) try { H.direct = await A.listen(+C.port || 27115, c => N.arrive(c), note, !!C.router); } catch (e) { note('Nobody can join by address: ' + e.message); } H.changed(); note('Join code ' + H.code);
+    };
+    /** the server's clock: steps of a sixtieth, never more than a few at once */
+    function turn() { const t = performance.now(), gap = Math.min(200, t - last); last = t; owe += gap; let n = 0; while (owe >= 16 && n++ < 6) { const dt = Math.min(0.04, owe > 80 ? 0.033 : 0.0167); owe -= dt * 1000; const t1 = H.meter ? performance.now() : 0; try { A.frame(dt); if (H.meter) H.meter(performance.now() - t1); } catch (e) { H.err = e; if (!H.said || t - H.said > 5000) { H.said = t; note('Something went wrong: ' + e.message); console.error(e.stack); } } } if (owe > 200) owe = 0; if ((saveT -= gap / 1000) <= 0) { saveT = 60; H.save(); } }
+    /** quit: the program is closing, and it's to go on by itself when it's opened again */
+    H.stop = async quit => { if (!H.on) return; await H.save(); H.conf.running = !!quit; await keepConf(); H.on = false; clearInterval(timer); if (link) link.close(); N.leave(); await new Promise(r => setTimeout(r, 300)); /* (so that everybody hears why) */ if (A.unlisten) A.unlisten(); H.code = ''; H.status = ''; note('Stopped'); H.changed(); };
+    H.newCode = async () => { H.conf.code = global.Net.newCode(); await keepConf(); if (link) { link.close(); const C = H.conf; link = global.Net.host({code: C.code, info: () => ({v: A.version(), name: C.name, id: C.id, n: H.players.size, max: +C.max}), direct: () => H.direct || '', on: {open: c => N.arrive(c), status: t => { H.status = t; H.changed(); }}}); H.code = link.code; H.changed(); } };
+    // ================================================================ commands: typed here, or by an admin in the game (P)
+    const find = t => { t = String(t || '').trim().toLowerCase(); const L = [...H.players.values()].filter(p => p.in), one = L.find(p => p.name.toLowerCase() === t), some = L.filter(p => p.name.toLowerCase().startsWith(t)); return one ? {p: one} : !t ? {no: 'Who?'} : some.length === 1 ? {p: some[0]} : {no: some.length ? 'Which one: ' + some.map(p => p.name).join(', ') : `Nobody here called ${t}.`}; };
+    const known = t => { t = String(t || '').trim().toLowerCase(); return Object.keys(H.people).filter(k => H.people[k].name.toLowerCase() === t); };
+    const OWN = {
+      respawn(t, P) { const raise = p => { if (!(p.w.down && p.w.down.dead)) return false; N.toOne(p, ['rs', G.spawnPoint()]); return true; }; if (/^all$/i.test(t)) { const n = [...H.players.values()].filter(p => p.in && raise(p)).length; return n ? n + (n > 1 ? ' players' : ' player') + ' back' : 'Nobody is dead.'; } if ((!t || /^me$/i.test(t)) && P) return raise(P) ? 'Back again' : 'You are not dead.'; const f = find(t); return f.no || (raise(f.p) ? f.p.name + ' is back' : f.p.name + ' is not dead.'); },
+      kick(t) { const f = find(t); if (f.no) return f.no; f.p.conn.close('sent away'); return f.p.name + ' was sent away'; },
+      ban(t) { const f = find(t); if (f.no) return f.no; const q = who(f.p.key); q.ban = true; q.name = f.p.name; q.admin = false; f.p.conn.close('sent away for good'); keepPeople(); return f.p.name + ' is not let in any more'; },
+      unban(t) { const L = known(t).filter(k => H.people[k].ban); if (!L.length) return `${t || 'Nobody'} is not banned.`; for (const k of L) H.people[k].ban = false; keepPeople(); return t + ' is let in again'; },
+      admin(t) { const f = find(t); if (f.no) return f.no; who(f.p.key).admin = f.p.admin = true; who(f.p.key).name = f.p.name; N.toOne(f.p, ['adm', 1]); keepPeople(); H.changed(); return f.p.name + ' is an admin now'; },
+      unadmin(t) { const L = known(t); for (const k of L) H.people[k].admin = false; const f = find(t); if (f.p) { who(f.p.key).admin = f.p.admin = false; N.toOne(f.p, ['adm', 0]); } keepPeople(); H.changed(); return f.p || L.length ? (f.p ? f.p.name : t) + ' is not an admin any more' : f.no; },
+      players: () => [...H.players.values()].filter(p => p.in).map(p => p.name + (p.admin ? ' (admin)' : '') + (p.w.down && p.w.down.dead ? ', dead' : '')).join('\n') || 'Nobody is here.',
+    };
+    /** one line, or several with ; between them. P: the player who typed it (nobody: whoever sits at the server) */
+    function command(text, P) {
+      const out = []; for (const line of String(text).split(';')) {
+        const m = /^\s*(\S+)\s*(.*?)\s*$/.exec(line); if (!m) continue; const n = m[1].toLowerCase(); if (n === 'give' && !P) { out.push('Give is for players: use spawn.'); continue; } if (OWN[n]) { out.push(OWN[n](m[2], P)); continue; }
+        const near = P ? P.w : [...H.players.values()].map(p => p.w).find(w => w && !(w.down && w.down.dead)) || G.ME; out.push(N.world(() => G.as(near, () => run(line)))); if (/^(clear|remove)$/.test(n)) N.itemsAgain(n === 'clear' || /zomb/i.test(m[2])); H.changed();
+      } return out.filter(Boolean).join('\n');
+    }
+    H.run = (t, P) => command(t, P); H.OWN = OWN; H.find = find; return H;
+  }
+  global.Host = {create, FIRST};
+})(typeof window !== 'undefined' ? window : globalThis);

@@ -36,7 +36,7 @@
     const ui = api.ui, space = ui.space, root = ui.root, who = () => st.who || api.who(), H = global.Health, snd = api.snd || (() => {});
     const st = {who: null, mode: null, hot: null, px: 960, py: 540, moved: 0, tabAt: 0, tabHeld: false, sig: '', dead: null, t: 0, press: false};
     const wheel = el('div', 'hw-wrap', '<div class="hw-ring"><button data-seg="health">HEALTH</button><button data-seg="inv">INVENTORY</button><button data-seg="gun" hidden>ATTACHMENTS</button></div>');
-    const dim = el('div', 'hp-dim'), panel = el('div', 'hp-panel iv-weave'), grave = el('div', 'hp-dead', '<h1>YOU DIED</h1><p>SPACE TO RESPAWN</p>');
+    const dim = el('div', 'hp-dim'), panel = el('div', 'hp-panel iv-weave'), grave = el('div', 'hp-dead', '<h1>YOU DIED</h1><p></p>');
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Health');
     const gx = global.GunUI ? global.GunUI.create({ui, inv: () => api.inv(), snd, drop: it => api.drop(it)}) : null;
     const bx = global.BuildUI && api.build ? global.BuildUI.create(Object.assign({ui, inv: () => api.inv(), snd}, api.build)) : null;
@@ -135,7 +135,6 @@ const F = api.figure;
     const search = () => { const w = st.who; if (!w || !api.canSearch(w)) return; close(true); api.search(w); };
     panel.addEventListener('click', ev => { if (ev.target.closest('[data-search]')) { search(); return; } const m = ev.target.closest('[data-med]'); if (m) { const M = meds().find(q => q[0] === m.dataset.med); if (!M || !(M[0] === 'wash' ? api.wash(M[1], st.who) : api.heal(M[1], null, st.who))) snd('uideny'); return; } const b = ev.target.closest('[data-cure]'); if (!b) return; const I = st.rows[+b.dataset.cure], c = I && cureFor(I); if (!c) { snd('uideny'); return; } const part = I.p || null;
       const ok = c[0].startsWith('hand:') ? api.hands(c[0].slice(5), part, st.who) : c[0] === 'wash' ? api.wash(have('bottle').place, st.who) : api.heal(have(c[0]).place, part, st.who); if (!ok) snd('uideny'); });
-    grave.addEventListener('pointerdown', ev => { ev.preventDefault(); if (menu.canRespawn()) api.respawn(); });
 
     const menu = {
       get open() { return !!st.mode; }, get mode() { return st.mode; }, get dead() { return !!st.dead; }, _state: st, openHealth, openGun, openBuild, close, pick,
@@ -154,10 +153,12 @@ const F = api.figure;
       },
       died() { close(true); if (ui.invOpen) ui.close(); st.dead = {t: 0}; grave.hidden = false; grave.classList.remove('ready'); },
       alive() { st.dead = null; grave.hidden = true; },
-      canRespawn: () => !!st.dead && st.dead.t > 1.6,
+      deadFor: () => st.dead ? st.dead.t : 0, canRespawn: () => false,
+      /** what you're looking at while you're dead: somebody (his name), yourself (null), or nothing in particular ('': flying about) */
+      lookingOn(name, fly, n) { if (!st.dead) return; const t = name === null ? n ? '' : 'F: FREE CAMERA' : fly ? 'F: BACK' : name.toUpperCase() + (n > 1 ? '   CLICK: SOMEBODY ELSE' : '') + '   F: FREE CAMERA', p = grave.lastChild; if (p.textContent !== t) p.textContent = t; grave.classList.toggle('on', !!fly || name !== null); },
       update(dt) {
         st.t += dt;
-        if (st.dead) { st.dead.t += dt; if (menu.canRespawn()) grave.classList.add('ready'); }
+        if (st.dead) { st.dead.t += dt; if (st.dead.t > 1.6) grave.classList.add('ready'); }
         if (st.mode === 'health' && st.who && !api.inReach(st.who)) close(); if (st.mode === 'gun' && !gx.update()) close(); if (st.mode === 'build') bx.update();
         if (st.mode === 'health') { const s = sig(); if (s !== st.sig && !st.press) { st.sig = s; build(); } drawFigure(fg, F, who(), st.t); drawHeart(dt); }
       },

@@ -51,9 +51,9 @@
 .iv-shove.wait .iv-key{color:#e2dcc4;border-color:#8a6a2a}
 
 /* ---- death */
-.hp-dead{position:absolute;inset:calc(var(--oy,0px)*-1) calc(var(--ox,0px)*-1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;pointer-events:auto;cursor:default;color:#fff;font-family:Silkscreen,monospace}
+.hp-dead{position:absolute;inset:calc(var(--oy,0px)*-1) calc(var(--ox,0px)*-1);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:30px;pointer-events:none;color:#fff;font-family:Silkscreen,monospace}
 .hp-dead h1{margin:0;font:700 120px/1 Silkscreen,monospace}
-.hp-dead p{margin:0;font-size:26px;visibility:hidden}.hp-dead.ready p{visibility:visible}
+.hp-dead p{margin:0;font-size:26px;visibility:hidden}.hp-dead.ready p{visibility:visible}.hp-dead.on{justify-content:flex-end}.hp-dead.on h1{display:none}.hp-dead.on p{margin-bottom:46px;text-shadow:0 3px 0 #000,3px 0 0 #000,-3px 0 0 #000,0 -3px 0 #000}
 /* the key on a door, and its small circle menu (doorui.js) */
 .dr-key[hidden],.dr-ring[hidden]{display:none}
 .dr-key{position:absolute;transform:translate(-50%,-50%);background:#000;color:#fff;border-color:#fff;font-family:Silkscreen,monospace;font-size:18px;pointer-events:none}

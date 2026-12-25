@@ -21,7 +21,7 @@
     box.hidden = true; box.setAttribute('role', 'dialog'); box.setAttribute('aria-label', 'Console'); log.setAttribute('aria-live', 'polite'); field.append(ghost, inp); row.append(el('span', '', '>'), field); ghost.setAttribute('aria-hidden', 'true'); box.append(log, row, sug); screen.append(box);
     Object.assign(inp, {type: 'text', spellcheck: false, autocomplete: 'off'}); inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('aria-label', 'Command');
     for (const t of ['pointerdown', 'pointerup', 'pointermove', 'wheel', 'contextmenu', 'keyup', 'click']) box.addEventListener(t, e => e.stopPropagation());
-    const say = (t, c) => { for (const s of String(t).split('\n')) log.append(el('div', c || '', s)); while (log.childElementCount > 300) log.firstChild.remove(); log.scrollTop = 1e9; };
+    let hears = null; const say = (t, c) => { if (hears) { hears.push(String(t)); return; }  for (const s of String(t).split('\n')) log.append(el('div', c || '', s)); while (log.childElementCount > 300) log.firstChild.remove(); log.scrollTop = 1e9; };
     /** a line in the log with buttons on it: rows [{text, note, acts: [[label, command]]}]. A button runs its command and says how it went on the same line */
     function rows(R) {
       const g = el('div', 'con-list'); for (const q of R) { if (q.head) { g.append(el('div', 'con-head', q.head)); continue; } const r = el('div', 'con-item'), n = el('span', 'con-note', q.note || ''); r.append(el('b', '', q.text), n);
@@ -47,6 +47,7 @@
     function one(line) {
       const W = line.trim().split(/\s+/); if (!W[0]) return; const n = W.shift().toLowerCase(); let c = CMD.get(n); if (!c) { const f = find([...CMD.keys()], n); if (f.many) { say('Which one: ' + f.many.join(', '), 'bad'); return; } c = f.hit && CMD.get(f.hit); }
       if (!c) { say(`No command called ${n}. Type help for the list.`, 'bad'); return; }
+      if (api.gate) { const g = api.gate(c.name, c.name + ' ' + line.trim().slice(n.length).trim()); if (g !== undefined) { if (g && g.bad) say(g.bad, 'bad'); else if (g) say(g); return; } }
       try { const r = c.run(W, line.trim().slice(n.length).trim()); if (r && r.bad) say(r.bad, 'bad'); else if (r) say(r); } catch (e) { say('That went wrong: ' + (e && e.message || e), 'bad'); }
     }
     const run = line => { for (const q of /^\s*bind\s/i.test(line) ? [line] : line.split(';')) one(q); };
@@ -59,9 +60,11 @@
       if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); if (!past.length) return; at = Math.max(0, Math.min(past.length, at + (k === 'ArrowUp' ? -1 : 1))); inp.value = past[at] || ''; pick = 0; fits(); }
       if (k === 'PageUp' || k === 'PageDown') { e.preventDefault(); log.scrollTop += (k === 'PageUp' ? -1 : 1) * log.clientHeight * 0.8; }
     });
-    function open() { if (on) return; on = true; box.hidden = false; const h = screen.clientHeight || 540; show = h < 700 ? 4 : 8; box.style.setProperty('--log', Math.round(Math.min(320, h * 0.24)) + 'px'); box.style.setProperty('--tall', Math.round(h * 0.72) + 'px'); if (!log.childElementCount) say('Type help for the list of commands. Tab fills in, Esc closes.'); inp.value = ''; at = past.length; fits(); api.opened(); inp.focus(); log.scrollTop = 1e9; }
+    /** run it and give back what it said, instead of showing it */
+    function exec(line) { const L = hears = [], g = api.gate; api.gate = null; try { run(line); } finally { hears = null; api.gate = g; } return L.join('\n'); }
+    function open() { if (on) return; on = true; box.hidden = false; const h = screen.clientHeight || 540; show = h < 700 ? 4 : 8; box.style.setProperty('--log', Math.round(Math.min(320, h * 0.24)) + 'px'); box.style.setProperty('--tall', Math.round(h * 0.72) + 'px'); if (!log.childElementCount) say(api.first || 'Type help for the list of commands. Tab fills in, Esc closes.'); inp.value = ''; at = past.length; fits(); api.opened(); inp.focus(); log.scrollTop = 1e9; }
     function close() { if (!on) return; on = false; box.hidden = true; api.closed(); }
-    const C = {get on() { return on; }, el: box, input: inp, log, say, rows, run, open, close, toggle() { on ? close() : open(); }, find, get(n) { return CMD.get(n); }, get list() { return [...CMD.values()]; }, add(name, o) { CMD.set(name, Object.assign({name, help: '', group: 'Other'}, o)); }, wipe() { log.replaceChildren(); }};
+    const C = {get on() { return on; }, el: box, input: inp, log, say, rows, run, exec, open, close, toggle() { on ? close() : open(); }, find, get(n) { return CMD.get(n); }, get list() { return [...CMD.values()]; }, add(name, o) { CMD.set(name, Object.assign({name, help: '', group: 'Other'}, o)); }, wipe() { log.replaceChildren(); }};
     C.add('help', {group: 'Console', use: '[command]', help: 'This list, or how to use one command', args: [() => [...CMD.keys()].map(k => [k, CMD.get(k).help])], run(a) {
       if (a[0]) { const c = CMD.get(a[0].toLowerCase()); if (!c) return {bad: 'No command called ' + a[0]}; const w = c.args && c.args[0] && (typeof c.args[0] === 'function' ? c.args[0]() : c.args[0]).map(q => Array.isArray(q) ? q[0] : q); return `${c.name} ${c.use || ''}\n${c.help}${w && w.length ? '\n' + w.join(', ') : ''}`; }
       const G = new Map(); for (const c of CMD.values()) { if (!G.has(c.group)) G.set(c.group, []); G.get(c.group).push(c); } const w = Math.max(...[...CMD.values()].map(c => (c.name + ' ' + (c.use || '')).length)) + 2;
