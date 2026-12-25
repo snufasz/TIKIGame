@@ -1,7 +1,7 @@
 {
-"v": 11,
-"date": "2026-12-25 14:48",
-"label": "Furniture and decorations are lined up and make sense, and nearly everything comes in several looks. Woods, gardens, yards and streets redone",
+"v": 12,
+"date": "2026-12-25 14:54",
+"label": "Fixed: a heartbeat after a while in the main menu. The game behind it no longer goes on",
 "files": {
 "attach.js": [
 "c4492420af9613f42be6831ef3ba12a5c997811b2eb59ef449ae0b2c1d85b504",
@@ -60,8 +60,8 @@
 7524
 ],
 "game.js": [
-"d316bb02398a44aaa036e60265cd5f04261206e03a1a5902474cd39be89a72ea",
-672266
+"7205a5c3b1f12ebb6a8a39329ceacb9eb743a9bcc1a1a83ee951e07a1767c0c1",
+672749
 ],
 "glsprites.js": [
 "171f91f9f6516537545cff21b7fba5e3633764ed7a0c332f608a754636e943c6",

@@ -6210,7 +6210,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     if (hot && hot.snapshot) hot.snapshot(snapshot);
     if (hot && hot.ready) hot.ready(apply); else apply(hot && hot.data);
 
-    let last = performance.now(), warmT = 0;
+    let last = performance.now(), warmT = 0, idleT = 0;
     /** the server's frame: everything that happens in the world, nothing to look at or listen to */
     worldFrame = dt => {
       updateDoors(dt); sky.update(dt, camSeen[0], camSeen[1]); windStep(dt); fx.clear(); NET.follow(dt); if (horde.count) { NET.zed(() => { horde.update(dt, chased()); settleSlams(); }); horde.events.length = 0; } else if (folk.length > 1 && (warmT -= dt) <= 0) { warmT = 0.4; horde.warm(chased()); }
@@ -6219,6 +6219,8 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     function loop(now) {
       if (HOSTING) return; if (NET.role === 'server') { last = now; requestAnimationFrame(loop); return; }          // (its own clock: worldFrame)
       const gap = now - last; let dt = Math.min(0.05, gap / 1000); last = now;
+      // behind the main menu nothing goes on: nobody gets hungry there (and you heard his heart in the end). A moment to let sounds and smoke of the last game run out first; joining a server needs it all again
+      if (mm && mm.covers && !NET.role) { idleT += dt; if (idleT > 3) { dress(); if (voice) { voice.tick(dt); voiceBox.frame(); } if (sky.on.length) sky.update(dt, camSeen[0], camSeen[1]); mm.update(dt); requestAnimationFrame(loop); return; } } else idleT = 0;
       const frameDt = dt; woundN = 0; woundF++; lap('you');
       while (dt > 0) { const h = Math.min(dt, 1 / 120); if (!pl.down) updatePlayer(h); fx.update(h); updateCamera(h); dt -= h; }
       const guest = NET.role === 'client', theirs = f => guest ? NET.world(f) : f();          // (somewhere else decides what the world does: here it's only shown)
