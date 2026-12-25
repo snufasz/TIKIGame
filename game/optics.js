@@ -91,12 +91,12 @@ void main(){
       }};
   }
 
-  // ---------------------------------------------------------------- on a head. Rows of the plain pose, from (x, y): front, seen from the side facing left, back
+  // ---------------------------------------------------------------- on a head. Rows of the plain pose, from (x, y): f front, l from the side facing left, b back. r: facing right, for what isn't the same on both sides (drawn as if facing left too; null: nothing there)
   const ART = {
     nightvision: {pal: {s: '#3d4434', o: '#565e46', d: '#363c2c', G: '#a8ffb0', g: '#3fc25c'}, f: [13, ['ssssssssssss', '.oooo..oooo.', '.oGGo..oGGo.', '.dGgd..dGgd.', '.dddd..dddd.']], l: [13, ['.sssssssssss.', 'ooooos.......', 'Gooo.........', 'gddd.........', 'ddd..........']], b: [13, ['ssssssssssss']]},
     heatvision: {pal: {s: '#2b2e35', o: '#565c66', d: '#3a3f48', G: '#ffb03a', g: '#d8472a'}, f: [13, ['ssssssssssss', '.oooooooooo.', '.dGGggggggd.', '.dggggggggd.', '.dddddddddd.']], l: [13, ['.sssssssssss.', 'oooooo.......', 'Gddddd.......', 'gddddd.......', 'dddddd.......']], b: [13, ['ssssssssssss']]},
     farsight: {pal: {s: '#5a3a24', o: '#a87a44', d: '#7a5530', G: '#d2f2ff', g: '#5aa8cc'}, f: [13, ['ssssssssssss', '.oooo..oooo.', 'odGGdoodGGdo', '.dGgd..dGgd.', '.dddd..dddd.']], l: [13, ['.sssssssssss.', 'ooooos.......', 'Gdddd........', 'gdddd........', 'dddd.........']], b: [13, ['ssssssssssss']]},
-    digivisor: {pal: {s: '#23262d', k: '#30343d', C: '#b8fbff', c: '#2fb7c9', r: '#ff5a4a'}, f: [14, ['kkkkkkkkkkkr', 'kcCcccccCcck', 'kkcccccccckk']], l: [14, ['kkkkkkssssss.', 'cCckkr.......', 'cckk.........']], b: [14, ['ssssssssssss']]},
+    digivisor: {pal: {s: '#23262d', k: '#30343d', C: '#b8fbff', c: '#2fb7c9', r: '#ff5a4a'}, f: [14, ['kkkkkkkkkkkr', 'kcCcccccCcck', 'kkcccccccckk']], l: [14, ['kkkkkkssssss.', 'cCckkr.......', 'cckk.........']], r: [14, ['kkkkkkssssss.', 'cCckkk.......', 'cckk.........']], b: [14, ['ssssssssssss']]},
     gasmask: {pal: {s: '#2f332a', m: '#4f5844', L: '#c9ddd2', l: '#7f988c', f: '#7c8478', F: '#a9b1a4'}, f: [12, ['..mmmmmmmm..', '.mmmmmmmmmm.', 'mmLLmmmmLLmm', 'mmLlmmmmLlmm', 'mmmmmffmmmmm', '.mmmfFFfmmm.', '..mmfFFfmm..']], l: [12, ['..mmmmm......', '..mmmmmssss..', '.mLLmmmssss..', '.mLlmmm......', 'mffmmmssss...', 'fFfmmm.......', '.ffmm........']], b: [13, ['ssssssssssss', '............', '............', 'ssssssssssss']]},
     surgmask: {pal: {w: '#8fc0cc', W: '#b9e0e8', s: '#dfe9e8'}, f: [16, ['wwwwwwwwwwww', 'wWWWWWWWWWWw', '.wwwwwwwwww.']], l: [16, ['wwwwwwsssss..', '.WWWWW.......', '.wwww........']], b: [15, ['..ssssssss..']]},
     bandana: {pal: {r: '#b23a33', R: '#7e231f', w: '#f0e6d2'}, f: [15, ['rrrrrrrrrrrr', 'rwrrrwrrrwrr', 'RrrwrrrwrrrR', '.RrrrrrrrrR.']], l: [15, ['.rrrrrrrrrrr.', 'rwrrrwrrrrRR.', '.rrwrrrR.....', '.Rrrrr.......']], b: [15, ['rrrrrrrrrrrr', '....RrrR....', '....r..r....']]},
@@ -111,7 +111,7 @@ void main(){
   function colour(key, v, x, y) {
     const A = ART[key], side = v === 1 || v === 2; if (!A) return null; if (v === 2) x = 31 - x;
     if (A.fill) { if (y > 18) return null; for (const [a, b, c, d] of A.hole[side ? 'l' : v ? 'b' : 'f'] || []) if (x >= a && x <= c && y >= b && y <= d) return null; return y === 18 || side && x > 18 || !side && x > 19 ? A.fill[1] : y < 11 && x < 15 ? A.fill[2] : A.fill[0]; }
-    const R = side ? A.l : v ? A.b : A.f; if (!R) return null; const row = R[1][y - R[0]], c = row && row[x - (side ? 9 : 10)]; return c && c !== '.' ? A.pal[c] : null;
+    const R = v === 2 && A.r !== undefined ? A.r : side ? A.l : v ? A.b : A.f; if (!R) return null; const row = R[1][y - R[0]], c = row && row[x - (side ? 9 : 10)]; return c && c !== '.' ? A.pal[c] : null;
   }
   /** how far the head has moved in each frame from where it is in the plain pose: [dx, dy], or null where it can't be told. Worked out once: every pixel
    *  that came from the head says where it was, and most of them agree */

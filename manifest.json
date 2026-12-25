@@ -1,7 +1,7 @@
 {
-"v": 17,
-"date": "2026-12-25 21:30",
-"label": "Steady fps on weak computers (sound, doors), settings for screen effects and particles, Vulkan as a choice",
+"v": 18,
+"date": "2026-12-25 22:10",
+"label": "What's on one side of you shows from that side only: scars, eye patch, half paint, brows, spiked shoulder, microphone, straps; bags no longer have a stray strip at the front",
 "files": {
 "attach.js": [
 "c4492420af9613f42be6831ef3ba12a5c997811b2eb59ef449ae0b2c1d85b504",
@@ -128,8 +128,8 @@
 25192
 ],
 "looks.js": [
-"a00c4efcc404dea1a47c6165ab0a7cb52482278b9a4ce54e69577ed1c5930a52",
-13377
+"e766a483df686544ff4d7dd122fd34a64ff8206b42deb2551d28a2db2f47d600",
+14566
 ],
 "mainmenu.js": [
 "ee06a005fe6efa2bef3c8da175f9e6ebe6d5f518a95b2f68689a2b01656a2bfa",
@@ -176,8 +176,8 @@
 20528
 ],
 "optics.js": [
-"b3207b9445eaf6af215f89e63cd16326f7d268a63d7de3cff9ba7c72db8bb941",
-18509
+"5b9b452c6ffbd0e7c99a2ac8f232ac60bf68f34d083dcb2d88bb025a27a16c19",
+18716
 ],
 "particles.js": [
 "85b2467839fc2859a529dd8c6ce22253dd8d6362d7b1f2b02cfb86c14b7927f8",
@@ -216,8 +216,8 @@
 4385637
 ],
 "sprites.js": [
-"e6f66619f9000006988d722282e661c36b8f73aadb6d6843309a7c3341be8b76",
-2968873
+"b2a6391439cae45dbba3181c9adf7f44c4a0323244ddc849d991c2293552e1da",
+2966145
 ],
 "squad.js": [
 "65f4ba8b084e4ce7c6ca53b33d8cc3ea5b670fc41e2b8c29241ec979e3a7e883",
