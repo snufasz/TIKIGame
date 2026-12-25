@@ -1,7 +1,7 @@
 {
-"v": 10,
-"date": "2026-12-25 14:08",
-"label": "Zombies near you run on your own computer, wounds the same for everybody, an easy defib with sounds, the game can be opened twice",
+"v": 11,
+"date": "2026-12-25 14:48",
+"label": "Furniture and decorations are lined up and make sense, and nearly everything comes in several looks. Woods, gardens, yards and streets redone",
 "files": {
 "attach.js": [
 "c4492420af9613f42be6831ef3ba12a5c997811b2eb59ef449ae0b2c1d85b504",
@@ -28,8 +28,8 @@
 4184
 ],
 "city.js": [
-"f9f4faf647c41bfa90f409d089f05b79284dc3204f8d3a5016d238b3a8606ec1",
-184252
+"7a45b4edd0c36081f437c4fee60e3717d159ab4b79059b85af2153875ba6b662",
+227302
 ],
 "console.js": [
 "c9169777eee80dc96ef7cd8b552b3191b6b7e163db874cc481e934f5ea2ef81e",
@@ -60,8 +60,8 @@
 7524
 ],
 "game.js": [
-"7b7791cd0c8c3ab2d8c8cf499f7a4d41a35c5ce4c9500af06816146b2771a2f9",
-671908
+"d316bb02398a44aaa036e60265cd5f04261206e03a1a5902474cd39be89a72ea",
+672266
 ],
 "glsprites.js": [
 "171f91f9f6516537545cff21b7fba5e3633764ed7a0c332f608a754636e943c6",
@@ -100,8 +100,8 @@
 81577
 ],
 "host.js": [
-"918d045e064aae7ac7c48c1c62c7856dacc63d576aaeffa63149fd1b8b4bad98",
-12949
+"6eff1e6c1786188a8cacafab084f8198f64362c5b943ec7dd2b7ce8ae1674a7f",
+13172
 ],
 "index.html": [
 "d2288788076e20e343be9274ab5be0a28ea19b26fc8bdd6ae7e509d80219daf4",
@@ -188,8 +188,8 @@
 4930
 ],
 "props.js": [
-"df91744d0dc4ce730f27e9b7ab8e5372d6cb7289881b5082de766ad1e2f436d3",
-734281
+"043a734c3961d9090f601ac17d6efe7fc0e239e2682571b8f740bc2d2e4ef4f9",
+1328251
 ],
 "propview.js": [
 "9fe2fe800f181a6e5dedf0b2bde0925381ca2415486eea5faf85ea5ee4ae477c",
