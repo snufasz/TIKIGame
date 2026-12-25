@@ -183,7 +183,7 @@
       this.ctx = null; this.buf = {}; this.sets = {}; this.ready = false; this.loading = false; this.muted = false; this.userMuted = false;
       this.listener = {x: 0, y: 0}; this.A = new Acoustics(); this.voices = []; this.lastPick = {}; this.recent = [];
       this.stats = {played: 0, culled: 0, voices: 0, stolen: 0, merged: 0, decoded: 0, failed: 0};
-      this.shapers = {}; this.volume = 1; this.levels = {}; this.mix = {}; for (const [k] of KINDS) { this.levels[k] = 100; this.mix[k] = 1; } this.KINDS = KINDS;
+      this.packed = {}; this.idleOn = []; this.asked = {}; this.shapers = {}; this.volume = 1; this.levels = {}; this.mix = {}; for (const [k] of KINDS) { this.levels[k] = 100; this.mix[k] = 1; } this.KINDS = KINDS;
     }
     setMap(m) { this.A.setMap(m.mw, m.mh, m.solid, m.tile || 16); }
     setListener(x, y) { this.listener.x = x; this.listener.y = y; if (this.A.solid) this.A.computeField(x, y); }
@@ -274,7 +274,7 @@
       fetch(url).then(r => { if (!r.ok) throw new Error('sound bank ' + r.status); return r.arrayBuffer(); }).then(all => {
         const keys = Object.keys(B.items);
         return Promise.all(keys.map(k => {
-          const it = B.items[k], slice = all.slice(it.o, it.o + it.n);
+          const it = B.items[k], slice = all.slice(it.o, it.o + it.n); if (/^zombieidle\d/.test(k)) { this.packed[k] = slice; return null; }
           return new Promise(res => {
             const done = buf => { if (buf) this._add(k, it, buf); res(); };
             try {
@@ -283,7 +283,14 @@
             } catch (e) { this.stats.failed++; res(); }
           });
         }));
-      }).then(() => { this.ready = true; }).catch(e => { this.loadError = String(e && e.message || e); });
+      }).then(() => { this.ready = true; this._idles(); }).catch(e => { this.loadError = String(e && e.message || e); });
+    }
+    /** the zombies' idle sounds are long and there are many: unpacked they'd take up more memory than all the others together. A handful is ready at any time, another one every
+     *  now and then in place of the oldest; one that's asked for and isn't ready is unpacked then (need) */
+    _idles() { const L = Object.keys(this.packed), next = () => { const k = L[Math.random() * L.length | 0]; if (k && !this.buf[k]) this.need(k); setTimeout(next, this.idleOn.length < 12 ? 150 : 9000); }; if (L.length) next(); }
+    need(k) {
+      const raw = this.packed[k]; if (this.buf[k] || !raw || !this.ctx) return Promise.resolve(!!this.buf[k]); if (this.asked[k]) return this.asked[k];
+      return this.asked[k] = new Promise(res => { const end = b => { delete this.asked[k]; if (b) { this._add(k, global.SOUNDBANK.items[k], b); this.idleOn.push(k); if (this.idleOn.length > 14) { const q = this.idleOn.shift(), m = /^(.*?)\d+$/.exec(q)[1]; delete this.buf[q]; this.sets[m] = this.sets[m].filter(v => v !== q); } } res(!!b); }; try { const p = this.ctx.decodeAudioData(raw.slice(0), end, () => end(null)); if (p && p.catch) p.catch(() => {}); } catch (e) { end(null); } });
     }
     _add(k, it, buf) {
       // where the sound starts (decoders may leave some silence in front): looked for when it's first played or when there's a moment, not for all of them at once
@@ -366,7 +373,7 @@
      *  the same sound at the same spot this soon after), delay (s), offset / dur (s: play only part of it)} */
     play(key, o = {}) {
       if (!this.ctx || !this.ready || this.muted && !(this.taps && this.taps.length)) return null;
-      const name = this.pick(key), b = this.buf[name];
+      const name = this.pick(key), b = this.buf[name]; if (!b && this.packed[name] && !(o && o.late)) this.need(name).then(ok => { if (ok) this.play(name, Object.assign({}, o, {late: true})); });
       if (!b) return null;
       const ctx = this.ctx, cls = o.cls || b.cls, C = CLASS[cls] || CLASS.foley, L = this.listener;
       const attach = o.attach || o.x === undefined;
@@ -489,7 +496,7 @@
     }
     /** a sound as a walkie picks it up (its strength there, the walls in between), into that walkie's channel. T: {node, heard(how loud), n}. The same call plays what another player's walkie picked up */
     onAir(T, q) {
-      const b = this.buf[q.name], ctx = this.ctx; if (!b || !ctx || (T.n || 0) > 14) return false; const n = b.duration - (b.off || 0) - q.off, len = Math.max(0.02, Math.min(q.len || 1e9, n)), s = ctx.createBufferSource(), G = ctx.createGain(); s.buffer = b; s.playbackRate.value = q.rate; G.gain.value = q.g; s.connect(G); let e = G; if (q.w) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500 / q.w; G.connect(f); e = f; }
+      const b = this.buf[q.name], ctx = this.ctx; if (!b && this.packed[q.name]) this.need(q.name); if (!b || !ctx || (T.n || 0) > 14) return false; const n = b.duration - (b.off || 0) - q.off, len = Math.max(0.02, Math.min(q.len || 1e9, n)), s = ctx.createBufferSource(), G = ctx.createGain(); s.buffer = b; s.playbackRate.value = q.rate; G.gain.value = q.g; s.connect(G); let e = G; if (q.w) { const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1500 / q.w; G.connect(f); e = f; }
       e.connect(T.node); T.n = (T.n || 0) + 1; s.onended = () => { T.n--; try { s.disconnect(); G.disconnect(); e.disconnect(); } catch (x) { /* gone already */ } }; s.start(ctx.currentTime + q.delay, (b.off || 0) + q.off, len); if (T.heard) T.heard(q.loud); return true;
     }
     /** every sound in the bank by number, the same on every computer with this version */

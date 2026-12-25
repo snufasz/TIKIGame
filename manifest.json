@@ -1,7 +1,7 @@
 {
-"v": 13,
-"date": "2026-12-25 16:53",
-"label": "Voice chat louder (up to 500), less echo and stutter; joining and coming back after a kick fixed; enemies do half damage and only fall when dead; fps limit; light graphics; no freezes when new ground comes up; bench command",
+"v": 14,
+"date": "2026-12-25 18:28",
+"label": "New drawing: the whole picture in one piece on the graphics card, light and paths on other processor cores, much less memory, Lightest graphics, zombies nobody sees run on the server",
 "files": {
 "attach.js": [
 "c4492420af9613f42be6831ef3ba12a5c997811b2eb59ef449ae0b2c1d85b504",
@@ -12,8 +12,8 @@
 6911
 ],
 "audio.js": [
-"64f5503de1be2ce91d69914c66ce24869f2f66f24a61917cf60a7c0ef3615ffe",
-46024
+"14cde5a7ec0b0c79fe1c923891236c337da2917f3f0c5ee1aef9055bb8d0f5a8",
+47530
 ],
 "boom.js": [
 "19c78b555747c7a9a8ef9bbcd3d27c0c5ea547d0eeac37cf93e6c6cf2c717ff0",
@@ -60,12 +60,12 @@
 7524
 ],
 "game.js": [
-"a1ea3585c6476fbb1af66e6e0e3b090d064eadf9f31ec9f05fba9b5aaac10a73",
-681657
+"a80ac73bc0c0f2025247b67983e9ec0923221dc8d2b45cdbedd1a5977fe3c90e",
+687195
 ],
 "glsprites.js": [
-"171f91f9f6516537545cff21b7fba5e3633764ed7a0c332f608a754636e943c6",
-16056
+"cf8868e9147f24f2f084abb056a711491da2628690618abfde6c8823bca35d16",
+30321
 ],
 "gore.js": [
 "934d62182d5b87d372961a61c2722863ce1627b3e6a604a8f9bf526c6ddd9008",
@@ -96,16 +96,16 @@
 11633
 ],
 "horde.js": [
-"b71b0f0383015cd261028531e4d99f0851f8d21425ac10c7785b7cf93c06821e",
-81577
+"c94e5c2a7dffd2dd94e38dcc3f5a22429f56c32e31bcea1b91923d4023339559",
+82923
 ],
 "host.js": [
 "72672f7320916fa34f22ac5c6a28a24c88ae070017abd08821637c7e2f9a2c1e",
 13595
 ],
 "index.html": [
-"d2288788076e20e343be9274ab5be0a28ea19b26fc8bdd6ae7e509d80219daf4",
-66437
+"336ceee7bbe98d91d4860f9f302fb3c7a23484189e2d0460c5e552725954f324",
+66555
 ],
 "invui.css": [
 "9803bc2392451926214d27146320da261ca9eee65e7657b8fe4cd38d38b4739d",
@@ -124,8 +124,8 @@
 6217
 ],
 "lighting.js": [
-"bba9cf77fce26654d62d90e060cf8a623336a2f5cee407623d7be5a15f876432",
-18624
+"ae53cd9f66e5a81da8db81a1f69431693f0090334e32d3b52449c60efacf0762",
+25098
 ],
 "looks.js": [
 "a00c4efcc404dea1a47c6165ab0a7cb52482278b9a4ce54e69577ed1c5930a52",
@@ -184,8 +184,8 @@
 12407
 ],
 "pathfield.js": [
-"ddfed5c537da551fd834194df93cbfb390bb3d2492e414273c1170c747e71de1",
-4930
+"dbb5a3b4c6d4884e74904f0dded7311c2cf97a055a05217ed49acbee9b6d538c",
+5811
 ],
 "props.js": [
 "043a734c3961d9090f601ac17d6efe7fc0e239e2682571b8f740bc2d2e4ef4f9",
@@ -200,8 +200,8 @@
 19297
 ],
 "senses.js": [
-"1f6a45b173b3548db824b95e77102e05371dbf15b21ff62f474fde887d894438",
-20423
+"10ee93a3498fbc78d80f03e5aba67536b13d04fef859832b1733004de7415408",
+23498
 ],
 "serverui.js": [
 "123e777e6a050e17cd33190d883a880d736ca21d26aa9f5e6dfec221d41a06e7",
@@ -228,12 +228,16 @@
 31181
 ],
 "sync.js": [
-"09d6d8dd6efe809db471d4eb2b4d98e809a0d5c4ea41fc6167fc6fee8dd3721d",
-61414
+"25dc3eb7758f13a3abf97f6e767da5476d2f50beade4cd409119b89f3893a33f",
+62196
 ],
 "title.js": [
 "428117e4f713ccf47a415a7ffcb26980e187577ab3fecb5364f6c4728ce3576c",
 32446
+],
+"unpack.js": [
+"a7609f6955112087d26c0248551c43027ab91acd810c4e655ec91481b19933d9",
+902
 ],
 "voice.js": [
 "eb66e1a93366a22ebef6a9ec87a3bceae9a08a067ee1c28c61568548cb0e1230",

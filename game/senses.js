@@ -117,6 +117,7 @@ void main(){
     let t = 0, ph = 0, lid = 0, lidT = 5, toneS = '', softS = '';
     const calm = global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)');
     const api = {
+      whole: false, lite: false, scale: 4, look: null, shade: null, shadeVer: 0, dirt: null, dirtK: 0,          // (whole: the picture is drawn in one piece, glsprites.js; it does the colours, the blur and seeing double as it goes, instead of the browser going over the finished screen again)
       el: cv, get error() { return err; }, get webgl() { return !!gl; }, beat: 0, state: S,
       hurt(k, ang) { hit.k = Math.min(0.9, Math.max(hit.k, k)); hit.x = Math.cos(ang); hit.y = -Math.sin(ang); },
       blink(s = 0.5) { lidT = Math.max(lidT, 4); api._lid = {t: 0, d: 0.3 + s * 0.6, k: Math.min(1, s)}; },
@@ -159,10 +160,10 @@ void main(){
         // ---- blasts
         blast.k = Math.max(0, blast.k - dt * (0.13 + 0.2 * blast.k)); const shk = blast.k, dz = shk > 0.12 ? Math.round(Math.min(2, (shk - 0.12) * (still ? 2 : 3) * (0.75 + 0.25 * Math.sin(t * 5)))) : 0, dzs = dz >= 1 ? `blur(${dz}px)` : '';
         // the edges of your sight go dark and come back
-        { const v = shk > 0.05 ? Math.min(0.78, shk * 0.95 * (still ? 0.7 : 0.88 + 0.12 * Math.sin(t * 6.5))) : 0, on = v > 0.02; if (dim.hidden === on) dim.hidden = !on; if (on) dim.style.opacity = v.toFixed(2); }
-        if (dzs !== blast.blur) { blast.blur = dzs; daze.hidden = !dzs; daze.style.backdropFilter = daze.style.webkitBackdropFilter = dzs; }
+        { const v = shk > 0.05 ? Math.min(0.78, shk * 0.95 * (still ? 0.7 : 0.88 + 0.12 * Math.sin(t * 6.5))) : 0, on = v > 0.02, el1 = on && !api.whole; api.dim = on ? v : 0; if (dim.hidden === el1) dim.hidden = !el1; if (el1) dim.style.opacity = v.toFixed(2); }
+        if (api.whole) { if (!daze.hidden) daze.hidden = true; blast.blur = ''; } else if (dzs !== blast.blur) { blast.blur = dzs; daze.hidden = !dzs; daze.style.backdropFilter = daze.style.webkitBackdropFilter = dzs; }
         if (blast.dirtT > 0) {
-          blast.dirtT -= dt; dirt.hidden = blast.dirtT <= 0; dirt.style.opacity = Math.min(1, blast.dirtT / 1.8).toFixed(2);
+          blast.dirtT -= dt; dirt.hidden = api.whole || blast.dirtT <= 0; if (!api.whole) dirt.style.opacity = Math.min(1, blast.dirtT / 1.8).toFixed(2);
           for (const p of blast.drips) if ((p[3] -= dt) <= 0 && p[2] > 0) { p[3] = 0.09 + Math.random() * 0.1; p[2]--; p[1]++; dg.fillStyle = '#2a211a'; dg.fillRect(Math.round(p[0]), Math.round(p[1]), 1, 1); }
         } else if (!dirt.hidden) dirt.hidden = true;
         { cold.t += dt; const u = cold.t, v = u < cold.d ? 1 - Math.exp(-u * 14) : Math.max(0, 1 - (u - cold.d) / 1.3), on = v > 0.01 && u < cold.d + 1.3; if (out.hidden === on) out.hidden = !on; if (on) out.style.opacity = (v * (u < cold.d ? 0.97 - 0.05 * Math.sin(u * 3) ** 2 : 0.97)).toFixed(3); }
@@ -173,6 +174,8 @@ void main(){
           const mixc = `${Math.round(255 - 150 * q)},${Math.round(255 - 45 * q)},${Math.round(250 - 90 * q)}`;
           white.style.background = `radial-gradient(ellipse 30% 40% at ${X}% ${Y}%,rgba(${mixc},${Math.max(wh, ghost).toFixed(3)}) 0%,rgba(${mixc},${Math.max(wh, ghost * 0.6).toFixed(3)}) 45%,rgba(255,255,252,${wh.toFixed(3)}) 100%)`;
         }
+        api.dirt = api.whole && blast.dirtT > 0 ? dirt : null; api.dirtK = Math.min(1, blast.dirtT / 1.8);
+        if (api.whole) { wholeLook(!!paint && !still, dz); if (!tone.hidden) tone.hidden = true; if (!soft.hidden) soft.hidden = true; toneS = softS = ''; twin.hidden = true; css.hidden = !any || !!gl; if (!cv.hidden) cv.hidden = true; api.shade = any && gl ? cv : null; if (!any || !gl && !(css.style.background = plainShade())) return; if (!gl || (api._n = (api._n || 0) + 1) & (api.lite ? 3 : 1)) return; api.shadeVer++; drawShade(); return; }
         // colour drains out of the picture, and its edges go soft
         const st = v => Math.round(v * 25) / 25;                 // in steps: every change makes the browser redo the whole picture
         const sat = 1 - 0.5 * S.low - 0.42 * S.hungry - 0.3 * S.conc - 0.9 * S.dead - 0.45 * blast.k, br = 1 + 0.1 * S.dry - 0.06 * S.hungry - 0.12 * S.dead;
@@ -196,17 +199,28 @@ void main(){
         cv.hidden = !any || !gl; css.hidden = !any || !!gl;
         if (!any) return;
         if (!gl) {
-          css.style.background = `radial-gradient(ellipse 75% 68% at 50% 50%,transparent ${Math.round(60 - 45 * Math.max(S.conc, S.low * 0.6))}%,rgba(${S.spored > Math.max(S.low, S.conc, S.fever) ? '50,33,68' : S.conc > S.low ? '9,5,14' : '70,6,8'},${(Math.max(S.low, S.conc, S.fever * 0.7, S.spored * 0.7, S.hungry * 0.6, S.dry * 0.4, hit.k, S.dead) * 0.9).toFixed(2)}) 100%)`;
-          return;
-        }
+          css.style.background = plainShade(); return; }
         if ((api._n = (api._n || 0) + 1) & 1) return;           // half the frame rate is plenty for something this slow
-        const {g, U} = gl;
-        g.viewport(0, 0, W, H); g.uniform2f(U.res, W, H); g.uniform1f(U.t, t % 600);
-        g.uniform1f(U.low, S.low); g.uniform1f(U.hun, S.hungry); g.uniform1f(U.dry, S.dry); g.uniform1f(U.conc, S.conc); g.uniform1f(U.dead, S.dead); g.uniform1f(U.fev, S.fever); g.uniform1f(U.spo, S.spored);
-        g.uniform1f(U.beat, Math.min(1, api.beat)); g.uniform1f(U.hurt, hit.k); g.uniform1f(U.lid, lid); g.uniform2f(U.dir, hit.x, hit.y);
-        g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.TRIANGLES, 0, 3);
+        drawShade();
       },
     };
+    const plainShade = () => `radial-gradient(ellipse 75% 68% at 50% 50%,transparent ${Math.round(60 - 45 * Math.max(S.conc, S.low * 0.6))}%,rgba(${S.spored > Math.max(S.low, S.conc, S.fever) ? '50,33,68' : S.conc > S.low ? '9,5,14' : '70,6,8'},${(Math.max(S.low, S.conc, S.fever * 0.7, S.spored * 0.7, S.hungry * 0.6, S.dry * 0.4, hit.k, S.dead) * 0.9).toFixed(2)}) 100%)`;
+    function drawShade() {
+      const {g, U} = gl;
+      g.viewport(0, 0, W, H); g.uniform2f(U.res, W, H); g.uniform1f(U.t, t % 600);
+      g.uniform1f(U.low, S.low); g.uniform1f(U.hun, S.hungry); g.uniform1f(U.dry, S.dry); g.uniform1f(U.conc, S.conc); g.uniform1f(U.dead, S.dead); g.uniform1f(U.fev, S.fever); g.uniform1f(U.spo, S.spored);
+      g.uniform1f(U.beat, Math.min(1, api.beat)); g.uniform1f(U.hurt, hit.k); g.uniform1f(U.lid, lid); g.uniform2f(U.dir, hit.x, hit.y);
+      g.clearColor(0, 0, 0, 0); g.clear(g.COLOR_BUFFER_BIT); g.drawArrays(g.TRIANGLES, 0, 3);
+    }
+    /** what your head does to the picture: colours (the same sums as the browser's own filters), blur, double, bent. null: nothing */
+    function wholeLook(moves, dz) {
+      const sat = Math.max(0, 1 - 0.5 * S.low - 0.42 * S.hungry - 0.3 * S.conc - 0.9 * S.dead - 0.45 * blast.k), br = 1 + 0.1 * S.dry - 0.06 * S.hungry - 0.12 * S.dead, dry = S.dry > 0.05 ? S.dry : 0, bl = S.conc * 5 + S.hungry * 1.6 + S.low * 1.2 + S.dead * 3 + S.fever * (2.4 + 1.6 * Math.sin(t * 0.9)), b2 = dry * 3 * Math.max(0, Math.sin(t * 0.8)), soft = Math.max(0, bl - 0.5) / api.scale, blur = Math.hypot(b2, dz) / api.scale;
+      const dbl = moves ? Math.max(0, S.conc - 0.3, blast.k * 0.9 - 0.15) / 0.7 : 0, melt = moves ? Math.max(0, S.fever - 0.15) / 0.85 : 0; if (sat > 0.985 && br < 1.01 && br > 0.99 && !dry && blur < 0.05 && soft < 0.05 && dbl < 0.02 && melt < 0.02) { api.look = null; return; }
+      const mul = (A, B) => { const R = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) R.push(A[i * 3] * B[j] + A[i * 3 + 1] * B[3 + j] + A[i * 3 + 2] * B[6 + j]); return R; }, s = sat; let M = [0.213 + 0.787 * s, 0.715 - 0.715 * s, 0.072 - 0.072 * s, 0.213 - 0.213 * s, 0.715 + 0.285 * s, 0.072 - 0.072 * s, 0.213 - 0.213 * s, 0.715 - 0.715 * s, 0.072 + 0.928 * s].map(v => v * br), c = 1;
+      if (dry) { const u = 1 - dry * 0.65; M = mul([0.393 + 0.607 * u, 0.769 - 0.769 * u, 0.189 - 0.189 * u, 0.349 - 0.349 * u, 0.686 + 0.314 * u, 0.168 - 0.168 * u, 0.272 - 0.272 * u, 0.534 - 0.534 * u, 0.131 + 0.869 * u], M); c = 1 - dry * 0.18; M = M.map(v => v * c); }
+      const L = api.look = {m: new Float32Array([M[0], M[3], M[6], M[1], M[4], M[7], M[2], M[5], M[8]]), b: new Float32Array(3).fill(0.5 - 0.5 * c), blur, soft, twin: null, bend: null};
+      if (dbl >= 0.02) L.twin = [Math.round(Math.sin(t * 0.8) * (3 + dbl * 6)), Math.round(Math.cos(t * 0.63) * (1 + dbl * 3)), Math.min(0.5, 0.16 + dbl * 0.4) * 0.8]; if (melt >= 0.02) L.bend = [Math.min(1, melt * 4) * (1 + melt * 5.5), t % 1000];
+    }
     return api;
   }
   global.Senses = {create, /** as big as the picture */ size(w, h) { if (w === W && h === H) return; W = w; H = h; for (const f of all) f(); }};

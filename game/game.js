@@ -473,7 +473,7 @@
   let mode = 'arena', NAV = null;                    // NAV: the ways through the whole map (nav.js)
   let BODIES = null;                                 // bodies that lie still for good: their own layer, so blood is always under them
   function newGround() {
-    if (MAP.kind === 'city') MAP.gix = groundIndex(); GROUND = MAP.kind === 'city' ? new BigPic(paintCity) : cutUp(mode === 'horde' ? makeDebugGround() : makeGround()); BODIES = new BigPic(null, 60);
+    if (MAP.kind === 'city') MAP.gix = groundIndex(); GROUND = MAP.kind === 'city' ? new BigPic(paintCity, 40) : cutUp(mode === 'horde' ? makeDebugGround() : makeGround()); BODIES = new BigPic(null, 60);
   }
   let GROUND, WALLS, TORCH, GLOW, SH_P, SH_I;
   window.Particles.define('blood', {count: [6, 10], life: [.3, .6], speed: [20, 70], spread: Math.PI * 2, jitter: 3, vz: [20, 50], gravity: 220,
@@ -767,9 +767,9 @@
     const b = document.getElementById('lightBtn'); if (b) b.textContent = 'Light: ' + m[0].toUpperCase() + m.slice(1);
   }
   // Between walls there's a roof over your head, even though you look in from above: the daylight in there is what comes through windows and doors
-  let roofIn = null, roofD = null, ROOF = null, roofCanvas = null, roofAt = '', roofAny = false;
+  let roofIn = null, roofD = null, ROOF = null, roofCanvas = null, roofAt = '', roofAny = false, roofN = 0;
   function makeRoof() {
-    ROOF = roofIn = roofD = null; roofAt = ''; if (mode === 'horde') return; const n = MW * MH, D = new Uint8Array(n).fill(255), Q = [], out = c => c < 0 || c >= n || outdoors(c % MW * TILE + 8, (c / MW | 0) * TILE + 8), wall = c => solid[c] === 1 || solid[c] === 2 || solid[c] === 3 || !!doors.at(c % MW, c / MW | 0);
+    ROOF = roofIn = roofD = null; roofAt = ''; light.setRoof(null); if (mode === 'horde') return; const n = MW * MH, D = new Uint8Array(n).fill(255), Q = [], out = c => c < 0 || c >= n || outdoors(c % MW * TILE + 8, (c / MW | 0) * TILE + 8), wall = c => solid[c] === 1 || solid[c] === 2 || solid[c] === 3 || !!doors.at(c % MW, c / MW | 0);
     let any = false; const inn = new Uint8Array(n); for (let c = 0; c < n; c++) if (!wall(c) && !out(c)) { inn[c] = 1; any = true; } if (!any) return;
     for (const w of doors.windows.concat(doors.doors)) { const c = w.ty * MW + w.tx, S = [c - 1, c + 1, c - MW, c + MW]; if (!S.some(q => q >= 0 && q < n && !inn[q] && !wall(q))) continue; const k = w.glass !== undefined ? 0 : 1; for (const q of S) if (inn[q] && D[q] > k) { D[q] = k; Q.push(q); } }      // (only the ones to the outside)
     for (let c = 0; c < n; c++) if (inn[c]) for (const q of [c - 1, c + 1, c - MW, c + MW]) if (!inn[q] && !wall(q) && D[c] > 0) { D[c] = 0; Q.push(c); }          // (a gate with nothing in it)
@@ -777,12 +777,13 @@
     roofD = D; roofIn = inn.slice(); for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) { const c = y * MW + x; if (inn[c] || !wall(c)) continue; let open = false, some = false; for (const q of [c - 1, c + 1, c - MW, c + MW, c - MW - 1, c - MW + 1, c + MW - 1, c + MW + 1]) if (inn[q]) some = true; else if (!wall(q)) open = true; if (some && !open) roofIn[c] = 1; }          // (walls between rooms are under it too)
     ROOF = document.createElement('canvas'); ROOF.width = MW; ROOF.height = MH; const g = ROOF.getContext('2d', {willReadFrequently: true}),          /* (it's drawn into the light map: from the graphics card it would have to be fetched back for every picture, and everything waits for that) */
       I = g.createImageData(MW, MH), lv = [0.95, 0.89, 0.83, 0.78, 0.74, 0.71];
-    for (let c = 0; c < n; c++) { let v = 1; if (inn[c]) v = D[c] > 5 ? 0.68 : lv[D[c]]; else if (wall(c) && [c - 1, c + 1, c - MW, c + MW].some(q => inn[q])) v = 0.86; I.data[c * 4] = I.data[c * 4 + 1] = Math.round(255 * v); I.data[c * 4 + 2] = Math.round(255 * Math.min(1, v + 0.03)); I.data[c * 4 + 3] = 255; } g.putImageData(I, 0, 0);
+    for (let c = 0; c < n; c++) { let v = 1; if (inn[c]) v = D[c] > 5 ? 0.68 : lv[D[c]]; else if (wall(c) && [c - 1, c + 1, c - MW, c + MW].some(q => inn[q])) v = 0.86; I.data[c * 4] = I.data[c * 4 + 1] = Math.round(255 * v); I.data[c * 4 + 2] = Math.round(255 * Math.min(1, v + 0.03)); I.data[c * 4 + 3] = 255; } g.putImageData(I, 0, 0); roofN++; { const v = new Uint8Array(n); for (let c = 0; c < n; c++) v[c] = I.data[c * 4]; light.setRoof(v, MW, MH); }
   }
   /** after dark: less of what light there is outside gets in */
   light.shade = (g, ox, oy, s, cw, ch) => { if (!ROOF) return; g.save(); g.globalCompositeOperation = 'multiply'; g.imageSmoothingEnabled = true; g.drawImage(ROOF, ox / TILE, oy / TILE, cw / s / TILE, ch / s / TILE, 0, 0, cw, ch); g.restore(); };
   /** by day: a layer of its own over the picture, one dot a tile, smoothed by the browser */
   function drawRoof(camX, camY, tf0) {
+    if (wholeNow()) return;
     if (!roofCanvas) return; const on = !!ROOF && lightMode === 'day'; if (roofCanvas.hidden === on) roofCanvas.hidden = !on; if (!on) return; const tx = Math.floor(camX / TILE) - 1, ty = Math.floor(camY / TILE) - 1, w = Math.ceil(VW / TILE) + 4, h = Math.ceil(VH / TILE) + 4, key = tx + ',' + ty + ',' + MW + ',' + MAP.seed;
     if (key !== roofAt) { roofAt = key; if (roofCanvas.width !== w) { roofCanvas.width = w; roofCanvas.height = h; } const g = roofCanvas.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.imageSmoothingEnabled = false; g.drawImage(ROOF, -tx, -ty); }
     const W = w * TILE * scale + 'px', H = h * TILE * scale + 'px'; if (roofCanvas.style.width !== W) { roofCanvas.style.width = W; roofCanvas.style.height = H; } roofCanvas.style.transform = tf0(tx * TILE, ty * TILE);
@@ -2777,6 +2778,7 @@
   }
   /** the finished frame, every layer of it, on one small canvas (for the goggles, and for a feverish head) */
   function wholePicture(g, bits) {
+    if (wholeNow()) { g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; g.drawImage(glCanvas, 0, 0, glCanvas.width, glCanvas.height, 0, 0, VW + 2, VH + 2); return; }
     if (bits && useGLnow() && glCanvas) { g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; g.clearRect(0, 0, VW + 2, VH + 2); g.drawImage(glCanvas, 0, 0, glCanvas.width, glCanvas.height, 0, 0, VW + 2, VH + 2); return; }
     const dark = lightMode !== 'day', cw = VW + 2, ch = VH + 2, camX = Math.floor(camSeen[0]), camY = Math.floor(camSeen[1]); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; g.drawImage(canvas, 0, 0);
     const lamp = () => { g.imageSmoothingEnabled = true; g.globalCompositeOperation = dark ? 'multiply' : 'screen'; g.globalAlpha = dark ? 1 : 0.5; if (!light.canvas.hidden) g.drawImage(light.canvas, light.ox - camX, light.oy - camY, light.cw / light.res, light.ch / light.res); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; };
@@ -3217,6 +3219,10 @@
     if (standC.has(im)) return standC.get(im); let d = null;
     try { const c = document.createElement('canvas'); c.width = S.w; c.height = S.h * 4; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0); const id = g.getImageData(0, 0, S.w, S.h * 4); d = id && id.data ? {w: S.w, data: id.data} : null; } catch (e) { d = null; }
     standC.set(im, d); return d;
+  }
+  /** all of them, worked out on another processor core (unpack.js), so that the first zombie in armour doesn't cost a frame and the big pictures needn't be unpacked here */
+  function standAll(L) {
+    if (!window.Worker || !window.OffscreenCanvas || !window.createImageBitmap) return; try { const w = new Worker('unpack.js'); w.onerror = e => { if (e.preventDefault) e.preventDefault(); }; w.onmessage = e => { const [k, d] = e.data; if (d && !standC.has(L[k])) standC.set(L[k], {w: S.w, data: new Uint8ClampedArray(d)}); }; w.postMessage({w: S.w, h: S.h * 4, L: L.map(im => im.src)}); } catch (e) { /* (then each when it's needed) */ }
   }
   // how far the head has moved from where it is standing still, in every cell of the zombie sheet (the same for all of them)
   let headOff = null;
@@ -4412,13 +4418,13 @@
     g.globalAlpha = 1;
   }
   // suppression: when bullets come close, the edges of the screen close in for a moment
-  let supEl = null;
+  let supEl = null; const rims = [0, 0, 0];          // (how dark the edges of the picture are: blast, being shot at, aiming)
   let adsEl = null;
   function updateSuppression() {
-    if (adsEl) { const k = gunOf(pl.inv.hand) ? gun.adsK : 0; adsEl.style.opacity = (k * 0.9).toFixed(3); adsEl.hidden = k < 0.01; }
+    if (adsEl) { const k = gunOf(pl.inv.hand) ? gun.adsK : 0; rims[2] = k < 0.01 ? 0 : k * 0.9; if (senses.whole) adsEl.hidden = true; else { adsEl.style.opacity = (k * 0.9).toFixed(3); adsEl.hidden = k < 0.01; } }
     if (!supEl) return;
     const v = Math.min(1, gun.sup);
-    supEl.style.opacity = v.toFixed(3);
+    rims[1] = v < 0.01 ? 0 : v; if (senses.whole) { supEl.hidden = true; return; } supEl.style.opacity = v.toFixed(3);
     supEl.hidden = v < 0.01;
   }
   function updateBullets(dt) {
@@ -4949,7 +4955,8 @@
   // sprite detail: the GPU layer is drawn at full screen resolution, or at half (2x2 screen pixels per step) when
   // the frame rate drops under a big crowd. 'auto' switches by itself, 'full' / 'half' are fixed.
   /** light graphics, for weak computers: sharpness halved, half the drops and sparks, no grain, the light worked out every other picture. Settings, Video; by itself if it stays slow */
-  let eco = false, ecoT = 0, lightN = false; const setEco = v => { if (eco === v) return; eco = v; fx.less = v; sky.spare(v); if (grainCanvas) grainCanvas.style.display = v ? 'none' : ''; };
+  /** least: the whole picture drawn at the game's own pixels and enlarged once, a ninth or a sixteenth of the work. Only what's turned (guns, bodies lying about) looks coarser */
+  let least = false, eco = false, ecoT = 0, lightN = false; const setEco = v => { if (eco === v) return; eco = v; fx.less = v; sky.spare(v); if (grainCanvas) grainCanvas.style.display = v ? 'none' : ''; };
   let glMode = 'auto', glRes = 1, lowT = 0, highT = 0, dropAt = 0;
   let canvas, ctx, screenEl, scale = 1, pxScale = 1, glCanvas = null, topCanvas, tctx, glr = null, renderer = 'canvas', glInfo = '';
   const CAP = 70000;
@@ -5015,13 +5022,13 @@
   }
 
   const plDraw = {x: 0, y: 0};
-  const useGLnow = () => renderer === 'webgl' && !!glr;
+  const useGLnow = () => renderer === 'webgl' && !!glr, wholeNow = () => useGLnow() && glr.whole, over = {ready: false};
   function render(time) {
     const t0 = performance.now();
     const s2 = cam.trauma * cam.trauma * feel.shake;
     // camera snapped to whole *screen* pixels (1/4 px at 4x): the 2D layers shift by an exact number of screen
     // pixels, and the GPU layer draws every sprite at full resolution from the same camera, so nothing is resampled
-    const PX = optic && optic.webgl && window.Optics.WHOLE[optic.want] ? 1 : renderer === 'webgl' && glr ? Math.max(1, Math.round(pxScale * Math.min(glRes, eco ? 0.5 : 1))) : pxScale;      // (through goggles the picture is made of game pixels anyway: everything lines up, and it's far less to draw)
+    const PX = optic && optic.webgl && window.Optics.WHOLE[optic.want] ? 1 : renderer === 'webgl' && glr ? least ? 1 : Math.max(1, Math.round(pxScale * Math.min(glRes, eco ? 0.5 : 1))) : pxScale;      // (through goggles the picture is made of game pixels anyway: everything lines up, and it's far less to draw)
     // the camera is the player's own (snapped) position plus a snapped offset: while you move at a steady speed the
     // offset stops changing, so you stand perfectly still on screen and only the world scrolls (no shimmer)
     // everything moves in steps of one real screen pixel (FX), also while the sprites are drawn at half detail (PX): their picture is then shifted by what's left over
@@ -5038,8 +5045,8 @@
     const dpr = window.devicePixelRatio || 1, rb = screenRect();
     const snapX = (Math.round(rb.left * dpr) - rb.left * dpr) / dpr, snapY = (Math.round(rb.top * dpr) - rb.top * dpr) / dpr;
     const tf = `translate(${snapX - (left - ox) * scale}px,${snapY - (top - oy) * scale}px)`;
-    canvas.style.transform = tf; topCanvas.style.transform = tf; if (glCanvas) glCanvas.style.transform = useGL ? `translate(${snapX - (left - gleft) * scale}px,${snapY - (top - gtop) * scale}px)` : tf;
-    if (grainCanvas) grainCanvas.style.transform = tf; if (skyCanvas) { skyCanvas.style.transform = tf; const on = sky.on.length > 0; if (skyCanvas.hidden === on) skyCanvas.hidden = !on; }
+    senses.scale = scale; senses.lite = eco; senses.whole = wholeNow() && !(optic && optic.webgl && window.Optics.WHOLE[optic.want]);          /* (through goggles that redraw everything, what your head does comes after them) */ if (wholeNow()) { canvas.style.transform = tf; glCanvas.style.transform = `translate(${snapX - (left - gleft) * scale}px,${snapY - (top - gtop) * scale}px)`; } else { canvas.style.transform = tf; topCanvas.style.transform = tf; if (glCanvas) glCanvas.style.transform = useGL ? `translate(${snapX - (left - gleft) * scale}px,${snapY - (top - gtop) * scale}px)` : tf;
+    if (grainCanvas) grainCanvas.style.transform = tf; if (skyCanvas) { skyCanvas.style.transform = tf; const on = sky.on.length > 0; if (skyCanvas.hidden === on) skyCanvas.hidden = !on; } }
     const lit = lightMode !== 'day';
     light.wallH = WALL_H;                             // walls stand up in the light map: faces lit from the ground in front
     {
@@ -5047,7 +5054,7 @@
       // lights just off screen, the ground in front of walls whose base is below the screen, sprites at the edge
       const LM = 24;
       // by day there's nothing to work out unless something burns near you. With light graphics every other picture does with the last one: it's a bit bigger than the view
-      const glow = lit || light.near(camX - LM, camY - LM, VW + 2 + LM * 2, VH + 2 + LM * 2 + WALL_H); if (light.canvas.hidden === glow) light.canvas.hidden = !glow; if (!glow) light.data = null; else if (!(eco && (lightN = !lightN) && light.data && light.litFor === lightMode && Math.abs(camX - LM - light.ox) < 9 && Math.abs(camY - LM - light.oy) < 9)) { light.render(camX - LM, camY - LM, VW + 2 + LM * 2, VH + 2 + LM * 2 + WALL_H, time); light.litFor = lightMode; } if (lit && !eco) drawGrain(time, VW + 2, VH + 2, camX, camY);
+      const glow = lit || light.near(camX - LM, camY - LM, VW + 2 + LM * 2, VH + 2 + LM * 2 + WALL_H); if (light.canvas.hidden === glow) light.canvas.hidden = !glow; if (!glow) light.data = null; else if (!(eco && !wholeNow() && (lightN = !lightN) && light.data && light.litFor === lightMode && Math.abs(camX - LM - light.ox) < 9 && Math.abs(camY - LM - light.oy) < 9)) { const LW = VW + 2 + LM * 2, LH = VH + 2 + LM * 2 + WALL_H, due = lit ? eco ? 30 : 0 : eco ? 90 : 45, now1 = performance.now(); if (due && wholeNow() && light.data && light.litFor === lightMode && now1 - (over.lightAt || 0) < due && Math.abs(camX - LM - light.ox) < 9 && Math.abs(camY - LM - light.oy) < 9) { /* (by day it's only what lamps add: twenty times a second is plenty) */ } else if (over.lightAt = now1, !wholeNow() || !light.far(camX - LM, camY - LM, LW, LH, time, MAP.seed + '|' + MW + '|' + lightMode)) light.render(camX - LM, camY - LM, LW, LH, time); light.litFor = lightMode; } over.glow = glow; if (lit && !eco && !wholeNow()) drawGrain(time, VW + 2, VH + 2, camX, camY);
       // the light map sits on its own world-locked grid: size it to its pixels, and shift it from the ground's origin
       const lw = light.cw / light.res * scale + 'px', lh = light.ch / light.res * scale + 'px';
       if (light.canvas.style.width !== lw) { light.canvas.style.width = lw; light.canvas.style.height = lh; }
@@ -5055,7 +5062,7 @@
     }
     drawRoof(camX, camY, (x, y) => `translate(${snapX - (left - ox) * scale + (x - camX) * scale}px,${snapY - (top - oy) * scale + (y - camY) * scale}px)`);
     // the GPU lights walls per pixel from the same map as the ground (GL view origin is cxf, cyf; the map's is camX, camY)
-    if (useGL) glr.setLight(lit ? light.canvas : null, (cxf - light.ox) * light.res, (cyf - light.oy) * light.res, light.res);
+    if (useGL) { if (glr.whole) glr.setLight(over.glow ? light.pic : null, (cxf - light.ox) * light.res, (cyf - light.oy) * light.res, light.res, lit); else glr.setLight(lit ? light.canvas : null, (cxf - light.ox) * light.res, (cyf - light.oy) * light.res, light.res); }
     const WL = lit ? 'map' : null;
     // light at a world point for tinting a sprite (null in daylight = untinted)
     const LT = lit ? (x, y) => light.sample(x, y) : () => null;
@@ -5111,7 +5118,7 @@
       // GPU layer: positions are exact (sub-pixel) and get snapped to screen pixels in the shader
       const r = glr, dep = y => 1 - Math.min(0.999, Math.max(0.001, (y + 120) / (CH + 360))), E = 0.0002;
       const AY = AT.extraY;
-      r.begin(CW, CH, PX);
+      r.begin(CW, CH, PX); if (r.whole) { r.look = senses.whole ? senses.look : null; r.ground(canvas, camX - cxf, camY - cyf, lit); r.day = lit ? null : {roof: ROOF ? [ROOF, roofN, -cxf, -cyf, MW * TILE, MH * TILE] : null, lamps: over.glow}; over.ready = true; over.x = camX - cxf; over.y = camY - cyf; over.lx = left - gleft + 1; over.ly = top - gtop + 1; }
       // in the dark a shadow fades with the light it would be cast by
       const shA = (x, y) => { if (!lit) return 1; const s = light.sample(x, y); return Math.min(1, (s[0] + s[1] + s[2]) * 0.4); };
       if (!pl.down) { r.shadow(plDraw.x - cxf - 9, plDraw.y - cyf - 3, 18, 6, AT.shadow, AY, shA(pl.x, pl.y)); drawDirRing(r, cxf, cyf); }
@@ -5413,6 +5420,14 @@
     stats.renderMs = performance.now() - t0;
   }
 
+  /** what lies over the picture, drawn into it as well: grain, weather, fire and marks, and what a hurt head sees */
+  const overO = {top: null}; let grainPos = [0, 0, 0];
+  function finishPicture(time) {
+    if (!over.ready || !wholeNow()) return; over.ready = false; const O = overO, day = lightMode === 'day'; O.top = topCanvas; O.x = over.x; O.y = over.y; O.sky = skyCanvas && sky.on.length ? skyCanvas : null;
+    if (grainCanvas && !grainCanvas.hidden && !eco && !day) { const rate = reduceMotion && reduceMotion.matches ? 4 : 30; if (time - grainT >= 1 / rate || time < grainT) { grainT = time; grainPos = [Math.random() * 256 | 0, Math.random() * 256 | 0]; } O.grain = [grainPos[0], grainPos[1], (lightMode === 'dusk' ? 0.15 : 0.3) + 0.25 * eyes]; } else O.grain = null;
+    O.dark = light.darkT || 0.45; O.taps = eco ? 7 : 19; O.shade = senses.whole ? senses.shade : null; O.shadeVer = senses.shadeVer; O.dirt = senses.whole ? senses.dirt : null; O.dirtK = senses.dirtK; O.inner = [over.lx, over.ly, VW, VH]; rims[0] = senses.dim || 0; O.rims = senses.whole ? rims : null; glr.finish(O);
+  }
+
   // canvas renderer: the stained frame is built pixel by pixel (sprite layers, then each pixel's stain through the
   // UV map) into a small canvas, cached until any stain changes
   const pixCache = new Map(), stainedCache = new Map();
@@ -5445,7 +5460,7 @@
 
   // ---------------------------------------------------------------- GPU setup
   const wallV = s => s && AT.skinY ? AT.skinY + (s - 1) * (WALL_H + 1) : AT.extraY; let SIGNS = null;
-  const itemU = row => row >= AT.itemN ? GC * GA * 2 : 0, itemV = row => AT.itemY + (row >= AT.itemN ? row - AT.itemN : row) * GC;      // where an item's row is in the atlas
+  const itemU = row => Math.floor(row / AT.itemN) * GC * GA * 2, itemV = row => AT.itemY + row % AT.itemN * GC;      // where an item's row is in the atlas
   function buildAtlas() {
     const SW = S.w * S_COLS, ZW = S.w * Math.max(...Object.values(S.zseq).map(a => a[0] + a[1])), SH4 = S.h * 4;
     AT.plY = SH4;                                   // the player's composited look (redrawn when clothes change)
@@ -5457,7 +5472,7 @@
     const c = document.createElement('canvas'); c.width = Math.max(SW, ZW, 192, PC * S.parts.angles, AT.barX + S.bar.w);
     AT.suvY = AT.ringY + Math.max(S.ring.h * (S.ring.dirs / S.ring.cols), S.bar.fillY + S.bar.fillH); AT.zuvY = AT.suvY + SH4;
     AT.itemY = AT.zuvY + SH4; AT.ishadow = AT.white + 4;
-    AT.itemN = Math.ceil(S.items.keys.length / 2); AT.ppY = AT.itemY + GC * AT.itemN;                // your ragdoll parts (filled when you fall)
+    c.width = Math.max(c.width, GC * GA * 2, PC * S.parts.angles); const itemCols = Math.max(1, Math.floor(c.width / (GC * GA * 2))); AT.itemN = Math.ceil(S.items.keys.length / itemCols); AT.ppY = AT.itemY + GC * AT.itemN;                // your ragdoll parts (filled when you fall)
     // every gun turned to every angle, packed in rows under the rest
     c.width = Math.max(c.width, GC * GA * 2, PC * S.parts.angles);
     // one slot for the gun in your hand (23 guns turned 64 ways would not fit in one texture): sized for the biggest,
@@ -5470,7 +5485,7 @@
     { const per = Math.floor(c.width / (PC * S.parts.angles)); AT.bits = []; for (let k = 0; k < per * 2; k++) AT.bits.push({x: (k % per) * PC * S.parts.angles, y: AT.bitsY + Math.floor(k / per) * PC * NPARTS, who: null, ver: '', used: 0}); AT.looksY = AT.bitsY + 2 * PC * NPARTS; }
     AT.work = null; if (workArt()) { AT.work = [0, AT.looksY]; AT.looksY += WART.canvas.height + 2; }
     AT.props = AT.signs = null; AT.skinY = 0; if (CT && PROPG && PROPG.complete && PROPG.naturalWidth) { AT.props = [140, AT.looksY]; if (!SIGNS) SIGNS = CT.signSheet((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }); AT.skinY = AT.looksY; AT.signs = [PROPG.naturalWidth + 144, AT.looksY]; AT.looksY += Math.max(PROPG.naturalHeight, (WALL_H + 1) * 15, SIGNS.canvas.height) + 2; }
-AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) - AT.looksY) / S.h))); AT.cols = []; c.height = AT.looksY + AT.lookRows * S.h;
+AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) - AT.looksY) / S.h))); AT.cols = []; c.height = AT.looksY + AT.lookRows * S.h;
     // zombies in armour sit beside the plain ones, in the empty right half of their rows (with a second copy of their UV map beside the first)
     AT.tikiX = 2048; AT.tikis = c.width >= AT.tikiX + S.w * Z_COLS && S.w * Z_COLS <= AT.tikiX ? S.zombies.map((z, v) => zy0 + SH4 * v).concat([0, 1, 2].map(k => AT.partsY + k * SH4).filter(y => y + SH4 <= AT.ringY), AT.ppY).map(y => ({y, ver: '', used: 0, f: -1})) : [];
     const g = c.getContext('2d');
@@ -5485,7 +5500,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     g.drawImage(SH_P, AT.shadow, ex);
     g.fillStyle = '#ffffff'; g.fillRect(AT.white, ex, 2, 2);
     g.drawImage(SH_I, AT.ishadow, ex);
-    { const W2 = GC * GA * 2, H2 = GC * AT.itemN; g.drawImage(ITEMG, 0, 0, W2, H2, 0, AT.itemY, W2, H2); g.drawImage(ITEMG, 0, H2, W2, ITEMG.height - H2, W2, AT.itemY, W2, ITEMG.height - H2); }      // (in two columns)
+    { const W2 = GC * GA * 2, H2 = GC * AT.itemN; for (let k = 0; k * H2 < ITEMG.height; k++) { const h = Math.min(H2, ITEMG.height - k * H2); g.drawImage(ITEMG, 0, k * H2, W2, h, k * W2, AT.itemY, W2, h); } }      // (in as many columns as fit beside each other)
     g.drawImage(PARTS, 0, AT.partsY);
     g.drawImage(RING, AT.ringX, AT.ringY); g.drawImage(BAR, AT.barX, AT.barY);
     g.drawImage(SUV, 0, AT.suvY); g.drawImage(ZUV, 0, AT.zuvY); if (AT.tikis.length) g.drawImage(ZUV, AT.tikiX, AT.zuvY);
@@ -5529,9 +5544,9 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       glCanvas = document.createElement('canvas');
       glCanvas.className = 'layer'; glCanvas.width = VW + 2; glCanvas.height = VH + 2;
       canvas.after(glCanvas); orderLayers();
-      glr = window.SpriteGL.create(glCanvas);
+      glr = window.SpriteGL.create(glCanvas, true);
       if (!glr) throw new Error('WebGL2 is not available');
-      glr.setAtlas(buildAtlas());
+      { const c = buildAtlas(); glr.setAtlas(c); c.width = c.height = 0; }          // (130 MB: not to be left for the garbage collector to find)
       glr.setWhite(AT.white, AT.extraY);
       glr.setStains(stains.W, stains.H, stains.buf); stDirtyAll = false; stains.takeDirty();
       glCanvas.addEventListener('webglcontextlost', e => { e.preventDefault(); glr = null; renderer = 'canvas'; glInfo = 'GPU context lost'; syncToggles(); });
@@ -5607,7 +5622,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     frames++; statT += dt;
     if (statT >= 0.4) {
       fps = Math.round(frames / statT); frames = 0; statT = 0;
-      if (pref.gfx === 'auto' && !eco && !HOSTING && !(mm && mm.on) && !document.hidden && !(pref.cap && pref.cap < 55)) { ecoT = fps < 47 ? ecoT + 0.4 : Math.max(0, ecoT - 0.8); if (ecoT > 5) { ecoT = 0; setEco(true); } }
+      if (pref.gfx === 'auto' && !(eco && least) && !benchOn && !HOSTING && !(mm && mm.on) && !document.hidden && !(pref.cap && pref.cap < 55)) { ecoT = fps < 47 ? ecoT + 0.4 : Math.max(0, ecoT - 0.8); if (ecoT > 5) { ecoT = 0; if (eco) least = true; else setEco(true); pref.lvl = least ? 2 : 1; savePref(); } }
       // auto sprite detail: drop to half resolution when a big scene keeps the frame rate low, go back to full once
       // the scene has thinned out well below the point where it dropped
       if (glMode === 'auto' && renderer === 'webgl' && glr && pxScale >= 3) {
@@ -5660,12 +5675,12 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     if (!EXE && window.claude && window.claude.use) window.claude.use('desktop').then(async d => { desk = d; if (!d || !d.window) return; try { await d.app.dock.setIcon(appIcon()); } catch (e) { /* keeps the plain one */ } try { await d.window.setOptions({width: 1456, height: 860, minWidth: 640, minHeight: 400, backgroundColor: '#000000'}); } catch (e) { /* keeps its size */ } }).catch(() => {});
   }
   // ---------------------------------------------------------------- the menu: what's on its pages (mainmenu.js draws it)
-  let loopN = 0, gfxWas = 'auto', mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, marks: true, hints: true, fps: true, ping: true, full: true, cap: 0, gfx: 'auto'};
+  let benchOn = false, loopN = 0, gfxWas = '', mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, marks: true, hints: true, fps: true, ping: true, full: true, cap: 0, gfx: 'auto', lvl: -1};
   try { const q = JSON.parse(localStorage.getItem(PREF) || '{}'); for (const k in pref) if (typeof q[k] === typeof pref[k]) pref[k] = q[k]; } catch (e) { /* storage may be off */ }
   if (Array.isArray(pref.mix)) pref.mix = {}; for (const [k] of window.Snd && Snd.KINDS || []) if (typeof pref.mix[k] === 'number') Snd.setKind(k, pref.mix[k]);
   const savePref = () => { try { localStorage.setItem(PREF, JSON.stringify(pref)); } catch (e) { /* storage may be off */ } };
   function setLook(o) { Object.assign(pref, o); savePref(); ME.look = window.Looks ? window.Looks.fair(pref) : null; ME.inv.ver++; }
-  function usePrefs() { if (pref.gfx !== 'auto') setEco(pref.gfx === 'low'); else if (gfxWas !== 'auto') { setEco(false); ecoT = 0; } gfxWas = pref.gfx; feel.shake = pref.shake; feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
+  function usePrefs() { if (pref.gfx !== 'auto') { setEco(pref.gfx === 'low' || pref.gfx === 'min'); least = pref.gfx === 'min'; } else if (gfxWas !== 'auto') { if (gfxWas || pref.lvl < 0) pref.lvl = (navigator.hardwareConcurrency || 4) <= 2 ? 2 : (navigator.deviceMemory || 8) <= 4 ? 1 : 0; setEco(pref.lvl > 0); least = pref.lvl > 1; ecoT = 0; }          /* (automatic: what this computer needed last time; at first a guess by its cores and memory) */ gfxWas = pref.gfx; feel.shake = pref.shake; feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
   /** a new game as it's set on the Play page: its place, you as you start out, then whoever else is to be there */
   function newGame() {
     const run = t => con.run(t); setFly(false); if (ui.open) ui.close(); if (pl !== ME) return; decorAmount = pref.decor; if (pref.place === 'arena') run('map arena'); else run(`map ${pref.place} ${pref.size}` + (/^\d+$/.test(pref.seed) ? ' ' + pref.seed : '')); run('clear'); run('light ' + pref.time); run(pref.sky === 'clear' ? 'weather clear' : 'weather ' + pref.sky + ' 80');
@@ -5691,7 +5706,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
   async function joinServer(where, say) {
     if (pl !== ME) throw new Error('Not now.'); const conn = await window.Net.join(where, {info: {v: version(), f: fit()}, status: say}); if (NET.role) NET.leave('left'); setFly(false); if (ui.open) ui.close(); if (con && con.on) con.close();
     say('Loading'); con.exec('clear'); con.exec('remove built'); con.exec('weather clear'); ME.down = null; prag.clear(); reborn(); startingLoadout(); HP.fresh(ME, 80, 80); setLook({}); await new Promise(r => setTimeout(r, 30));
-    const q = await Promise.race([NET.enter(conn, {v: version(), f: fit(), name: pref.name.trim() || 'Player', key: myKey, look: ME.look, inv: NET.invOut(ME.inv)}), new Promise((_, no) => setTimeout(() => { if (NET.role) return; conn.close('closed'); no(new Error('The server was found but did not answer after that. It may be starting or very busy: try again.')); }, 40000))]); const L = servers().filter(s => s.where !== where); L.unshift({name: q.server || where, where}); try { localStorage.setItem(KNOWN, JSON.stringify(L.slice(0, 5))); } catch (e) { /* storage may be off */ } atlas.setMap(MAP); if (q.old && q.old.dead) ME.vit.hp = 0; return q;
+    const q = await Promise.race([NET.enter(conn, {weak: eco || (navigator.hardwareConcurrency || 4) <= 2, v: version(), f: fit(), name: pref.name.trim() || 'Player', key: myKey, look: ME.look, inv: NET.invOut(ME.inv)}), new Promise((_, no) => setTimeout(() => { if (NET.role) return; conn.close('closed'); no(new Error('The server was found but did not answer after that. It may be starting or very busy: try again.')); }, 40000))]); const L = servers().filter(s => s.where !== where); L.unshift({name: q.server || where, where}); try { localStorage.setItem(KNOWN, JSON.stringify(L.slice(0, 5))); } catch (e) { /* storage may be off */ } atlas.setMap(MAP); if (q.old && q.old.dead) ME.vit.hp = 0; return q;
   }
   NET.onLost = why => { joinPage.said = WHY[why] || 'The connection to the server was lost.'; { const t = Date.now(), L = joinPage.lost = (joinPage.lost || []).filter(q => t - q < 180000); if (!WHY[why] && L.length < 3) { L.push(t); joinPage.again = true; } }          // (by itself back in, three times at most)
     setFly(false); if (ui.open) ui.close(); if (con && con.on) con.close(); ME.down = null; prag.clear(); if (mm) { mm.leave(); mm.go('play'); } }; window.addEventListener('beforeunload', () => { if (NET.role === 'client') NET.leave('left'); });
@@ -5719,7 +5734,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
         game: () => [{t: 'Enemy survivors', ...set('foeSkill'), of: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]}, {t: 'Hit marks', ...set('marks'), of: ONOFF}, {t: 'Keys along the bottom', ...set('hints'), of: ONOFF}],
         video: () => [{t: 'Display', get: full, set: v => { if (EXE) { exeFull = pref.full = v; savePref(); EXE.full(v); setTimeout(() => { if (mm.on && mm.page === 'video') EXE.info().then(i => { exeV = i || exeV; mm.go('video'); }); }, 350); } else try { if (v) screenEl.parentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); } catch (e) { /* not allowed here */ } }, of: [[true, 'Fullscreen'], [false, 'Window']]},
           ...(EXE && EXE.size && !exeFull && exeV && exeV.size ? [{t: 'Window size', get: () => exeV.size.join(' x '), set: v => { const s = v.split(' x ').map(Number); exeV.size = s; EXE.size(...s); }, of: winSizes()}] : []),
-        ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Graphics', ...set('gfx'), of: [['auto', 'Automatic'], ['full', 'Full'], ['low', 'Light']]}, {t: 'Fps limit', ...set('cap'), of: [[0, 'Off'], ...[30, 45, 60, 75, 90, 120, 144, 165, 240].map(n => [n, String(n)])]}, {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
+        ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Graphics', ...set('gfx'), of: [['auto', 'Automatic'], ['full', 'Full'], ['low', 'Light'], ['min', 'Lightest']]}, {t: 'Fps limit', ...set('cap'), of: [[0, 'Off'], ...[30, 45, 60, 75, 90, 120, 144, 165, 240].map(n => [n, String(n)])]}, {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
         sound: () => [{t: 'Sound', get: () => !sndUserMuted, set: v => { if (v === sndUserMuted) $('soundBtn').click(); }, of: ONOFF}, {t: 'Volume', get: () => SND.level, set: v => { Snd.unlock(); setVolume(v); if (sndUserMuted && v > 0) $('soundBtn').click(); }, bar: [0, 100, 5]},
           ...(Snd.KINDS || []).map(([k, t, key, o]) => k === 'voice' && voice ? {t, get: () => voice.set.vol, set: v => { Snd.unlock(); voice.change('vol', v); }, bar: [0, voice.MOST, 10]} : ({t, get: () => Snd.kind(k), set: v => { Snd.unlock(); Snd.setKind(k, v); pref.mix[k] = Snd.kind(k); savePref(); }, bar: [0, 100, 5], try: key ? () => Snd.play(key, {vol: 0.8, merge: 0.12, ...o}) : null}))],
       }, music: window.Music || null, intro: window.Title && window.Title.intro ? window.Title.intro : null,
@@ -5753,7 +5768,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     if (rb) { rb.textContent = renderer === 'webgl' ? 'Renderer: GPU (WebGL)' : 'Renderer: Canvas'; rb.disabled = !glr && renderer === 'canvas' && !!glInfo; rb.title = glInfo; }
     const db = $('detailBtn');
     if (db) { db.textContent = `Sprite detail: ${glMode === 'auto' ? 'Auto' : glMode === 'full' ? 'Full' : 'Half'}${glMode === 'auto' ? (glRes < 1 ? ' (half now)' : ' (full now)') : ''}`; db.hidden = renderer !== 'webgl'; }
-    if (glCanvas) glCanvas.hidden = renderer !== 'webgl';
+    if (glCanvas) glCanvas.hidden = renderer !== 'webgl'; { screenEl.classList.toggle('whole', wholeNow()); }
     if (topCanvas) topCanvas.hidden = renderer !== 'webgl' && lightMode === 'day';
     $('arenaTips').hidden = mode === 'horde';
     $('mini').hidden = !(view.mini && mode === 'horde');
@@ -5793,7 +5808,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     pump() { const it = pl.inv.hand, G = gunOf(it); if (!it || !G || G.feed !== 'tube') return; gun.raise = 1; gun.cycleT = 0; if (gun.act) cancelGunAct(); it.needPump = true; pumpAction(it, G); },
     goOff(k, x, y) { const n = lives.findIndex(e => e.live.by === pl && e.live.kind === k); if (n >= 0) { const e = lives[n]; lives.splice(n, 1); removeItem(e, true); } const who = pl; later(0, () => NET.world(() => blast(x, y, BM.K[k], k, who))); },
     lob(q) { const K = BM.K[q[1]], e = spawnItem(window.Inv.make(q[0]), q[2], q[3], {z: 14, vx: q[4], vy: q[5], vz: q[6]}); e.live = {kind: q[1], K, t: 0, fuse: 0, by: pl, pvx: e.vx, pvy: e.vy, snd: 0, trail: true}; lives.push(e); const G = gunOf(pl.inv.hand); gun.flashSeed = (Math.random() * 1e9) | 0; gun.flashA = q[7] / 1000; gun.flashT = FLASH_T; gun.kick = 3; if (G) gunSnd(G.snd.fire); },
-    said: (w, b, s, l) => { if (voice) voice.said(w, b, s, l); }, noise(w, loud) { const r = 70 + 620 * loud * loud; if (w.hid || w.lugged) return; const call = (x, y, k) => { if (horde.count) horde.call(w, x, y, k); for (const q of squads.values()) if (q.men.length) q.voice(w, x, y, k); }; call(w.x, w.y, roofIn && roofIn[Math.floor(w.y / TILE) * MW + Math.floor(w.x / TILE)] ? r * 0.65 : r); w.noiseT = performance.now() + 2500; if (w.inv.hand && w.inv.hand.key === 'walkie') airNoise(w); }, airNoise: w => airNoise(w), air: (w, b) => voice ? voice.air(w, b) : 0, workIds: n => { works.seq = n; }, worksOut: WK.out, worksIn: q => WK.into(q), work: (k, a) => { if (WK[k]) WK[k](...a); }, boxFind, boxesOut, boxesIn: L => { for (const [k, S] of L) { const p = boxFind(k); if (!p || !p.slots) continue; for (let i = 0; i < p.slots.length; i++) p.slots[i] = S[i] || null; } }, treated: (d, part) => treated(d, part), lug: w => pickUpBody(w, true), putDown: g => putDownBody(g), throwOff: (v, c) => { if (pl.lug) throwBody(pl.lug, c, v); }, eyeAt: () => fly || watching() ? [cam.x, cam.y] : null, jolt: id => { const w = folk.find(q => q.nid === id); if (w) joltOf(w, true); }, blastSoon: (k, x, y) => later(0, () => NET.world(() => blast(x, y, BM.K[k], k))),
+    said: (w, b, s, l) => { if (voice) voice.said(w, b, s, l); }, noise(w, loud) { const r = 70 + 620 * loud * loud; if (w.hid || w.lugged) return; const call = (x, y, k) => { if (horde.count) horde.call(w, x, y, k); for (const q of squads.values()) if (q.men.length) q.voice(w, x, y, k); }; call(w.x, w.y, roofIn && roofIn[Math.floor(w.y / TILE) * MW + Math.floor(w.x / TILE)] ? r * 0.65 : r); w.noiseT = performance.now() + 2500; if (w.inv.hand && w.inv.hand.key === 'walkie') airNoise(w); }, airNoise: w => airNoise(w), air: (w, b) => voice ? voice.air(w, b) : 0, workIds: n => { works.seq = n; }, worksOut: WK.out, worksIn: q => WK.into(q), work: (k, a) => { if (WK[k]) WK[k](...a); }, boxFind, boxesOut, boxesIn: L => { for (const [k, S] of L) { const p = boxFind(k); if (!p || !p.slots) continue; for (let i = 0; i < p.slots.length; i++) p.slots[i] = S[i] || null; } }, treated: (d, part) => treated(d, part), lug: w => pickUpBody(w, true), putDown: g => putDownBody(g), throwOff: (v, c) => { if (pl.lug) throwBody(pl.lug, c, v); }, viewAt: () => [cam.x, cam.y, VW / 2, VH / 2], eyeAt: () => fly || watching() ? [cam.x, cam.y] : null, jolt: id => { const w = folk.find(q => q.nid === id); if (w) joltOf(w, true); }, blastSoon: (k, x, y) => later(0, () => NET.world(() => blast(x, y, BM.K[k], k))),
     quiet() { SND.muted = true; fx.emit = () => {}; for (const k of ['spray', 'mist', 'chunks', 'drip', 'pool', 'gib', 'drop']) gore[k] = () => {}; casings.spawn = () => {}; }, sporeIn: () => sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05), shotBy, struckBy, bounce: q => bounceOff(pl, q[0], q[1], q[2]), fell: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b),
     woundLooks(i, hx, hy, p, part) { NET.replay = true; try { woundZombie(i, hx, hy, p, part || null); } finally { NET.replay = false; } }, severLooks(i, k) { const p = Object.keys(PBIT).find(q => PBIT[q] === k); if (p) { NET.replay = true; try { severZombie(i, p, horde.x[i], horde.y[i] - 4); } finally { NET.replay = false; } } }, deathLooks(a) { gore.pool(a[0], a[1], 0.8, 0.35); Snd.play('gore', {x: a[0], y: a[1], vol: 0.7, merge: 0.1}); },
     fellLooks: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b || 0), lieAt(uid, x, y, dt) { for (let r = 0; r < rag.count; r++) if (rag.tag[r] === uid) { const p = r * 8, dx = x - rag.x[p + 3], dy = y - rag.y[p + 3], d = Math.hypot(dx, dy); if (d < 1.5) return; const k = d > 160 ? 1 : 1 - Math.exp(-dt * 7); for (let q = p; q < p + 8; q++) { rag.x[q] += dx * k; rag.px[q] += dx * k; rag.y[q] += dy * k; rag.py[q] += dy * k; } return; } }, riseLooks(i) { const uid = horde.uid[i]; for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); horde.down[i] = 0; const x = horde.x[i], y = horde.y[i]; fx.emit('stop', x, y, {count: [3, 5], colors: groundDust(x, y) || undefined}); Snd.play('scuff', {x, y, vol: 0.6}); }, lie(uid) { for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); }, apart: (d, x, y, P) => inPieces([d], x, y, P),
@@ -5808,7 +5823,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     owLooks([ram, dir, z, how]) { dir /= 100; const x = pl.x, y = pl.y; if (how === 1) return; if (how === 2) { Snd.play('dropsoft', {vol: 1}); fx.emit('fibres', x - Math.cos(dir) * 4, y, {z, count: [3, 5]}); return; } Snd.play('bullethitbody', {vol: 1}); Snd.play('gore', {vol: ram ? 0.8 : 0.55, dur: 0.9}); if (ram) { Snd.play('maskbonk', {vol: 1}); fx.emit('splinter', x, y - 18); fx.emit('bump', x - Math.cos(dir) * 5, y - 16, {count: [5, 8]}); } gore.spray(x, y, z, dir, 0.5, 0.7); },
     kitOf: i => { const K = tikiArmour(i); return K && [K.set, K.hp]; }, kitIn(uid, q) { const was = tikiKit.get(uid), i = hb._index(uid), K = {set: q[0], hp: q[1], key: ''}; if (was && i >= 0) for (const p of WORN) if (was.hp[p] && !K.hp[p]) tikiDrop(i, was, p); if (WORN.some(p => K.hp[p])) tikiKit.set(uid, K); else { tikiKit.delete(uid); if (i >= 0) horde.arm[i] = 0; } }, itemOut, itemIn, itemsOut: () => items.filter(e => !e.live).map(e => { if (e.nid === undefined) { e.nid = NET.itemId(); e.told = true; } return itemOut(e); }), itemsIn: L => { items.length = 0; for (const q of L) itemIn(q); }, doorOut, doorsOut, doorsIn, light: () => lightMode, skyState, setEnv, paused: () => aiOff,
     mapNow: () => ({kind: mapAsk[0], size: mapAsk[1], style: mapAsk[2], decor: mapAsk[3], seed: MAP.seed}), decor: n => { decorAmount = Number.isFinite(n) ? n : 100; }, goMap(q) { decorAmount = Number.isFinite(q.decor) ? q.decor : 100; loadMap(q.kind, q.size, q.seed, q.style); syncToggles(); }, spawnPoint: spawnSpot, lookAtMe() { cam.x = ME.x; cam.y = ME.y - 16; ME.vx = ME.vy = 0; pokeHud(); }, healTo(o) { ME.vit.hp = o.hp || 100; ME.vit.food = o.food; ME.vit.water = o.water; }, gunAim: () => gunOf(ME.inv.hand) ? gun.aim : mouse.inside ? [camLeft() + mouse.x, camTop() + mouse.y + 14] : [ME.x + ME.ax * 60, ME.y + ME.ay * 60],
-    respawn(at) { if (gone()) as(ME, () => respawn(at)); }, conSay: t => { if (con && t) con.say(t); }, runHere: t => con.exec(t), aimed, isAbout: n => ABOUT.has(n), runFor: t => { const m = /^\s*(\S+)/.exec(t); return m && ABOUT.has(m[1].toLowerCase()) ? as(ME, () => con.exec(t)) : ''; }, get con() { return con; }, placesAt, home: () => { setFly(false); if (mm) mm.open(); }, zedsOut: () => { const L = []; for (let i = 0; i < horde.count; i++) if (horde.alive[i]) L.push([Math.round(horde.x[i]), Math.round(horde.y[i]), horde.variant[i], horde.arm[i] ? 1 : 0, horde.team[i]]); return L; }, zedsIn: L => { for (const q of L) { horde.newTeam = q[4] || 1; const i = horde.spawnAt(q[0], q[1]); if (i >= 0) { horde.variant[i] = q[2]; horde.arm[i] = q[3]; } } horde.newTeam = 1; }, anywhere: () => { for (let k = 0; k < 40; k++) { const tx = 2 + Math.floor(Math.random() * (MW - 4)), ty = 2 + Math.floor(Math.random() * (MH - 4)); if (!at(tx, ty) && Math.hypot(tx - MAP.spawn[0], ty - MAP.spawn[1]) > 28) return [tx * TILE + 8, ty * TILE + 8]; } return null; }, clearAll, toWorld: (x, y) => [x * TILE + 8, y * TILE + 8], dropFromInv(id) { const p = [...ME.inv.all()].find(q => q.id === id); if (p) { const at = as(ME, () => findPlace(p)); if (at) { ME.inv._put(at, null); ME.inv.ver++; } } }, clearLooks() { gore.clear(); fireOut(); boom.clear(); bullets.clear(); casings.clear(); hb.clear(); rag.clear(); lives.length = slashes.length = 0; }});
+    respawn(at) { if (gone()) as(ME, () => respawn(at)); }, conSay: t => { if (con && t) con.say(t); }, runHere: t => con.exec(t), aimed, isAbout: n => ABOUT.has(n), runFor: t => { const m = /^\s*(\S+)/.exec(t); return m && ABOUT.has(m[1].toLowerCase()) ? as(ME, () => con.exec(t)) : ''; }, get con() { return con; }, lightFar: () => !!(light._on && light.pic && light.frame > 3), placesAt, home: () => { setFly(false); if (mm) mm.open(); }, zedsOut: () => { const L = []; for (let i = 0; i < horde.count; i++) if (horde.alive[i]) L.push([Math.round(horde.x[i]), Math.round(horde.y[i]), horde.variant[i], horde.arm[i] ? 1 : 0, horde.team[i]]); return L; }, zedsIn: L => { for (const q of L) { horde.newTeam = q[4] || 1; const i = horde.spawnAt(q[0], q[1]); if (i >= 0) { horde.variant[i] = q[2]; horde.arm[i] = q[3]; } } horde.newTeam = 1; }, anywhere: () => { for (let k = 0; k < 40; k++) { const tx = 2 + Math.floor(Math.random() * (MW - 4)), ty = 2 + Math.floor(Math.random() * (MH - 4)); if (!at(tx, ty) && Math.hypot(tx - MAP.spawn[0], ty - MAP.spawn[1]) > 28) return [tx * TILE + 8, ty * TILE + 8]; } return null; }, clearAll, toWorld: (x, y) => [x * TILE + 8, y * TILE + 8], dropFromInv(id) { const p = [...ME.inv.all()].find(q => q.id === id); if (p) { const at = as(ME, () => findPlace(p)); if (at) { ME.inv._put(at, null); ME.inv.ver++; } } }, clearLooks() { gore.clear(); fireOut(); boom.clear(); bullets.clear(); casings.clear(); hb.clear(); rag.clear(); lives.length = slashes.length = 0; }});
 
   // ---------------------------------------------------------------- the console's commands (console.js is the console itself)
   // Everything there is to try things out with. Keys can be bound to any of them (bind); C and N are to begin with.
@@ -5872,10 +5887,10 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     add('pause', 'Others', '[on|off]', 'Stops all AI: zombies, enemies and the fake player', [ONOFF], a => { pauseAI(sw(a[0], aiOff)); return aiOff ? 'AI paused' : 'AI running'; });
     add('hide', 'You', '[on|off]', 'No AI notices you', [ONOFF], a => { ME.hid = sw(a[0], !!ME.hid); return ME.hid ? 'Hidden from AI' : 'AI can see you'; });
     // the same walk through the same street, so that two computers or two versions can be compared
-    let benchOn = false; add('bench', 'Picture and sound', '[day|night]', 'Speed test: starts a new city, walks round in it by itself for 20 seconds with 40 zombies after you, then says how smoothly that ran. Hands off the keys meanwhile', [[['day', ''], ['night', '']]], a => {
-      if (NET.role) return {bad: 'Not on a server: leave it first.'}; if (benchOn) return {bad: 'It is running already.'}; const f = pickOf(['day', 'night'], a[0] || 'day', 'time'); if (f.bad) return f; benchOn = true; const was = {cap: pref.cap, rnd: Math.random, safe: 0};
+    add('bench', 'Picture and sound', '[day|night] [full|light|lightest]', 'Speed test: starts a new city, walks round in it by itself for 20 seconds with 40 zombies after you, then says how smoothly that ran. Hands off the keys meanwhile', [[['day', ''], ['night', '']], [['full', ''], ['light', ''], ['lightest', '']]], a => {
+      if (NET.role) return {bad: 'Not on a server: leave it first.'}; if (benchOn) return {bad: 'It is running already.'}; const f = pickOf(['day', 'night'], a[0] || 'day', 'time'); if (f.bad) return f; let g = null; if (a[1]) { g = pickOf(['full', 'light', 'lightest'], a[1], 'graphics'); if (g.bad) return g; } benchOn = true; const was = {cap: pref.cap, eco, least}; if (g) { setEco(g.hit !== 'full'); least = g.hit === 'lightest'; }
       con.exec('map city small 4'); con.exec('weather off'); con.exec('light ' + f.hit); con.exec('clear'); con.close(); pref.cap = 0; ME.safeT = 1e9; con.exec('spawn zombie 40'); const walk = 'dsawds'.split(''), t0 = performance.now(), hold = setInterval(() => { const t = (performance.now() - t0) / 1000 - 3; if (!benchOn) { clearInterval(hold); return; } for (const k of 'wasd') keys.delete(k); if (t > 0) keys.add(walk[Math.floor(t / 3.4) % 6]); ME.safeT = 1e9; if (ME.vit.hp < 90) ME.vit.hp = 100; }, 50);
-      setTimeout(() => perfStart(text => { benchOn = false; for (const k of 'wasd') keys.delete(k); pref.cap = was.cap; ME.safeT = 3; con.exec('clear'); con.open(); con.say(`Speed test, ${f.hit}, version ${window.TIKI_VERSION || 'test'}:\n` + text + (eco ? '\nLight graphics' : '\nFull graphics')); }, 20), 3000); return 'Running...'; });
+      setTimeout(() => perfStart(text => { benchOn = false; for (const k of 'wasd') keys.delete(k); pref.cap = was.cap; ME.safeT = 3; con.exec('clear'); con.open(); con.say(`Speed test, ${f.hit}, version ${window.TIKI_VERSION || 'test'}:\n` + text + (least ? '\nLightest graphics' : eco ? '\nLight graphics' : '\nFull graphics')); setEco(was.eco); least = was.least; }, 20), 3000); return 'Running...'; });
     add('freecam', 'Picture and sound', '[on|off]', 'The camera leaves you: WASD moves it, Shift is faster, Esc comes back', [ONOFF], a => { setFly(sw(a[0], !!fly)); return fly ? 'Free camera' : 'Camera on you'; });
     const GONE = {zombies: ['All zombies, bodies and blood', clearHorde], enemies: ['Survivors of every team', () => { for (const q of squads.values()) q.clear(); }], player: ['The fake player', dropMate], items: ['Everything lying on the ground', () => { items.length = lives.length = 0; }], built: ['Everything built', clearBuilt], blood: ['Stains and blood', () => stainDemo('clear')]};
     add('clear', 'Others', '', 'Everybody and everything gone: zombies, survivors, bodies, items, bombs, fire, smoke. What is built stays', [], () => { clearAll(); return 'All clear'; });
@@ -5985,17 +6000,17 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     if (booted) return;
     booted = true;
     WALLS = makeWallArt(); TORCH = makeTorch(); GLOW = makeGlow(); SH_P = shadowSprite(18, 6, .4); SH_I = shadowSprite(10, 4, .35);
-    canvas = $('view'); screenEl = $('screen');
+    canvas = $('view'); canvas.classList.add('flat'); screenEl = $('screen');
     canvas.width = VW + 2; canvas.height = VH + 2; ctx = canvas.getContext('2d'); ctx.imageSmoothingEnabled = false;
-    topCanvas = document.createElement('canvas'); topCanvas.className = 'layer'; topCanvas.width = VW + 2; topCanvas.height = VH + 2;
+    topCanvas = document.createElement('canvas'); topCanvas.className = 'layer flat'; topCanvas.width = VW + 2; topCanvas.height = VH + 2;
     canvas.after(topCanvas); tctx = topCanvas.getContext('2d'); tctx.imageSmoothingEnabled = false;
-    roofCanvas = document.createElement('canvas'); roofCanvas.className = 'layer roof'; roofCanvas.hidden = true; canvas.after(roofCanvas);
-    light.canvas.className = 'layer light'; light.canvas.hidden = true; canvas.after(light.canvas);   // multiplies the ground, under the sprites
+    roofCanvas = document.createElement('canvas'); roofCanvas.className = 'layer roof flat'; roofCanvas.hidden = true; canvas.after(roofCanvas);
+    light.canvas.className = 'layer light flat'; light.canvas.hidden = true; canvas.after(light.canvas);   // multiplies the ground, under the sprites
     light.darkMask = true;
-    grainCanvas = document.createElement('canvas'); grainCanvas.className = 'layer grain'; grainCanvas.hidden = true;
+    grainCanvas = document.createElement('canvas'); grainCanvas.className = 'layer grain flat'; grainCanvas.hidden = true;
     grainCanvas.width = VW + 2; grainCanvas.height = VH + 2; gctx = grainCanvas.getContext('2d');
     topCanvas.before(grainCanvas);                              // over the sprites, under fire and the HUD bits
-    skyCanvas = document.createElement('canvas'); skyCanvas.className = 'layer sky'; skyCanvas.hidden = true; skyCanvas.width = VW + 2; skyCanvas.height = VH + 2; skyG = skyCanvas.getContext('2d'); skyG.imageSmoothingEnabled = false; topCanvas.before(skyCanvas);          // weather: over everybody, under fire and the HUD bits
+    skyCanvas = document.createElement('canvas'); skyCanvas.className = 'layer sky flat'; skyCanvas.hidden = true; skyCanvas.width = VW + 2; skyCanvas.height = VH + 2; skyG = skyCanvas.getContext('2d'); skyG.imageSmoothingEnabled = false; topCanvas.before(skyCanvas);          // weather: over everybody, under fire and the HUD bits
     supEl = document.createElement('div'); supEl.className = 'sup'; supEl.hidden = true; topCanvas.after(supEl);
     adsEl = document.createElement('div'); adsEl.className = 'adsvig'; adsEl.hidden = true; topCanvas.after(adsEl);
     miniCanvas = $('mini'); miniCtx = miniCanvas.getContext('2d');
@@ -6004,8 +6019,9 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     atlas = window.Atlas.create(screenEl, {me: () => { if (Math.hypot(ME.vx, ME.vy) > 8) ME.mapA = Math.atan2(ME.vy, ME.vx); return {x: ME.x, y: ME.y, a: ME.mapA || 0}; }, mates: () => folk.filter(w => w !== ME && w.team === ME.team && !(w.down && w.down.dead)).map(w => ({x: w.x, y: w.y, name: w.name || ''})), view: VIEW, left: () => camLeft(), top: () => camTop(), opened: () => { mouse.inside = false; gun.trig = false; gun.ads = false; lmbDown = false; if (pl.use) cancelUse(); }, closed: () => screenEl.focus(), typing: () => keys.clear(), snd: k => Snd.play(k === 'uiclick' ? 'uitick' : k, {vol: 0.6})});
     loadMap('arena');
     layout();
-    Promise.all([SURV, ...PCS.flatMap(p => [p.head, p.torso, p.legs]), ...Object.values(PACKI).flatMap(p => [p.behind, p.front]), ITEMG, ...ZOMB, PARTS, RING, BAR, SUV, ZUV, ...(PROPS1 ? [PROPG = img(PROPS1.img), FLOORG = img(PROPS1.floors.img)] : [])].map(im => im.decode ? im.decode().catch(() => {}) : Promise.resolve())).then(() => {
-      try { SIL.surv = silhouettes(SURV, 0); SIL.zomb = silhouettes(ZOMB[0], 0); for (const im of [ZUV, SUV, ...ZOMB]) pixelsOf(im); const L = PCS.flatMap(p => [p.head, p.torso, p.legs]), idle = window.requestIdleCallback || (f => setTimeout(f, 50)), next = () => { const im = L.pop(); if (im) { standing(im); idle(next); } }; idle(next); } catch (e) { /* no pixel access: paint anywhere */ }
+    /* (clothes and packs only have to have arrived: unpacked, all of them together are 250 MB. The browser does that when one is put on) */ const sheets = [...PCS.flatMap(p => [p.head, p.torso, p.legs]), ...Object.values(PACKI).flatMap(p => [p.behind, p.front])];
+    Promise.all([...sheets.map(im => im.decode && !im.complete ? new Promise(r => { im.onload = im.onerror = r; }) : null), ...[SURV, ITEMG, ...ZOMB, PARTS, RING, BAR, SUV, ZUV, ...(PROPS1 ? [PROPG = img(PROPS1.img), FLOORG = img(PROPS1.floors.img)] : [])].map(im => im.decode ? im.decode().catch(() => {}) : Promise.resolve())]).then(() => {
+      try { SIL.surv = silhouettes(SURV, 0); SIL.zomb = silhouettes(ZOMB[0], 0); for (const im of [ZUV, SUV, ...ZOMB]) pixelsOf(im); standAll(PCS.flatMap(p => [p.head, p.torso, p.legs])); } catch (e) { /* no pixel access: paint anywhere */ }
       initGL();
     });
     new ResizeObserver(layout).observe(screenEl.parentElement);
@@ -6270,7 +6286,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       splatBudget = 3; runLater(frameDt); updateGun(frameDt); updateBullets(frameDt); updateSuppression();
       updateItems(frameDt); lap('explosions'); theirs(() => updateNades(frameDt)); lap('others'); updateOthers(frameDt); holdBodies(frameDt); updateTip(); lap('hits');
       dress(); if (horde.count) tikiSoon(frameDt);
-      wearEyes(frameDt); lap('drawing'); if (ui.map !== atlas) ui.map = atlas; atlas.look(ME.x, ME.y); theirs(() => sky.update(frameDt, camSeen[0], camSeen[1])); if (!(mm && mm.covers && frames2++ > 3)) render(now / 1000); if (sky.on.length) sky.draw(skyG, camSeen[0], camSeen[1], VW + 2, VH + 2); drawEyes(now / 1000); atlas.frame();
+      wearEyes(frameDt); lap('drawing'); if (ui.map !== atlas) ui.map = atlas; atlas.look(ME.x, ME.y); theirs(() => sky.update(frameDt, camSeen[0], camSeen[1])); if (!(mm && mm.covers && frames2++ > 3)) render(now / 1000); if (sky.on.length) sky.draw(skyG, camSeen[0], camSeen[1], VW + 2, VH + 2); finishPicture(now / 1000); drawEyes(now / 1000); atlas.frame();
       lap('screen effects'); updateSenses(frameDt); lap('menus'); ui.update(frameDt); menu.update(frameDt); if (defibUI) defibUI.frame(frameDt); watchStep(); if (mm) mm.update(frameDt);
       if ((miniT = (miniT + 1) % 4) === 0) drawMini();
       updateHUD(frameDt); showCoords(); if (NET.role) { newThings(); NET.step(frameDt); } lapEnd(gap);
@@ -6281,6 +6297,6 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
 
   /** (tests/foe_half.py) one hit each on you, from him or from nobody */
   const foeTest = {throwOver: (w, how) => as(w, () => { if (how === 'blast') { pl.downCd = 0; ragdollPlayer(pl.x - 12, pl.y - 5, 2.2, 170); } else if (how === 'fall') knockDown(1, 0, 0.8); else if (how === 'cold') goCold(5); else if (how === 'leg') knockDown(0.6, 0.8, 0.8); else die('bullet'); }), fresh() { ME.down = null; prag.clear(); HP.fresh(ME, 90, 90); ME.safeT = 0; ME.hitGrace = 0; ME.koCd = 99; }, shot(by, dmg) { const b = bullets.max - 1; bullets.gun[b] = GN.DEFS.ak47; bullets.by[b] = by; bullets.owner[b] = 1; bullets.dmg[b] = dmg; bullets.knock[b] = 60; bullets.low[b] = null; as(ME, () => bulletHitsPlayer(b, ME.x, ME.y, 1, 0, dmg)); }, blade(by, d) { const h = {dx: 1, dy: 0, x: ME.x, y: ME.y}; as(by || {...ME, brain: null, net: null}, () => personHit(ME, h, {d, heavy: false, cut: true, dx: 1, dy: 0, push: 60, fell: 0, fellP: 0}, true)); }, bomb(by) { blast(ME.x + 34, ME.y, BM.K.grenade || BM.K[Object.keys(BM.K)[0]], 'grenade', by); }};
-  window.Game = {fit, capFps: n => { pref.cap = n; }, get framesDone() { return loopN; }, eco: v => { if (v !== undefined) { pref.gfx = v ? 'low' : 'full'; usePrefs(); } return eco; }, foeTest, get defib() { return defibUI; }, NET, camLeft: () => camLeft(), camTop: () => camTop(), get ui() { return ui; }, get menu() { return menu; }, get world() { return WORLD; }, get host() { return HOST; }, get worldFrame() { return worldFrame; }, get watching() { return watching(); }, watchNext, voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, get mm() { return mm; }, feel, composeLook, get bloodySteps() { return bloodySteps; }};
+  window.Game = {fit, capFps: n => { pref.cap = n; }, get framesDone() { return loopN; }, eco: v => { if (v !== undefined) { pref.gfx = v === 2 ? 'min' : v ? 'low' : 'full'; usePrefs(); } return least ? 2 : eco; }, foeTest, get defib() { return defibUI; }, NET, camLeft: () => camLeft(), camTop: () => camTop(), get ui() { return ui; }, get menu() { return menu; }, get world() { return WORLD; }, get host() { return HOST; }, get worldFrame() { return worldFrame; }, get watching() { return watching(); }, watchNext, voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, get mm() { return mm; }, feel, composeLook, get bloodySteps() { return bloodySteps; }};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

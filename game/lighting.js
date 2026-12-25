@@ -14,10 +14,13 @@
  *   L.render(camX, camY, w, h, time);  // fills L.canvas; then L.sample(wx, wy) -> [r, g, b] 0..1
  *
  * Lights that don't move ({static: true}) keep their shadowed glow cached; moving ones are redrawn each frame.
+ *
+ * L.far(camX, camY, w, h, time) does the same on another processor core (this file again, as a worker) and is one picture behind: what comes back is in .pic (bytes for
+ * the graphics card) and .data (sample). false: there is no other core to be had, use render.
  */
 (function (global) {
   'use strict';
-  const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
+  const mk = (w, h) => { if (typeof document === 'undefined') return new OffscreenCanvas(Math.max(1, w), Math.max(1, h)); const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; }, ME = typeof document !== 'undefined' && document.currentScript && document.currentScript.src || '';
 
   class Lighting {
     constructor(o = {}) {
@@ -35,13 +38,13 @@
       this.stats = {lights: 0, drawn: 0, shadowQuads: 0, ms: 0};
     }
     /** walls changed (new map): forget cached glows */
-    reset() { for (const L of this.lights.values()) L.cache = null; }
+    reset() { for (const L of this.lights.values()) { L.cache = null; L.sent = false; } }
     /** something near (x, y) moved: standing lights that reach it are drawn again */
-    touch(x, y, r = 12) { for (const L of this.lights.values()) if (L.static && L.cache && Math.abs(L.x - x) < L.radius + r && Math.abs(L.y - y) < L.radius + r) { L.stale = true; } }
-    clear() { this.lights.clear(); }
+    touch(x, y, r = 12) { for (const L of this.lights.values()) if (L.static && (L.cache || L.sent) && Math.abs(L.x - x) < L.radius + r && Math.abs(L.y - y) < L.radius + r) { L.stale = true; L.sent = false; } }
+    clear() { this.lights.clear(); if (this._w) this._w.postMessage({clear: true}); this.data = this.pic = null; }
     add(o) {
       const id = this.nextId++;
-      this.lights.set(id, Object.assign({x: 0, y: 0, radius: 100, color: [1, 1, 1], power: 1, flicker: 0, cone: null, static: false, on: true, cache: null, seed: Math.random() * 100}, o));
+      this.lights.set(id, Object.assign({id, x: 0, y: 0, radius: 100, color: [1, 1, 1], power: 1, flicker: 0, cone: null, static: false, on: true, cache: null, seed: Math.random() * 100}, o));
       return id;
     }
     set(id, o) { const L = this.lights.get(id); if (L) { Object.assign(L, o); if (!L.static) L.cache = null; } }
@@ -164,6 +167,30 @@
       return [x, y];
     }
 
+    // ---------------------------------------------------------------- the same, on another processor core
+    /** the light under roofs: v (0..255) for every tile, or null. By day it's drawn elsewhere; after dark it holds back what there is outside */
+    setRoof(v, w, h) { this.roof = v ? {v: v.slice(), w, h} : null; if (this._w) this._w.postMessage({roof: this.roof}); }
+    _start() {
+      if (this._w !== undefined) return this._w; this._w = null; if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || !ME || !global.OffscreenCanvas.prototype.getContext) return null;
+      try {
+        const w = new Worker(ME); w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); this._w = null; this._on = false; for (const L of this.lights.values()) L.sent = false; };
+        w.onmessage = e => { const q = e.data; if (q.ready) { this._on = true; return; } this._busy = false; if (q.gen !== this._gen) return; this.ox = q.ox; this.oy = q.oy; this.cw = q.cw; this.ch = q.ch; this.data = new Uint8ClampedArray(q.data); this.pic = {bytes: new Uint8Array(q.img), width: q.cw, height: q.ch, ver: this.ver = (this.ver || 0) + 1}; this.stats.drawn = q.drawn; this.stats.ms = q.ms; };
+        w.postMessage({tile: this.tile, res: this.res}); if (this.roof) w.postMessage({roof: this.roof}); this._w = w;
+      } catch (e) { this._w = null; } return this._w;
+    }
+    far(camX, camY, w, h, t = 0, gen = 0) {
+      if (!this._start() || !this._on) return false; if (gen !== this._gen) { this._gen = gen; this.data = this.pic = null; } if (!this.data) this.render(camX, camY, w, h, t); if (this._busy) return true;
+      const T = this.tile, S = []; let x0 = camX, y0 = camY - 2 * T, x1 = camX + w, y1 = camY + h + (this.wallH || 0) + T; this.frame = (this.frame || 0) + 1;
+      for (const L of this.lights.values()) {
+        const R = L.radius; if (!L.on || L.x + R < camX || L.x - R > camX + w || L.y + R < camY || L.y - R > camY + h) { if (L.sent && this.frame - L.seen > 900) { L.sent = false; this._w.postMessage({drop: L.id}); } continue; } L.seen = this.frame;
+        const old = L.static && L.sent; if (!old) { x0 = Math.min(x0, L.x - R - T); x1 = Math.max(x1, L.x + R + T); y0 = Math.min(y0, L.y - R - T); y1 = Math.max(y1, L.y + R + T); }
+        S.push({id: L.id, x: L.x, y: L.y, radius: R, color: L.color, power: L.power, flicker: L.flicker, cone: L.cone, static: L.static, dim: L.dim, seed: L.seed, stale: !old, on: true}); if (L.static) L.sent = true; L.stale = false; L.cache = null;
+      }
+      const X = Math.floor(x0 / T) - 1, Y = Math.floor(y0 / T) - 1, gw = Math.floor(x1 / T) + 2 - X, gh = Math.floor(y1 / T) + 2 - Y, C = new Uint8Array(gw * gh), kinds = [], vx0 = Math.floor(camX / T) - 3, vx1 = Math.floor((camX + w) / T) + 3, vy0 = Math.floor(camY / T) - 3, vy1 = Math.floor((camY + h + (this.wallH || 0)) / T) + 3;
+      for (let y = 0, k = 0; y < gh; y++) for (let x = 0; x < gw; x++, k++) { const tx = X + x, ty = Y + y; if (this.isSolid(tx, ty)) C[k] = 1; else if (this.stands && tx >= vx0 && tx <= vx1 && ty >= vy0 && ty <= vy1) { const q = this.stands(tx, ty); if (q) { let i = kinds.indexOf(q); if (i < 0) i = kinds.push(q) - 1; C[k] = i + 2; } } }
+      const P = []; if (this.panels) this.panels((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2, (a, b, c, d) => { P.push(a, b, c, d); });
+      this._busy = true; this._w.postMessage({gen, camX, camY, w, h, t, a: this.ambient, wallH: this.wallH, S, X, Y, gw, C, kinds, P}, [C.buffer]); return true;
+    }
     /** is any light burning that reaches into that piece of the world? */
     near(x, y, w, h) { for (const L of this.lights.values()) if (L.on && L.x + L.radius >= x && L.x - L.radius <= x + w && L.y + L.radius >= y && L.y - L.radius <= y + h) return true; return false; }
     // ---------------------------------------------------------------- the light map for this view
@@ -201,8 +228,9 @@
         // the picture gets walls standing up (faces lit from the ground in front of them); sampling for sprites keeps
         // the light on the ground, so someone behind a wall isn't lit by the wall's top
         this.data = img.data.slice();
-        this._faces(ox, oy, cw / s, ch / s, img.data, this.data); g.putImageData(img, 0, 0);
+        this._faces(ox, oy, cw / s, ch / s, img.data, this.data); if (!this.bare) g.putImageData(img, 0, 0);
       }
+      this.pic = {bytes: new Uint8Array(img.data.buffer), width: cw, height: ch, ver: this.ver = (this.ver || 0) + 1};
       if (this.darkMask) this._darkness(img.data, cw, ch);
       this.stats.lights = this.lights.size; this.stats.drawn = drawn; this.stats.ms = performance.now() - t0;
     }
@@ -264,4 +292,18 @@
     }
   }
   global.Lighting = Lighting;
+  if (typeof document === 'undefined' && typeof global.postMessage === 'function' && typeof OffscreenCanvas !== 'undefined') {                    // (here we are the worker)
+    let W = null, roofC = null; const K = new Map(); let q = null;
+    global.onmessage = e => {
+      const m = e.data; if (m.tile) {
+        W = new Lighting({tile: m.tile, res: m.res, isSolid: (x, y) => { x -= q.X; y -= q.Y; return x >= 0 && y >= 0 && x < q.gw && q.C[y * q.gw + x] === 1; }, stands: (x, y) => { x -= q.X; y -= q.Y; const v = x >= 0 && y >= 0 && x < q.gw ? q.C[y * q.gw + x] : 0; return v > 1 ? q.kinds[v - 2] : null; },
+          panels: (x, y, R, seg) => { const P = q.P; for (let k = 0; k < P.length; k += 4) if (Math.min(P[k], P[k + 2]) < x + R + 16 && Math.max(P[k], P[k + 2]) > x - R - 16 && Math.min(P[k + 1], P[k + 3]) < y + R + 16 && Math.max(P[k + 1], P[k + 3]) > y - R - 16) seg(P[k], P[k + 1], P[k + 2], P[k + 3]); }});
+        W.bare = true; W.shade = (g, ox, oy, s, cw, ch) => { if (!roofC) return; g.save(); g.globalCompositeOperation = 'multiply'; g.imageSmoothingEnabled = true; g.drawImage(roofC, ox / m.tile, oy / m.tile, cw / s / m.tile, ch / s / m.tile, 0, 0, cw, ch); g.restore(); }; global.postMessage({ready: true}); return;
+      }
+      if (m.clear) { K.clear(); return; } if (m.drop) { K.delete(m.drop); return; }
+      if (m.roof !== undefined) { if (!m.roof) { roofC = null; return; } const {v, w, h} = m.roof; roofC = new OffscreenCanvas(w, h); const g = roofC.getContext('2d', {willReadFrequently: true}), I = g.createImageData(w, h); for (let c = 0; c < w * h; c++) { I.data[c * 4] = I.data[c * 4 + 1] = v[c]; I.data[c * 4 + 2] = Math.min(255, v[c] + 8); I.data[c * 4 + 3] = 255; } g.putImageData(I, 0, 0); return; }
+      q = m; W.lights.clear(); for (const L of m.S) { let o = K.get(L.id); if (!o) K.set(L.id, o = {cache: null}); Object.assign(o, L); W.lights.set(L.id, o); } W.ambient = m.a; W.wallH = m.wallH; W.render(m.camX, m.camY, m.w, m.h, m.t);
+      const d = W.data.buffer, i = W.pic.bytes.buffer, b = d === i ? d.slice(0) : d; global.postMessage({gen: m.gen, ox: W.ox, oy: W.oy, cw: W.cw, ch: W.ch, data: b, img: i, drawn: W.stats.drawn, ms: W.stats.ms}, [b, i]);
+    };
+  }
 })(typeof window !== 'undefined' ? window : globalThis);

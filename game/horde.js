@@ -54,7 +54,7 @@
   const ROLE_MIX = [0.42, 0.2, 0.12, 0.14, 0.12];
   const SPEED_MODS = [[0.84, .15], [0.92, .2], [1.0, .3], [1.08, .2], [1.18, .15]];
   const FLANK_DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];       // N E S W
-  const CLOSE_TILES = 6, CORPSE_TIME = 8, LUNGE_TIME = 0.55, LUNGE_CD = 2.8, LUNGE_MULT = 1.75;
+  const CLOSE_TILES = 6, CORPSE_TIME = 8, LUNGE_TIME = 0.55, LUNGE_CD = 2.8, LUNGE_MULT = 1.75, REACH = 70;
   const SPRINTER_SHARE = 0.22, SPRINT_MULT = 0.9, STAMINA_DRAIN = 0.34, STAMINA_REGEN = 0.17;
   const LAG_STEPS = 11, LAG_DT = 0.05, STUMBLE_RATE = 0.012;
   const FACE_ANG = [Math.PI / 2, Math.PI, 0, -Math.PI / 2];   // down, left, right, up
@@ -132,7 +132,7 @@
       const c = mw * mh;
       // ways are worked out for a piece of the map round you (all of it when it's small): this many tiles across
       this.big = c > 96000; this.gw = this.big ? Math.min(mw, 320) : mw; this.gh = this.big ? Math.min(mh, 288) : mh;
-      this.F = Array.from({length: 8}, () => this._field());    // 0 player, 1-4 flank N E S W, 5 prediction, 6 crowd-avoiding, 7 where voices come from
+      this.F = Array.from({length: 9}, () => this._field()); this.farN = 0;    // 0 player, 1-4 flank N E S W, 5 prediction, 6 crowd-avoiding, 7 where voices come from, 8 the player again, but for those far off: all the way, now and then (the others only go REACH far)
       this.calls = new Map(); this.callKey = '';
       this.density = new Uint16Array(c); this.teamF.clear();
       // tiles touching a wall (8 neighbours): paths keep a little clearance from them, bodies steer off them. nb: where you can step to from there
@@ -141,6 +141,8 @@
         if (no[k]) continue; const L = tx > 0, Q = tx < mw - 1, U = ty > 0, W = ty < mh - 1, r = Q && !no[k + 1], l = L && !no[k - 1], d = W && !no[k + mw], u = U && !no[k - mw], rd = Q && W && !no[k + mw + 1], ru = Q && U && !no[k - mw + 1], ld = L && W && !no[k + mw - 1], lu = L && U && !no[k - mw - 1];
         if (!(r && l && d && u && rd && ru && ld && lu)) near[k] = 1; nb[k] = (r ? 1 : 0) | (l ? 2 : 0) | (d ? 4 : 0) | (u ? 8 : 0) | (rd && r && d ? 16 : 0) | (ld && l && d ? 32 : 0) | (ru && r && u ? 64 : 0) | (lu && l && u ? 128 : 0);
       }
+      // which tiles hang together (0: none, a wall). Doors count as open: they can be broken
+      { const comp = this.comp = new Uint16Array(c), Q = new Int32Array(c), D8 = [1, -1, mw, -mw, mw + 1, mw - 1, -mw + 1, -mw - 1]; let n = 0; for (let k = 0; k < c; k++) { if (no[k] || comp[k]) continue; n = Math.min(65535, n + 1); let h = 0, e = 0; Q[e++] = k; comp[k] = n; while (h < e) { const a = Q[h++], b = nb[a]; for (let j = 0; j < 8; j++) if (b >> j & 1) { const q = a + D8[j]; if (!comp[q]) { comp[q] = n; Q[e++] = q; } } } } }
       // around doors: where a zombie has to look out for one, and what a step onto a door's tile costs on top (a little, while it's shut)
       this.doorNear = new Uint8Array(c); this.extra = new Float32Array(c); this.doorTiles = new Map(); this.lowMap = new Uint8Array(c); this._mapping = true;
       for (const d of this.doors ? this.doors.doors : []) this.link(d, true); this._mapping = false;
@@ -161,6 +163,8 @@
       if (d.low) this.lowMap[S[0]] = on ? 1 : 0;
     }
     _cost(S, x) { const L = []; for (const c of S) { this.extra[c] = x; L.push([c, x]); } if (this._mapping) return; if (this._w && this._wOn !== undefined && L.length) this._w.postMessage({extra: L}); for (const f of this.F) if (f.key) f.key += '*'; }
+    /** no way from there to anybody it's after */
+    _pocket(tx, ty) { const F = this.F[0]; if (!F.key || !this.comp) return false; const v = this.comp[ty * this.mw + tx]; for (const q of F.key.replace(/\*/g, '').split(';')) { const [x, y] = q.split(',').map(Number); if (this.comp[y * this.mw + x] === v) return false; } return true; }
     get dist() { return this.F[0].dist; }
     get fx() { return this.F[0].fx; }
     get fy() { return this.F[0].fy; }
@@ -183,17 +187,17 @@
       };
       try { this._w = go(this.workerUrl || 'pathfield.js'); } catch (e) { this._w = null; } if (this._w && this.nb) this._tellMap(); return this._w;
     }
-    _tellMap() { this._gen = (this._gen || 0) + 1; this._wOn = false; const w = this._w; if (w) w.postMessage({gen: this._gen, map: {mw: this.mw, nb: this.nb, near: this.nearWall, extra: this.extra}}); }
+    _tellMap() { this._gen = (this._gen || 0) + 1; this._wOn = false; const w = this._w; if (w) w.postMessage({gen: this._gen, map: {mw: this.mw, nb: this.nb, near: this.nearWall, extra: this.extra, comp: this.comp}}); }
     _done(q) {
       if (q.ready !== undefined) { if (q.ready === this._gen) this._wOn = true; return; } if (q.gen !== this._gen) return; const f = this.F[q.job]; f.busy = false; if (!q.ok) { f.key = ''; return; }
       f.spare = {dist: f.dist, fx: f.fx, fy: f.fy, density: q.density}; f.dist = q.dist; f.fx = q.fx; f.fy = q.fy; f.W = q.W; this.stats.fieldMs = q.ms; this.stats.fieldBuilds++; this.stats.away = (this.stats.away || 0) + 1;
     }
     /** Paths to those tiles from everywhere. `avoid` makes tiles near a point expensive (for wide flanking), `crowdCost` crowded ones */
-    buildField(F, tiles, avoid, crowdCost = 0) {
+    buildField(F, tiles, avoid, crowdCost = 0, reach = REACH) {
       const T = tiles.filter(([tx, ty]) => !this.isSolid(tx, ty)), W = this._piece(), mw = this.mw, n = F.dist.length; const crowd = D => { if (!this.big) D.set(this.density); else for (let y = 0; y < W.gh; y++) D.set(this.density.subarray((y + W.oy) * mw + W.ox, (y + W.oy) * mw + W.ox + W.gw), y * W.gw); return D; };
       if (!this._priming && this._worker() && this._wOn) {
         const S = F.spare || {dist: new Float32Array(n), fx: new Float32Array(n), fy: new Float32Array(n), density: new Uint16Array(n)}; F.spare = null; crowd(S.density); F.busy = true;
-        this._w.postMessage({job: this.F.indexOf(F), gen: this._gen, W, tiles: T, avoid: avoid || null, crowd: crowdCost, density: S.density, dist: S.dist, fx: S.fx, fy: S.fy}, [S.density.buffer, S.dist.buffer, S.fx.buffer, S.fy.buffer]); return;
+        this._w.postMessage({job: this.F.indexOf(F), gen: this._gen, W, tiles: T, avoid: avoid || null, crowd: crowdCost, reach, density: S.density, dist: S.dist, fx: S.fx, fy: S.fy}, [S.density.buffer, S.dist.buffer, S.fx.buffer, S.fy.buffer]); return;
       }
       const t0 = performance.now(); F.W = W; PF().solve({mw, nb: this.nb, near: this.nearWall, extra: this.extra}, W, T, avoid, crowdCost, crowdCost ? crowd(this._dw && this._dw.length === n ? this._dw : this._dw = new Uint16Array(n)) : null, F.dist, F.fx, F.fy); this.stats.fieldMs = performance.now() - t0; this.stats.fieldBuilds++;
     }
@@ -213,6 +217,7 @@
         this.buildField(F[0], players.map(q => [(q.x / T) | 0, (q.y / T) | 0]), null, crowdy ? DENSITY_COST : 0);
         F[0].key = key0; F[0].t = 0.1; builds++; this.stats.f0Builds++;
       }
+      { const f = F[8]; if (this._wOn && this.farN > 0 && !f.busy && f.t <= 0) { this.buildField(f, players.map(q => [(q.x / T) | 0, (q.y / T) | 0]), null, 0, 0); f.key = key0; f.t = 2.5; } }
       // alternative-path field for zombies stuck in a clot: crowds are very expensive here
       if (crowdy && (builds < 1 || this._wOn) && !F[6].busy && F[6].t <= 0 && this.stats.rerouting > 0) {
         this.buildField(F[6], players.map(q => [(q.x / T) | 0, (q.y / T) | 0]), null, CLOT_COST);
@@ -266,7 +271,7 @@
     _teamFields(players) {
       const T = this.tile; const seen = new Set(); for (let i = 0; i < this.count; i++) if (this.alive[i] && this.team[i] !== 1) seen.add(this.team[i]);
       for (const t of seen) {
-        let k = this.teamF.get(t); if (k === undefined) { if (this.F.length >= 14) continue; k = this.F.push(this._field()) - 1; this.teamF.set(t, k); }
+        let k = this.teamF.get(t); if (k === undefined) { if (this.F.length >= 15) continue; k = this.F.push(this._field()) - 1; this.teamF.set(t, k); }
         const f = this.F[k]; if (f.busy || f.t > 0) continue; const L = players.filter(q => q.team !== t); this._beasts(t, L); const S = L.map(q => [(q.x / T) | 0, (q.y / T) | 0]), key = S.join(';'); f.t = 0.25; if (f.key === key) continue;
         if (!S.length) f.dist.fill(Infinity); else this.buildField(f, S, null, this.avoidance ? DENSITY_COST : 0); f.key = key; if (!this._priming) return;                       // (one a frame)
       }
@@ -361,7 +366,7 @@
         tries++;
         const tx = 1 + Math.floor(Math.random() * (this.mw - 2)), ty = 1 + Math.floor(Math.random() * (this.mh - 2));
         if (this.isSolid(tx, ty)) continue;
-        if (this.F[0].key && this._in(this.F[0], tx, ty) >= 0 && this.distAt(this.F[0], tx, ty) === Infinity) continue;          // walled-off pockets
+        if (this._pocket(tx, ty)) continue;          // walled-off pockets
         const x = tx * T + T / 2 + (Math.random() - .5), y = ty * T + T / 2 + (Math.random() - .5);   // tile centre: clear of walls
         if ((x - ax) ** 2 + (y - ay) ** 2 < minDist * minDist) continue;
         this._init(this.count++, x, y);
@@ -374,7 +379,7 @@
       const T = this.tile, tx = Math.floor(x / T), ty = Math.floor(y / T);
       if (tx < 1 || ty < 1 || tx >= this.mw - 1 || ty >= this.mh - 1) return false;
       for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (this.isSolid(tx + ox, ty + oy)) return false;
-      return !(this.F[0].key && this._in(this.F[0], tx, ty) >= 0 && this.distAt(this.F[0], tx, ty) === Infinity);
+      return !this._pocket(tx, ty);
     }
 
     /** one zombie, right here (at the centre of this tile). Returns its index, or -1 */
@@ -729,7 +734,7 @@
       const LOOK = 26, LOOK2 = LOOK * LOOK;
       const base = M.walk * (M.zombieMult || 0.72);
       const f = [0, 0];
-      let checks = 0, full = 0, rerouting = 0, sprinting = 0, braking = 0;
+      let checks = 0, full = 0, rerouting = 0, sprinting = 0, braking = 0, farN = 0;
       const roles = this.stats.roles; roles.fill(0);
       let corpses = 0;
       const nAtk = this.nAtk; nAtk[1] = nAtk[2] = nAtk[3] = 0;
@@ -778,7 +783,7 @@
         }
         const ddx = Px - x[i], ddy = Py - y[i], dd = Math.hypot(ddx, ddy) || 1;
         const c = ((y[i] / tile) | 0) * mw + ((x[i] / tile) | 0);
-        const TX = (x[i] / tile) | 0, TY = (y[i] / tile) | 0, pd = this.distAt(F[B0], TX, TY), freely = this.vsZ[i] === 1;
+        const TX = (x[i] / tile) | 0, TY = (y[i] / tile) | 0, freely = this.vsZ[i] === 1; let pd = this.distAt(F[B0], TX, TY), W0 = B0; if (pd === Infinity && !B0) { farN++; if (F[8].key) { pd = this.distAt(F[8], TX, TY); if (pd !== Infinity) W0 = 8; } }
         this.lungeT[i] = Math.max(0, this.lungeT[i] - step); this.lungeCd[i] = Math.max(0, this.lungeCd[i] - step);
         if (this.reroute[i] > 0) { this.reroute[i] -= step; rerouting++; }
         if (this.dAtk[i]) { if (this.anim[i] === A.HIT) this.dAtk[i] = 0; else { this._doorStep(i, step); continue; } }
@@ -819,7 +824,7 @@
             const th = Math.atan2(y[i] - Py, x[i] - Px);
             const tth = th + Math.max(-0.7, Math.min(0.7, wrapAngle(this.slot[i] - th)));
             const gx = Px + Math.cos(tth) * ring - x[i], gy = Py + Math.sin(tth) * ring * 0.6 - y[i], gl = Math.hypot(gx, gy);
-            if (pd !== Infinity && (unseen || pd * tile > dd * 1.5 + 20)) { this.flowAt(F[B0], x[i], y[i], f); ix = f[0]; iy = f[1]; }
+            if (pd !== Infinity && (unseen || pd * tile > dd * 1.5 + 20)) { this.flowAt(F[W0], x[i], y[i], f); ix = f[0]; iy = f[1]; }
             else if (gl > 2) { ix = gx / gl; iy = gy / gl; } else has = false;
             if (dd < ring + 6 && !unseen) { attacking = true; has = gl > 3; }
             if (this.role[i] === ROLE.LUNGER && this.behaviours && dd < 90 && dd > ring + 8 && this.lungeCd[i] <= 0) { this.lungeT[i] = LUNGE_TIME; this.lungeCd[i] = LUNGE_CD; }
@@ -844,11 +849,11 @@
               if (fi && (fd === Infinity || fd < 2.5 || !F[fi].key)) fi = 0;
             }
             if (fi === 6 && this.distAt(F[6], TX, TY) === Infinity) fi = 0;
-            this.flowAt(F[fi], x[i], y[i], f); ix = f[0]; iy = f[1];
+            if (!fi) fi = W0; this.flowAt(F[fi], x[i], y[i], f); ix = f[0]; iy = f[1];
             // next to walls: if the smooth flow would run the body into a wall within a step or two, head for the
             // farthest tile ahead on the path that's in plain sight instead (rounds the corner)
             if (near && this.nearWall[c] && !this._clear(x[i], y[i], x[i] + ix * 14, y[i] + iy * 14) && this._losDir(F[fi], x[i], y[i], f)) { ix = f[0]; iy = f[1]; }
-            if (pd === Infinity && fi === B0) has = false;
+            if (pd === Infinity && fi === W0) has = false;
           }
         }
         // ---- keep off walls: wall faces and corners within reach push the wanted direction away,
@@ -1056,6 +1061,7 @@
       }
       for (let i = this.count - 1; i >= 0; i--) if (!this.alive[i] && this.deadT[i] > CORPSE_TIME) this._remove(i);
       if (this.events.length > 400) this.events.length = 400;
+      this.farN = farN || Math.max(0, this.farN - 0.02);          // (the far ones don't think every frame)
       Object.assign(this.stats, {sepChecks: checks, fullSim: full, corpses, rerouting, sprinting, braking});
       this.stats.simMs = performance.now() - t0;
     }

@@ -16,7 +16,7 @@
  */
 (function (global) {
   'use strict';
-  const HZ = 20, LATE = 110, NEAR = 620, FAR = 1500, SEND = 30, now = () => performance.now(), WORLD = {world: true}, ZED = {zed: true}, TAKE = 1150, DROP = 1350, R = Math.round, FLAG = {ads: 1, trig: 2, down: 4, dead: 8, ko: 16, run: 32, talk: 64, lamp: 128, safe: 256, hid: 512, skid: 1024, lie: 2048}, tau = Math.PI * 2;
+  const HZ = 20, LATE = 110, NEAR = 620, FAR = 1500, SEND = 30, now = () => performance.now(), WORLD = {world: true}, ZED = {zed: true}, R = Math.round, FLAG = {ads: 1, trig: 2, down: 4, dead: 8, ko: 16, run: 32, talk: 64, lamp: 128, safe: 256, hid: 512, skid: 1024, lie: 2048}, tau = Math.PI * 2;
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), mixA = (a, b, k) => a + wrap(b - a) * k, cl = (v, a, b) => v < a ? a : v > b ? b : v;
   class Pack { constructor(n) { this.b = new ArrayBuffer(n); this.d = new DataView(this.b); this.o = 0; } u8(v) { this.d.setUint8(this.o, v); this.o++; } u16(v) { this.d.setUint16(this.o, v); this.o += 2; } i16(v) { this.d.setInt16(this.o, cl(R(v), -32768, 32767)); this.o += 2; } u32(v) { this.d.setUint32(this.o, v >>> 0); this.o += 4; } i32(v) { this.d.setInt32(this.o, R(v)); this.o += 4; } done() { return this.b.slice(0, this.o); } }
   class Unpack { constructor(b) { this.d = new DataView(b); this.o = 0; this.n = b.byteLength; } u8() { return this.d.getUint8(this.o++); } u16() { const v = this.d.getUint16(this.o); this.o += 2; return v; } i16() { const v = this.d.getInt16(this.o); this.o += 2; return v; } u32() { const v = this.d.getUint32(this.o); this.o += 4; return v; } i32() { const v = this.d.getInt32(this.o); this.o += 4; return v; } }
@@ -213,20 +213,21 @@
     function hello(P, q, clean) {
       const O = N.o; if (!(q.f !== undefined && O.f !== undefined ? q.f === O.f : q.v === O.v)) { P.conn.send(JSON.stringify([['no', 'The server has another version of the game.', O.v]])); return setTimeout(() => P.conn.close(), 300); } const ghost = [...players.values()].filter(p => p.key === q.key).length;          /* (you yourself, from before the line broke, don't take up a place) */ if (players.size - ghost >= O.max) { P.conn.send(JSON.stringify([['no', 'The server is full.']])); return setTimeout(() => P.conn.close(), 300); } if (O.banned && O.banned(q.key)) { P.conn.send(JSON.stringify([['no', 'The owner of this server does not let you in.']])); return setTimeout(() => P.conn.close(), 300); }
       let name = String(q.name || 'Player').replace(/[<>]/g, '').trim().slice(0, 16) || 'Player'; const base = name; for (let k = 2; [...players.values()].some(p => p.name === name); k++) name = base + ' ' + k; for (const p of players.values()) if (p.key === q.key) p.conn.close('came back');
-      P.key = String(q.key || ''); P.name = name; P.id = freeId(); P.admin = O.isAdmin(P.key, base); const old = clean ? null : O.saved(P.key), [x, y] = old ? [old.x, old.y] : G.spawnPoint(); const inv = old ? old.inv : q.inv;
+      P.most = q.weak ? 24 : 60; P.key = String(q.key || ''); P.name = name; P.id = freeId(); P.admin = O.isAdmin(P.key, base); const old = clean ? null : O.saved(P.key), [x, y] = old ? [old.x, old.y] : G.spawnPoint(); const inv = old ? old.inv : q.inv;
       P.w = addPuppet({id: P.id, name, team: 0, look: q.look, inv, x, y, foe: false}); if (!P.w) return P.conn.close('no room'); P.w.net.P = P; P.w.net.buf.push({t: 0, at: now(), x, y, vx: 0, vy: 0, a: 1.57, tx: 0, ty: 40, anim: 'idle', frame: 0, phase: 0, f: 0, hp: old && old.hp || 100}); players.set(P.id, P); P.in = true;
       say(P, ['wel', {id: P.id, name, admin: P.admin, map: G.mapNow(), env: env(), t: now(), x, y, old: old ? {inv, hp: old.hp, food: old.food, water: old.water, dead: old.dead} : null, folk: G.folk.filter(w => w.nid && w !== P.w).map(describe), items: G.itemsOut(), doors: G.doorsOut(), works: G.worksOut(), server: O.name}]); all(['in', describe(P.w)], P); O.log(name + ' joined' + (P.admin ? ' (admin)' : '')); O.changed();
     }
     function leave(P, why) { if (!players.has(P.id) || players.get(P.id) !== P) return; players.delete(P.id); P.in = false; for (let i = 0; i < G.horde.count; i++) { const r = runs.get(G.horde.uid[i]); if (r && r.P === P) back(i, G.horde.uid[i]); } N.o.keep(P.key, saved(P)); G.removePerson(P.w); all(['out', P.id]); N.o.log(P.name + ' left' + (why && why !== 'closed' ? ' (' + why + ')' : '')); N.o.changed(); }
-    /** who runs which zombie: whoever is nearest to it. Never while it's in the middle of something */
+    /** who runs which zombie: the nearest player who has it on his screen, so that a hit is felt at once. The ones nobody sees are run here: that spares everybody's computer, and nobody can tell. Never while it's in the middle of something */
+    const sees = (P, i, more) => { const H = G.horde, x = H.x[i], y = H.y[i], V = P.view; return !!V && Math.abs(x - V[0]) < V[2] + more && Math.abs(y - V[1]) < V[3] + more || Math.hypot(P.w.x - x, P.w.y - y) < (V ? 240 : 420) + more; };
     let tGive = 0; const busy = i => { const H = G.horde; return H.atk[i] || H.shv[i] || H.dAtk[i] || H.down[i] || H.stunT[i] > 0 || H.anim[i] === 4; };
     function handOut(t) {
       if (t - tGive < 200) return; tGive = t; const H = G.horde, L = [...players.values()].filter(P => P.in && P.w && t - (P.heard || 0) < 450 && !(P.idle > t)); for (const P of players.values()) P.zg = 0;
       for (let near = 1; near >= 0; near--) for (let i = 0; i < H.count; i++) {
-        if (!H.alive[i]) continue; const uid = H.uid[i], r = runs.get(uid); let b = null, bd = 1e9, md = 1e9; for (const P of L) { const d = Math.hypot(P.w.x - H.x[i], P.w.y - H.y[i]); if (d < bd) { bd = d; b = P; } if (r && r.P === P) md = d; }
-        if (!r) { if (b && bd < (near ? 520 : TAKE) && b.zg < 60 && !busy(i)) give(i, b, t); continue; } if (near) continue;
+        if (!H.alive[i]) continue; const uid = H.uid[i], r = runs.get(uid); let b = null, bd = 1e9, md = 1e9; for (const P of L) { const d = Math.hypot(P.w.x - H.x[i], P.w.y - H.y[i]); if (r && r.P === P) md = d; if (d < bd && sees(P, i, 110)) { bd = d; b = P; } }
+        if (!r) { if (b && (!near || bd < 300) && b.zg < (b.most || 60) && !busy(i)) give(i, b, t); continue; } if (near) continue;
         if (!L.includes(r.P)) { back(i, uid); continue; } if (!r.on) { if (t - r.at > 2500) { r.P.idle = t + 15000; back(i, uid); } continue; } if (r.left) { if (t - r.left > 900) back(i, uid); continue; }
-        if (md > DROP || b !== r.P && bd + 56 < md && !busy(i)) { r.left = t; say(r.P, ['z-', uid]); }
+        if (!sees(r.P, i, 230) && (!busy(i) || md > 900) || b && b !== r.P && bd + 56 < md && !busy(i)) { r.left = t; say(r.P, ['z-', uid]); }
       }
     }
     function give(i, P, t) { const H = G.horde, uid = H.uid[i]; if (P.zg !== undefined) P.zg++; runs.set(uid, {P, at: t, on: false, left: 0}); known1(P, i); say(P, ['z+', packZ(i)]); }
@@ -265,6 +266,7 @@
     /** boxes: one version of what's inside. Whoever changes an older one has to put back what he took */
     const boxVer = new Map(), boxOf = k => { const p = G.boxFind(k); return p && p.slots ? p : null; }, showBox = (P, k, no) => { const p = boxOf(k); if (p) say(P, ['bs', k, p.slots, boxVer.get(k) || 0, no ? 1 : 0]); };
     const FROM = {
+      vw: (P, m) => { P.view = m.slice(1, 5).map(Number); if (P.view.some(v => !isFinite(v))) P.view = null; },
       bo: (P, m) => { P.box = m[1]; showBox(P, m[1]); }, bc: P => { P.box = null; }, bs: (P, m) => { const k = m[1], p = boxOf(k), v = boxVer.get(k) || 0; if (!p) return; if (m[3] !== v || !Array.isArray(m[2])) { showBox(P, k, true); return; } for (let i = 0; i < p.slots.length; i++) p.slots[i] = m[2][i] || null; boxVer.set(k, v + 1); say(P, ['bv', k, v + 1]); for (const o of players.values()) if (o !== P && o.in && o.box === k) showBox(o, k); },
       tk: (P, m) => { const w = G.folk.find(q => q.nid === m[1]); if (!w) return; const L = [...w.inv.all()], it = L.find(q => q.id === m[2]); if (!it) { say(P, ['i!', m[2]]); return; } if (m[3] > 0) { it.n = m[3]; w.inv.ver++; } else w.inv.lose(it); if (w.net && w.net.P) { say(w.net.P, ['tk', m[2], m[3]]); all(['iv', w.nid, invOut(w.inv)], w.net.P); } },
       see: (P, m) => { P.eye = Number.isFinite(m[1]) && Number.isFinite(m[2]) ? {x: m[1], y: m[2]} : null; }, bd: (P, m) => { bodyIn(P.w, m[1]); for (const o of players.values()) if (o !== P && o.in && Math.abs(o.w.x - P.w.x) < 460 && Math.abs(o.w.y - P.w.y) < 330) say(o, ['bd', P.id, m[1]]); }, st: (P, m) => { markIn(P.w, m[1]); all(['st', P.id, m[1]], P); },
@@ -305,7 +307,7 @@
     }
 
     // ================================================================ somebody playing
-    let seeing = false, seeT = 0, link = null, offset = null, seq = 0, tSend = 0, invVer = -1, invT = 0, lookWas = '', vitT = 0, tZed = 0, nZed = 0; const waiting = new Map();
+    let viewT = 0, viewWas = null, seeing = false, seeT = 0, link = null, offset = null, seq = 0, tSend = 0, invVer = -1, invT = 0, lookWas = '', vitT = 0, tZed = 0, nZed = 0; const waiting = new Map();
     const clock = () => now() - (offset || 0) - LATE; N.clock = clock;
     /** what time it is there: the quickest message is the truest */
     const tick = t => { const o = now() - t; if (offset === null) offset = o; else if (o < offset) offset += (o - offset) * 0.25; else offset += Math.min(o - offset, 200) * 0.004; };
@@ -361,6 +363,7 @@
       const E = G.eyeAt(); if (E || seeing) { if ((seeT -= dt) <= 0 || !E) { seeT = 0.2; say(link, E ? ['see', R(E[0]), R(E[1])] : ['see']); } seeing = !!E; } boxStep(); if ((bodyT -= dt) <= 0) { bodyT = 1; if (G.folk.some(w => w.net && !w.net.foe && Math.abs(w.x - ME.x) < 440 && Math.abs(w.y - ME.y) < 310)) { const q = bodyOut(ME), s = JSON.stringify(q); if (s !== bodyWas) { bodyWas = s; say(link, ['bd', q]); } } }
       if (scarsIn.size) for (const [u, L] of scarsIn) { const i = G.indexOf(u); if (i >= 0) { scarsIn.delete(u); G.scarred(i, L); } else if (scarsIn.size > 500) scarsIn.delete(u); }
       if (t - tZed >= 1000 / HZ - 4) { tZed = Math.max(t - 20, tZed + 1000 / HZ); zedsOut(t); }
+      if (t - viewT > 250) { const V = G.viewAt(); if (!viewWas || t - viewT > 3000 || V.some((v, k) => Math.abs(v - viewWas[k]) > 20)) { viewT = t; viewWas = V; say(link, ['vw', ...V.map(R)]); } }
       flush(link); if (t - tSend < 1000 / SEND) return; tSend = Math.max(t - 20, tSend + 1000 / SEND); const p = new Pack(5 + PSIZE); p.u8(2); p.u32(++seq); ME.aimAt = [G.gunAim()[0], G.gunAim()[1]]; putPerson(p, ME); link.conn.fast(p.done());
     }
     /** the ones you run: how they are. The ones nobody else is near only now and then */
