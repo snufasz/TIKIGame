@@ -1,7 +1,7 @@
 {
-"v": 7,
-"date": "2026-12-25 08:50",
-"label": "Walkie talkie: the sounds round whoever holds it, at any distance",
+"v": 8,
+"date": "2026-12-25 09:31",
+"label": "Ping counter, movement text only with debug on",
 "files": {
 "attach.js": [
 "dfb58f7e4fbd0cb845e78e84f40b34f4d9cd8cbeafa202e2a270ad44bda8de8c",
@@ -60,8 +60,8 @@
 7524
 ],
 "game.js": [
-"e799e4842f2078c8b43d31163f61a4b238392f625d4214d3fefcdc34ba871184",
-652813
+"66ac85e1808c3cb6d01f4461a4e93985956f568a0c1a58e7de3d259a139818f2",
+653211
 ],
 "glsprites.js": [
 "171f91f9f6516537545cff21b7fba5e3633764ed7a0c332f608a754636e943c6",
@@ -104,8 +104,8 @@
 9690
 ],
 "index.html": [
-"0482f7bd1a6a015a55fe1f62b2c47fd6742c27964038386fa3a60e71b25ef54b",
-66375
+"0adeb2bab8ee22c7d632b09d5ff34b160befe601ac892d7b66186dbeed3138da",
+66405
 ],
 "invui.css": [
 "9803bc2392451926214d27146320da261ca9eee65e7657b8fe4cd38d38b4739d",
@@ -200,8 +200,8 @@
 20423
 ],
 "serverui.js": [
-"54fa382ad387d3ec1cb3c170de456c78976ebf79b3899a26907cac9db02eb7b7",
-8794
+"81cb7a1f8e3b7447d465953b08d8f18f15a3ed4a9d39eb7ef8e1f11d56658902",
+9061
 ],
 "sounds.js": [
 "e4102354483996ae3919b63ed8b4dc5ceca7ef29339d45d2e7fb751253162b5d",

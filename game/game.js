@@ -5518,9 +5518,9 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     let label = STATE_LABEL[pl.state];
     if (pl.state === 'move') label = sp > (M.walk + M.run) / 2 ? 'Sprinting' : pl.moveMode === 2 ? 'Backpedal' : pl.moveMode === 1 ? 'Strafing' : 'Walking';
     if (pl.state === 'skid' && !pl.skidReverse) label = 'Stopping';
-    const s = label + '|' + Math.round(sp) + '|' + pl.inv.ver;
+    const s = (view.debug ? label + '|' + Math.round(sp) : '') + '|' + pl.inv.ver;
     if (s !== hudLast) {
-      hudLast = s;
+      hudLast = s; hud.how.hidden = !view.debug;          // (what you're doing and how fast: only while debugging)
       hud.state.textContent = label;
       hud.bar.style.width = Math.min(100, sp / M.run * 100) + '%';
       const si = pl.inv.setInfo(), ar = pl.inv.armour();
@@ -5538,14 +5538,14 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
         if (was !== glRes) syncToggles();
       }
       if (mode === 'horde') {
-        const st = horde.stats;
+        const st = horde.stats; hud.stats.hidden = !feel.fps;
         hud.stats.textContent = `${horde.count.toLocaleString()} agents · ${visibleAgents} on screen · ${fps} fps · ${renderer === 'webgl' ? 'GPU' : 'canvas'}${slowText()}\n` +
           `sim ${st.simMs.toFixed(1)} ms · draw ${stats.renderMs.toFixed(1)} ms · field ${st.fieldMs.toFixed(1)} ms\n` +
           `full-sim ${st.fullSim.toLocaleString()} · separation checks ${st.sepChecks.toLocaleString()}\n` +
           `chase ${st.roles[0]} · flank ${st.roles[1]} · cut off ${st.roles[2]} · predict ${st.roles[3]} · lunge ${st.roles[4]}\n` +
           `sprinting ${st.sprinting} · braking ${st.braking} · rerouting ${st.rerouting} · ragdolls ${rag.stats.moving} moving, ${rag.stats.frozen} still, ${rag.stats.baked} baked${st.corpses ? ' · corpses ' + st.corpses : ''}\n` +
           `stains: ${stains.stats.entities} characters, ${stains.stats.walls} walls`;
-      } else hud.stats.textContent = `${fps} fps · ${renderer === 'webgl' ? 'GPU' : 'canvas'}${slowText()}`;
+      } else { const L = feel.fps ? [`${fps} fps`] : []; if (view.debug) L.push(renderer === 'webgl' ? 'GPU' : 'canvas'); if (feel.ping && NET.role === 'client') L.unshift(`ping ${Math.max(1, Math.round(NET.rtt()))} ms`); hud.stats.textContent = L.join(' · ') + (view.debug ? slowText() : ''); hud.stats.hidden = !L.length; }
     }
   }
 
@@ -5581,12 +5581,12 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     if (!EXE && window.claude && window.claude.use) window.claude.use('desktop').then(async d => { desk = d; if (!d || !d.window) return; try { await d.app.dock.setIcon(appIcon()); } catch (e) { /* keeps the plain one */ } try { await d.window.setOptions({width: 1456, height: 860, minWidth: 640, minHeight: 400, backgroundColor: '#000000'}); } catch (e) { /* keeps its size */ } }).catch(() => {});
   }
   // ---------------------------------------------------------------- the menu: what's on its pages (mainmenu.js draws it)
-  let mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, marks: true, hints: true, fps: true, full: true};
+  let mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, marks: true, hints: true, fps: true, ping: true, full: true};
   try { const q = JSON.parse(localStorage.getItem(PREF) || '{}'); for (const k in pref) if (typeof q[k] === typeof pref[k]) pref[k] = q[k]; } catch (e) { /* storage may be off */ }
   if (Array.isArray(pref.mix)) pref.mix = {}; for (const [k] of window.Snd && Snd.KINDS || []) if (typeof pref.mix[k] === 'number') Snd.setKind(k, pref.mix[k]);
   const savePref = () => { try { localStorage.setItem(PREF, JSON.stringify(pref)); } catch (e) { /* storage may be off */ } };
   function setLook(o) { Object.assign(pref, o); savePref(); ME.look = window.Looks ? window.Looks.fair(pref) : null; ME.inv.ver++; }
-  function usePrefs() { feel.shake = pref.shake; feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; if (hud) hud.stats.hidden = !feel.fps; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
+  function usePrefs() { feel.shake = pref.shake; feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
   /** a new game as it's set on the Play page: its place, you as you start out, then whoever else is to be there */
   function newGame() {
     const run = t => con.run(t); setFly(false); if (ui.open) ui.close(); if (pl !== ME) return; decorAmount = pref.decor; if (pref.place === 'arena') run('map arena'); else run(`map ${pref.place} ${pref.size}` + (/^\d+$/.test(pref.seed) ? ' ' + pref.seed : '')); run('clear'); run('light ' + pref.time); run(pref.sky === 'clear' ? 'weather clear' : 'weather ' + pref.sky + ' 80');
@@ -5632,7 +5632,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       tabs: {
         game: () => [{t: 'Enemy survivors', ...set('foeSkill'), of: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]}, {t: 'Hit marks', ...set('marks'), of: ONOFF}, {t: 'Keys along the bottom', ...set('hints'), of: ONOFF}],
         video: () => [{t: 'Fullscreen', get: full, set: v => { if (EXE) { exeFull = pref.full = v; savePref(); EXE.full(v); } else try { if (v) screenEl.parentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); } catch (e) { /* not allowed here */ } }, of: ONOFF},
-        ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}],
+        ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
         sound: () => [{t: 'Sound', get: () => !sndUserMuted, set: v => { if (v === sndUserMuted) $('soundBtn').click(); }, of: ONOFF}, {t: 'Volume', get: () => SND.level, set: v => { Snd.unlock(); setVolume(v); if (sndUserMuted && v > 0) $('soundBtn').click(); }, bar: [0, 100, 5]},
           ...(Snd.KINDS || []).map(([k, t, key, o]) => ({t, get: () => Snd.kind(k), set: v => { Snd.unlock(); Snd.setKind(k, v); pref.mix[k] = Snd.kind(k); savePref(); }, bar: [0, 100, 5], try: key ? () => Snd.play(key, {vol: 0.8, merge: 0.12, ...o}) : null}))],
       }, music: window.Music || null, intro: window.Title && window.Title.intro ? window.Title.intro : null,
@@ -5670,7 +5670,6 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     if (topCanvas) topCanvas.hidden = renderer !== 'webgl' && lightMode === 'day';
     $('arenaTips').hidden = mode === 'horde';
     $('mini').hidden = !(view.mini && mode === 'horde');
-    hud.stats.hidden = !feel.fps;
   }
 
   function goCity(size, seed, style) { loadMap('city', size, seed, style); if (brains && brains.houses) brains.houses(); syncToggles(); }
@@ -5875,7 +5874,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     supEl = document.createElement('div'); supEl.className = 'sup'; supEl.hidden = true; topCanvas.after(supEl);
     adsEl = document.createElement('div'); adsEl.className = 'adsvig'; adsEl.hidden = true; topCanvas.after(adsEl);
     miniCanvas = $('mini'); miniCtx = miniCanvas.getContext('2d');
-    hud = {state: $('hudState'), bar: $('hudBar'), armor: $('hudArmor'), stats: $('hudStats')};
+    hud = {how: $('hudHow'), state: $('hudState'), bar: $('hudBar'), armor: $('hudArmor'), stats: $('hudStats')};
     startingLoadout();
     atlas = window.Atlas.create(screenEl, {me: () => { if (Math.hypot(ME.vx, ME.vy) > 8) ME.mapA = Math.atan2(ME.vy, ME.vx); return {x: ME.x, y: ME.y, a: ME.mapA || 0}; }, mates: () => folk.filter(w => w !== ME && w.team === ME.team && !(w.down && w.down.dead)).map(w => ({x: w.x, y: w.y, name: w.name || ''})), view: VIEW, left: () => camLeft(), top: () => camTop(), opened: () => { mouse.inside = false; gun.trig = false; gun.ads = false; lmbDown = false; if (pl.use) cancelUse(); }, closed: () => screenEl.focus(), typing: () => keys.clear(), snd: k => Snd.play(k === 'uiclick' ? 'uitick' : k, {vol: 0.6})});
     loadMap('arena');
