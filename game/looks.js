@@ -69,9 +69,9 @@
   /** which pixels of the plain pose are bare: the head, and the arms from the elbow down */
   const bare = (p, y) => p === 'h' || /[abnm]/.test(p || '') && y >= 25;
   function body(im, uv, ref, w, h, skin) {
-    if (!SKINS[skin] || !SKINS[skin][1] || !uv || !ref) return im; if (bodies.has(skin)) return bodies.get(skin); const c = document.createElement('canvas'); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0);
+    if (!SKINS[skin] || !SKINS[skin][1] || !uv || !ref) return im; const id = skin + (uv.w === w ? ':1' : ''); if (bodies.has(id)) return bodies.get(id); const c = document.createElement('canvas'); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0);
     const I = g.getImageData(0, 0, c.width, c.height), d = I.data, T = new Map(), base = rgb(SKINS[skin][1]); for (let i = 0, px = 0; i < d.length; i += 4, px++) { if (d[i + 3] < 128) continue; const v = d[i + 1]; if (v < 60) continue; const row = Math.floor(px / c.width / h), x = uv.data[i], y = uv.data[i + 1]; if (uv.data[i + 3] < 128 || !bare(ref[row][y * w + x], y)) continue; const k = LIGHT(v); let t = T.get(k); if (!t) T.set(k, t = tone(base, k)); d[i] = t[0]; d[i + 1] = t[1]; d[i + 2] = t[2]; }
-    g.putImageData(I, 0, 0); bodies.set(skin, c); return c;
+    g.putImageData(I, 0, 0); bodies.set(id, c); return c;
   }
   const mixed = new Map(), hex = t => '#' + t.map(v => cl(v).toString(16).padStart(2, '0')).join(''), toward = (t, u, k) => t.map((v, i) => v + (u[i] - v) * k);
   /** the colours that go by the skin they are on */

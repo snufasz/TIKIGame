@@ -115,9 +115,9 @@ void main(){
   }
   /** how far the head has moved in each frame from where it is in the plain pose: [dx, dy], or null where it can't be told. Worked out once: every pixel
    *  that came from the head says where it was, and most of them agree */
-  let moved = null;
+  const movedOf = new Map();
   function heads(uv, w, h, ref) {
-    if (moved) return moved; const cols = Math.floor(uv.w / w); moved = [];
+    if (movedOf.has(uv.w)) return movedOf.get(uv.w); const cols = Math.floor(uv.w / w), moved = []; movedOf.set(uv.w, moved);
     for (let v = 0; v < 4; v++) for (let c = 0; c < cols; c++) {
       const V = new Map(); let best = null, bn = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = ((v * h + y) * uv.w + c * w + x) * 4; if (uv.data[i + 3] < 128) continue; const u = uv.data[i], q = uv.data[i + 1]; if (q > 18 || ref[v][q * w + u] !== 'h') continue; const k = (y - q) * 100 + (x - u), n = (V.get(k) || 0) + 1; V.set(k, n); if (n > bn) { bn = n; best = [x - u, y - q]; } }
       moved.push(bn > 12 ? best : null);
@@ -125,9 +125,9 @@ void main(){
     return moved;
   }
   function overlay(key, uv, w, h, ref) {
-    if (cache.has(key)) return cache.get(key); if (!uv || !ART[key] || !ref) return null; const M = heads(uv, w, h, ref), W = uv.w, cols = Math.floor(W / w), c = document.createElement('canvas'); c.width = W; c.height = h * 4; const g = c.getContext('2d'), I = g.createImageData(W, h * 4), o32 = new Uint32Array(I.data.buffer), num = s => { const v = parseInt(s.slice(1), 16); return (255 << 24 | (v & 255) << 16 | v & 0xff00 | v >> 16 & 255) >>> 0; };
+    if (!uv || !ART[key] || !ref) return null; const id = uv.w === w ? key + ':1' : key; if (cache.has(id)) { const c = cache.get(id); cache.delete(id); cache.set(id, c); return c; } const M = heads(uv, w, h, ref), W = uv.w, cols = Math.floor(W / w), c = document.createElement('canvas'); c.width = W; c.height = h * 4; const g = c.getContext('2d'), I = g.createImageData(W, h * 4), o32 = new Uint32Array(I.data.buffer), num = s => { const v = parseInt(s.slice(1), 16); return (255 << 24 | (v & 255) << 16 | v & 0xff00 | v >> 16 & 255) >>> 0; };
     for (let v = 0; v < 4; v++) { const L = []; for (let y = 7; y < 20; y++) for (let x = 7; x < 25; x++) if (ref[v][y * w + x] === 'h' || !ART[key].fill && !ART[key].on) { const s = colour(key, v, x, y); if (s) L.push([x, y, num(s)]); } for (let k = 0; k < cols; k++) { const o = M[v * cols + k]; if (!o) continue; for (const [x, y, s] of L) { const X = x + o[0], Y = y + o[1]; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; o32[(v * h + Y) * W + k * w + X] = s; } } }
-    g.putImageData(I, 0, 0); cache.set(key, c); return c;
+    g.putImageData(I, 0, 0); cache.set(id, c); if (uv.w > w) { let n = 0; for (const [, q] of cache) if (q.width > w) n++; if (n > 20) for (const [k, q] of cache) if (q.width > w) { cache.delete(k); break; } } return c;
   }
   global.Optics = {create, overlay, heads, ART, MODES, WHOLE, /** as big as the picture */ size(w, h) { if (w === W && h === H) return; W = w; H = h; for (const f of all) f(); }};
 })(typeof window !== 'undefined' ? window : globalThis);

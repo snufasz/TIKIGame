@@ -1,11 +1,11 @@
 {
-"v": 19,
-"date": "2026-12-25 23:34",
-"label": "Characters and enemies talk, 86 accessories, second slot, pile list, lamps can be shot out, ambience, defib and walkie fixes, what's new page",
+"v": 20,
+"date": "2026-12-25 23:51",
+"label": "Character page: lists with pictures in place of the arrows",
 "files": {
 "accessories.js": [
-"4f2b2750d2bb4d1628a4d0fa008e4a9ce0a292cdce59bb05964dde487c0f25c5",
-30820
+"f32568ab731b11302913ed6d789b4d3f2417dd7bf7b5f202034ff19db96611a7",
+31181
 ],
 "ambience.js": [
 "fe60fce5147e93c17937137ce5e62c26d32309726c8a7bb5fe070ac925c966a2",
@@ -36,8 +36,8 @@
 4184
 ],
 "changelog.js": [
-"a13034aa24162c680f790022a88a95a9609795e72a8ceb6f94a7a948f340dc8b",
-1978
+"44763e3fea35806bd900803a62d84ab3f824d81a14e75386edf0af1d3ac96a1e",
+2145
 ],
 "city.js": [
 "b6d91beea70dad4a41c0449a090147a09fa7cbe83bfc1ffb580411b8531c0d82",
@@ -72,8 +72,8 @@
 7524
 ],
 "game.js": [
-"753df12063fef8ab76724d26eeaa4ea70e90cdaff524396642cf8e5a34e8d930",
-716707
+"cefb834fe398fcaacb8f3c78ebeb902a9ee331230eeb4128cdf7818f5e632564",
+718700
 ],
 "glsprites.js": [
 "6df647fa4018282d0a70a820a3494c36e6092f584e83e43c5eb9c01090735153",
@@ -144,12 +144,12 @@
 34058
 ],
 "looks.js": [
-"a379b07dde01693672fb423d7c56e24d126ffbc701b8b930e8df42b4778f80f8",
-15744
+"4e2e1e11a36db60c4372f67054d45250d88f68120dd6bb0da7e484de55fb22de",
+15782
 ],
 "mainmenu.js": [
-"7b3dc4953c4afe726ff257bfa21464181f880c7a193416941029411730304539",
-27123
+"28617d1777bc42a1a4d8961c838d9f655a361c2d7cef4bb9cc5e33c1806f9994",
+29240
 ],
 "maps.js": [
 "0ca2c1667cf695059f1f90ef6fd69d35993ee15d6eeda59b834a7ba20a757db6",
@@ -192,8 +192,8 @@
 20528
 ],
 "optics.js": [
-"a825950d3420522d56624c60f10b0f7834ac8f7e923f6a075fe8141efa6f4733",
-18859
+"bd5d4f1956a3c11334f6af36217f8fd0f544cc36b5ae1d0577bfd4a96ce3f6e9",
+19173
 ],
 "particles.js": [
 "85b2467839fc2859a529dd8c6ce22253dd8d6362d7b1f2b02cfb86c14b7927f8",

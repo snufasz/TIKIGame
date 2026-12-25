@@ -126,10 +126,10 @@
   function pic(kind, key, v) { const k = kind + key + v; let p = pics.get(k); if (!p) { p = new Pic(); LISTS[kind][key][2](p, v); pics.set(k, p); } return p; }
   const U32 = c => { const v = parseInt(c.slice(1), 16); return (255 << 24 | (v & 255) << 16 | v & 0xff00 | v >> 16 & 255) >>> 0; };
   /** the pixels of the plain body that aren't its outline: only there is anything painted onto neck and arms */
-  let inner = null; function insideOf(body) { if (inner) return inner; const W = body.w, A = new Uint8Array(body.data.length / 4), d = body.data; for (let i = W; i < A.length - W; i++) A[i] = d[i * 4 + 3] > 127 && d[i * 4 - 1] > 127 && d[i * 4 + 7] > 127 && d[(i - W) * 4 + 3] > 127 && d[(i + W) * 4 + 3] > 127 ? 1 : 0; return inner = A; }
+  const inners = new Map(); function insideOf(body) { let inner = inners.get(body.w); if (inner) return inner; const W = body.w, A = new Uint8Array(body.data.length / 4), d = body.data; for (let i = W; i < A.length - W; i++) A[i] = d[i * 4 + 3] > 127 && d[i * 4 - 1] > 127 && d[i * 4 + 7] > 127 && d[(i - W) * 4 + 3] > 127 && d[(i + W) * 4 + 3] > 127 ? 1 : 0; inners.set(W, inner = A); return inner; }
   /** body: the pixels of the plain survivor's own sheet ({w, data}) */
   function layer(kind, key, uv, w, h, ref, body) {
-    const A = LISTS[kind] && LISTS[kind][key]; if (!A || !A[2] || !uv || !ref || !global.Optics) return null; const id = kind + ':' + key; if (done.has(id)) return done.get(id);
+    const A = LISTS[kind] && LISTS[kind][key]; if (!A || !A[2] || !uv || !ref || !global.Optics) return null; const id = kind + ':' + key + (uv.w === w ? ':1' : ''); if (done.has(id)) { const c = done.get(id); done.delete(id); done.set(id, c); return c; }
     const c = document.createElement('canvas'), cols = Math.floor(uv.w / w), pal = {}, W = uv.w; for (const l in A[1]) pal[l] = U32(A[1][l]); c.width = W; c.height = h * 4; const g = c.getContext('2d'), I = g.createImageData(W, h * 4), o32 = new Uint32Array(I.data.buffer);          // (written as numbers and put down in one go: a rectangle for every pixel took a slow computer a quarter of a second)
     if (kind === 'neck' || kind === 'arms') {                    // on the body: every pixel of every frame knows where on the plain pose it belongs
       const inn = body ? insideOf(body) : null; for (let v = 0; v < 4; v++) { const P = pic(kind, key, 'flrb'[v]).m; if (!P.size) continue; for (let i = v * h * W, e = i + h * W; i < e; i++) { if (inn && !inn[i] || uv.data[i * 4 + 3] < 128) continue; const u = uv.data[i * 4], q = uv.data[i * 4 + 1], l = P.get(q * 32 + (v === 2 ? 31 - u : u)); if (!l || !pal[l]) continue; const r = ref[v][q * w + u]; if (r !== 'h' && (kind === 'arms') === (r === 'a' || r === 'b' || r === 'n' || r === 'f')) o32[i] = pal[l]; } }
@@ -142,7 +142,7 @@
         const all = [...rim.values(), ...at]; for (let f = 0; f < cols; f++) { const o = M[v * cols + f]; if (!o) continue; for (const [x, y, s] of all) { const px = x + o[0], py = y + o[1]; if (px >= 0 && py >= 0 && px < w && py < h) o32[(v * h + py) * W + f * w + px] = s; } }
       }
     }
-    g.putImageData(I, 0, 0); done.set(id, c); return c;
+    g.putImageData(I, 0, 0); done.set(id, c); if (uv.w > w) { let n = 0; for (const [k, q] of done) if (q.width > w) n++; if (n > 16) for (const [k, q] of done) if (q.width > w) { done.delete(k); break; } } return c;          // (a sheet is 2.6 MB: only the last few are kept)
   }
   global.Acc = {LISTS, layer, count: () => Object.values(LISTS).reduce((a, q) => a + Object.keys(q).length - 1, 0)};
 })(typeof window !== 'undefined' ? window : globalThis);

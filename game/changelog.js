@@ -2,6 +2,7 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 20, date: '26 December 2026', list: ['Character: everything is in lists now, with a picture of each. Point at something to see it on you, click to keep it']},
     {v: 19, date: '26 December 2026', list: [
       'Your character talks: out of ammo, hungry, bleeding and more. Turn it off or change the typing sound under Character, Speech',
       'Enemies talk to each other and have random looks',
