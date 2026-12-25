@@ -88,7 +88,7 @@
   class BigPic {
     constructor(paint, max = 110) { this.paint = paint; this.max = max; this.L = new Map(); this.n = 0; this.last = null; this.lastK = ''; }
     get(cx, cy, make = true) {
-      const k = cx + ',' + cy; if (k === this.lastK && this.last) return this.last; let q = this.L.get(k); if (!q) { if (!make || cx < 0 || cy < 0 || cx * PC5 >= WW || cy * PC5 >= WH) return null; q = {c: document.createElement('canvas'), used: 0, own: false}; q.c.width = q.c.height = PC5; q.g = q.c.getContext('2d'); q.g.imageSmoothingEnabled = false; q.g.translate(-cx * PC5, -cy * PC5); this.L.set(k, q); if (this.paint) { q.g.save(); this.paint(q.g, cx, cy); q.g.restore(); } if (this.L.size > this.max) this._drop(k); }
+      const k = cx + ',' + cy; if (k === this.lastK && this.last) return this.last; let q = this.L.get(k); if (!q) { if (!make || cx < 0 || cy < 0 || cx * PC5 >= WW || cy * PC5 >= WH) return null; q = {c: document.createElement('canvas'), used: 0, own: false}; q.c.width = q.c.height = PC5; q.g = q.c.getContext('2d'); q.g.imageSmoothingEnabled = false; q.g.translate(-cx * PC5, -cy * PC5); if (this.paint) { const J = this.job; if (J && J.k === k) { this.job = null; q = J.q; while (!J.it.next().done); } else { q.g.save(); const it = this.paint(q.g, cx, cy); if (it && it.next) while (!it.next().done); } q.g.restore(); } this.L.set(k, q); if (this.L.size > this.max) this._drop(k); }
       q.used = ++this.n; this.last = q; this.lastK = k; return q;
     }
     _drop(not) { let b = null, bu = Infinity; for (const [k, q] of this.L) { const u = q.used + (q.own ? 1e9 : 0); if (k !== not && u < bu) { bu = u; b = k; } } if (b !== null) { const q = this.L.get(b); q.c.width = q.c.height = 0; this.L.delete(b); if (this.lastK === b) { this.last = null; this.lastK = ''; } } }
@@ -99,7 +99,10 @@
     /** f(g) for every piece that something within r of there can touch */
     on(x, y, r, f) { for (let cy = Math.floor((y - r) / PC5); cy <= Math.floor((y + r) / PC5); cy++) for (let cx = Math.floor((x - r) / PC5); cx <= Math.floor((x + r) / PC5); cx++) { const q = this.get(cx, cy); if (q) { q.own = true; f(q.g); } } }
     /** one piece that will soon be in sight, if there's any missing: so that walking never has to wait for one */
-    ahead(x, y, vx, vy) { if (!this.paint) return; const X = x + vx * 1.6, Y = y + vy * 1.6; for (let cy = Math.floor((Y - 330) / PC5); cy <= Math.floor((Y + 330) / PC5); cy++) for (let cx = Math.floor((X - 430) / PC5); cx <= Math.floor((X + 430) / PC5); cx++) if (cx >= 0 && cy >= 0 && cx * PC5 < WW && cy * PC5 < WH && !this.L.has(cx + ',' + cy)) { this.get(cx, cy); return; } }
+    ahead(x, y, vx, vy) { if (!this.paint) return; const X = x + vx * 1.6, Y = y + vy * 1.6; for (let cy = Math.floor((Y - 330) / PC5); cy <= Math.floor((Y + 330) / PC5); cy++) for (let cx = Math.floor((X - 430) / PC5); cx <= Math.floor((X + 430) / PC5); cx++) if (cx >= 0 && cy >= 0 && cx * PC5 < WW && cy * PC5 < WH && !this.L.has(cx + ',' + cy)) {
+      // a slice of it at a time: a piece is some 20 ms of painting, far too much for one picture
+      const k = cx + ',' + cy, t0 = performance.now(); let J = this.job; if (!J || J.k !== k) { const q = {c: document.createElement('canvas'), used: 0, own: false}; q.c.width = q.c.height = PC5; q.g = q.c.getContext('2d'); q.g.imageSmoothingEnabled = false; q.g.translate(-cx * PC5, -cy * PC5); q.g.save(); const it = this.paint(q.g, cx, cy); if (!it || !it.next) { q.g.restore(); this.L.set(k, q); return; } J = this.job = {k, q, it}; }
+      do if (J.it.next().done) { J.q.g.restore(); this.job = null; J.q.used = this.n; this.L.set(k, J.q); if (this.L.size > this.max) this._drop(k); return; } while (performance.now() - t0 < 1.3); return; } }
   }
   /** a picture that's there already, cut up */
   const cutUp = c => new BigPic((g, cx, cy) => g.drawImage(c, cx * PC5, cy * PC5, PC5, PC5, cx * PC5, cy * PC5, PC5, PC5), 1e9);
@@ -125,20 +128,20 @@
   const bandsOf = () => MAP.bands || (MAP.band ? [MAP.band] : []), underAt = c => MAP.under ? MAP.under[c] : MAP.band ? MAP.band.under[c] : 255;
   const NOTHING = {marks: [], flat: [], B: [], ways: [], line: []};
   /** the ground of a city, one piece of it: tiles from a handful of drawn ones, then the paint on the road and everything that lies flat */
-  function paintCity(g, cx, cy) {
+  function* paintCity(g, cx, cy) {
     const dry = MAP.sandy, {GR: GR0, SA, RO, LO, SW, DI} = groundKit(), GR = dry ? SA : GR0, I = (MAP.gix || (MAP.gix = groundIndex())).get(cx + ',' + cy) || NOTHING, r = rng((MAP.seed + 5 ^ cx * 73856093 ^ cy * 19349663) >>> 0), F = MAP.floor, N = PC5 / TILE, X0 = cx * N, Y0 = cy * N, X1 = Math.min(MW, X0 + N), Y1 = Math.min(MH, Y0 + N), px0 = cx * PC5, py0 = cy * PC5;
     const at1 = (x, y) => x < 0 || y < 0 || x >= MW || y >= MH ? -1 : F[y * MW + x], road = f => f === CT.ROAD, seen = (x0, y0, x1, y1) => x1 >= px0 && y1 >= py0 && x0 < px0 + PC5 && y0 < py0 + PC5; g.fillStyle = '#1a2420'; g.fillRect(px0, py0, PC5, PC5);
-    for (let ty = Y0; ty < Y1; ty++) for (let tx = X0; tx < X1; tx++) {
+    for (let ty = Y0; ty < Y1; ty++) { yield; for (let tx = X0; tx < X1; tx++) {
       const u = underAt(ty * MW + tx), f = u !== 255 ? u : F[ty * MW + tx], X = tx * TILE, Y = ty * TILE, h = Math.floor(r() * 997); if (f === 0 || f === CT.PATH) g.drawImage(GR[h % 12], X, Y); else if (f === CT.ROAD) g.drawImage(RO[h % 10], X, Y); else if (f === CT.LOT) g.drawImage(LO[h % 8], X, Y); else if (f === CT.DIRT) g.drawImage(DI[h % 10], X, Y);
       else if (f === CT.WALK) { g.drawImage(SW[h % 8], X, Y); for (const [i, j, a, b, w, k] of KERBS) if (road(at1(tx + i, ty + j))) { g.fillStyle = '#b9b5a9'; g.fillRect(X + a, Y + b, w === 16 ? 16 : 3, k === 16 ? 16 : 3); g.fillStyle = '#77746c'; if (w === 16) g.fillRect(X, j < 0 ? Y + 3 : Y + 12, 16, 1); else g.fillRect(i < 0 ? X + 3 : X + 12, Y, 1, 16); } }
       else if (f >= CT.FLOOR0 && window.FloorArt && window.FloorArt.get(FLK[f - CT.FLOOR0])) g.drawImage(window.FloorArt.get(FLK[f - CT.FLOOR0]), (tx & 15) * 16, (ty & 15) * 16, 16, 16, X, Y, 16, 16); else if (f >= CT.FLOOR0 && FLOORG && FLOORG.complete) { g.drawImage(FLOORG, (f - CT.FLOOR0) * 32 + (tx & 1) * 16, (ty & 1) * 16, 16, 16, X, Y, 16, 16); }
       // where grass meets something laid: a ragged edge
       if (f === 0) { g.fillStyle = dry ? '#b3935a' : '#3c662d'; if (at1(tx, ty - 1) > 0) for (let i = 0; i < 16; i += 2) g.fillRect(X + i, Y, 1, 1 + (r() < 0.5)); if (at1(tx, ty + 1) > 0) for (let i = 0; i < 16; i += 2) g.fillRect(X + i, Y + 15, 1, 1); if (at1(tx - 1, ty) > 0) for (let i = 0; i < 16; i += 2) g.fillRect(X, Y + i, 1, 1); if (at1(tx + 1, ty) > 0) for (let i = 0; i < 16; i += 2) g.fillRect(X + 15, Y + i, 1, 1); }
-    }
-    if (I.ways.length) softWays(g, r, I.ways, px0, py0); if (MAP.hways) paintHighways(g, r, X0, Y0, X1, Y1); if (bandsOf().length) roundRoad(g, r, X0, Y0, X1, Y1, I.line);
+    } }
+    yield; if (I.ways.length) softWays(g, r, I.ways, px0, py0); if (MAP.hways) yield* paintHighways(g, r, X0, Y0, X1, Y1); if (bandsOf().length) yield* roundRoad(g, r, X0, Y0, X1, Y1, I.line);
     // paint and wear on the road: always the same for the same mark, whichever piece it's painted on
     let q = r; const worn = (x, y, w, h, col, keep) => { g.fillStyle = col; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (q() < keep) g.fillRect(x + i, y + j, 1, 1); };
-    for (const m of I.marks) {
+    for (const m of I.marks) { yield;
       q = rng((m.i * 2654435761 ^ MAP.seed) >>> 0);
       if (m.t === 'line') { const v = m.x0 === m.x1, L = v ? m.y1 - m.y0 : m.x1 - m.x0; for (let k = 0; k < L - 10; k += 22) { const x = Math.round(v ? m.x0 - 1 : m.x0 + k), y = Math.round(v ? m.y0 + k : m.y0 - 1), w = v ? 2 : 13, h = v ? 13 : 2; if (!seen(x, y, x + w, y + h)) continue; q = rng((m.i * 7919 + k) >>> 0); worn(x, y, w, h, '#cdbb6c', 0.86); } }
       else if (m.t === 'zebra') { if (m.v) for (let k = 5; k < m.w - 6; k += 14) worn(m.x + k, m.y, 7, m.h, '#c9c6ba', 0.82); else for (let k = 5; k < m.h - 6; k += 14) worn(m.x, m.y + k, m.w, 7, '#c9c6ba', 0.82); }
@@ -148,30 +151,32 @@
       else if (m.t === 'patch') worn(m.x, m.y, 14 + m.s % 16, 8 + m.s % 9, '#3b3d43', 0.95);
       else { const R = m.t === 'hole' ? 5 : 8; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = (i * i + j * j * 1.9) / (R * R) + (q() - 0.5) * 0.3; if (d < 1) { g.fillStyle = m.t === 'hole' ? d < 0.5 ? '#2a2b2f' : '#34363b' : 'rgba(20,18,22,.28)'; g.fillRect(m.x + i, m.y + j, 1, 1); } } }
     }
+    yield;
     // the foot of every wall and of everything that stands there is a bit darker
     for (let ty = Math.max(0, Y0 - 1); ty < Math.min(MH - 1, Y1); ty++) for (let tx = X0; tx < X1; tx++) if (fixedAt(tx, ty) && !fixedAt(tx, ty + 1)) for (let y = 0; y < 6; y++) { g.fillStyle = `rgba(0,0,0,${(0.42 - y * 0.07).toFixed(2)})`; g.fillRect(tx * TILE, (ty + 1) * TILE + y, TILE, 1); }
     const P = PROPK(); if (PROPG && PROPG.complete) for (const f of I.flat) { const p = picOf(P, f); g.drawImage(PROPG, p.x, p.y, p.w, p.h, Math.round(f.x - p.w / 2), Math.round(f.y - p.h), p.w, p.h); }
-    g.fillStyle = 'rgba(0,0,0,.2)'; for (const e of I.B) { g.fillRect(Math.round(e.B[0]) + 1, Math.round(e.y) - 4, Math.round(e.B[2] - e.B[0]) - 1, 5); g.fillRect(Math.round(e.B[0]) - 1, Math.round(e.y) - 3, Math.round(e.B[2] - e.B[0]) + 3, 3); }
+    yield; g.fillStyle = 'rgba(0,0,0,.2)'; for (const e of I.B) { g.fillRect(Math.round(e.B[0]) + 1, Math.round(e.y) - 4, Math.round(e.B[2] - e.B[0]) - 1, 5); g.fillRect(Math.round(e.B[0]) - 1, Math.round(e.y) - 3, Math.round(e.B[2] - e.B[0]) + 3, 3); }
     for (let i = 0; i < PC5 * PC5 / 420; i++) { const x = px0 + 1 + Math.floor(r() * (PC5 - 4)), y = py0 + 4 + Math.floor(r() * (PC5 - 7)), t = Math.floor(y / TILE) * MW + Math.floor(x / TILE); if (x >= WW || y >= WH || F[t] || solid[t]) continue; if (dry) { g.fillStyle = r() < 0.5 ? '#b89a64' : '#ead6a2'; g.fillRect(x, y, 1 + (r() * 3 | 0), 1); if (r() < 0.05) { g.fillStyle = ['#f4e8dc', '#e8a08a', '#f7f2ea'][r() * 3 | 0]; g.fillRect(x, y - 1, 2, 2); } continue; } g.fillStyle = '#6fa152'; g.fillRect(x, y, 1, 2); g.fillRect(x + 2, y, 1, 2); g.fillStyle = '#3e6a2e'; g.fillRect(x + 1, y + 1, 1, 2); if (r() < 0.12) { g.fillStyle = ['#e8507e', '#f2c440', '#ffffff', '#ff8a3a'][Math.floor(r() * 4)]; g.fillRect(x - 1, y - 3, 3, 1); g.fillRect(x, y - 4, 1, 3); } }
   }
+  if (window.FloorArt && window.FloorArt.warm) window.FloorArt.warm();
   const FLK = window.PROPS ? window.PROPS.floors.list.map(q => q.k) : [], KERBS = [[0, -1, 0, 0, 16, 1], [0, 1, 0, 13, 16, 1], [-1, 0, 0, 0, 1, 16], [1, 0, 13, 0, 1, 16]];
   /** the roads between the towns: tarmac on a curve, a line down the middle, gravel at the sides */
   let hwT = null;
-  function paintHighways(g, r, X0, Y0, X1, Y1) {
+  function* paintHighways(g, r, X0, Y0, X1, Y1) {
     const H = MAP.hways, {road} = groundKit(); let L = null; for (let ty = Y0; ty < Y1; ty++) for (let tx = X0; tx < X1; tx++) if (H.near[ty * MW + tx]) { if (!L) { L = []; const x0 = X0 - 6, y0 = Y0 - 6, x1 = X1 + 6, y1 = Y1 + 6; for (const w of H.list) { let run = 0; for (let k = 0; k < w.pts.length - 1; k++) { const [ax, ay] = w.pts[k], [bx, by] = w.pts[k + 1], l = Math.hypot(bx - ax, by - ay) || 1e-6; if (Math.max(ax, bx) > x0 && Math.min(ax, bx) < x1 && Math.max(ay, by) > y0 && Math.min(ay, by) < y1) L.push([ax * TILE, ay * TILE, (bx - ax) / l, (by - ay) / l, l * TILE, run, k === 0, k === w.pts.length - 2, (w.half || 3.5) * TILE]); run += l * TILE; } } }
       if (!hwT) { hwT = document.createElement('canvas'); hwT.width = hwT.height = TILE; hwT.q = hwT.getContext('2d'); hwT.I = hwT.q.createImageData(TILE, TILE); } const d = hwT.I.data, mx = tx * TILE + 8, my = ty * TILE + 8, S = L.filter(s => { const t = Math.max(0, Math.min(s[4], (mx - s[0]) * s[2] + (my - s[1]) * s[3])); return Math.hypot(s[0] + s[2] * t - mx, s[1] + s[3] * t - my) < s[8] + 21; }); if (!S.length) continue; d.fill(0); let any = false; const town = underAt(ty * MW + tx) !== 255 || MAP.floor[ty * MW + tx] !== CT.ROAD && MAP.floor[ty * MW + tx] !== 0; if (town) continue;
       for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
         const X = tx * 16 + x, Y = ty * 16 + y; let b = 1e9, run = 0, hw = 0; for (const s of S) { const ex = X + 0.5 - s[0], ey = Y + 0.5 - s[1], t0 = ex * s[2] + ey * s[3], t = Math.max(0, Math.min(s[4], t0)), e = s[6] && t0 < 0 || s[7] && t0 > s[4] ? 1e9 : Math.hypot(ex - s[2] * t, ey - s[3] * t) - s[8]; if (e < b) { b = e; run = s[5] + t; hw = s[8]; } } const o = (y * 16 + x) * 4; if (b > 7) continue; any = true; const line = hw > 50;
         if (b <= 0) { road(X, Y, d, o); if (line && b + hw < 1.1 && run % 22 < 13 && r() < 0.86) { d[o] = 205; d[o + 1] = 187; d[o + 2] = 108; } else if (line && b > -4 && b < -2.6 && r() < 0.8) { d[o] = 176; d[o + 1] = 173; d[o + 2] = 160; } } else if (r() < 1.25 - b / 7) { const v = r(); d[o] = v < 0.5 ? 118 : v < 0.8 ? 134 : 98; d[o + 1] = v < 0.5 ? 104 : v < 0.8 ? 119 : 86; d[o + 2] = v < 0.5 ? 78 : v < 0.8 ? 92 : 62; d[o + 3] = 255; }
       }
-      if (any) { hwT.q.putImageData(hwT.I, 0, 0); g.drawImage(hwT, tx * TILE, ty * TILE); }
+      if (any) { hwT.q.putImageData(hwT.I, 0, 0); g.drawImage(hwT, tx * TILE, ty * TILE); } yield;
     }
   }
   /** the pixels of a few drawn tiles, to paint shapes with that don't follow the tiles */
   const inkOf = L => { const D = L.map(c => c.getContext('2d').getImageData(0, 0, TILE, TILE).data); return (x, y, out, o) => { const d = D[((x >> 4) * 7 + (y >> 4) * 13) % D.length], i = ((y & 15) * 16 + (x & 15)) * 4; out[o] = d[i]; out[o + 1] = d[i + 1]; out[o + 2] = d[i + 2]; out[o + 3] = 255; }; };
   /** the ring road of a city: a proper curve, pixel by pixel, over the tiles underneath */
   let ringT = null;
-  function roundRoad(g, r, X0, Y0, X1, Y1, line) {
+  function* roundRoad(g, r, X0, Y0, X1, Y1, line) {
     const {road, walk} = groundKit(); if (!ringT) { ringT = document.createElement('canvas'); ringT.width = ringT.height = TILE; ringT.q = ringT.getContext('2d'); ringT.I = ringT.q.createImageData(TILE, TILE); } const q = ringT.q, I = ringT.I, d = I.data;
     for (const B of bandsOf()) {
       const H = B.half * TILE, W1 = 3.4 * TILE, W2 = B.walk * TILE, box = B.box || [0, 0, MW, MH];
@@ -183,7 +188,7 @@
           const a = (x + 0.5) / 16, b = (y + 0.5) / 16, s = (s00 * (1 - a) + s10 * a) * (1 - b) + (s01 * (1 - a) + s11 * a) * b, m = Math.abs(s), o = (y * 16 + x) * 4, X = tx * 16 + x, Y = ty * 16 + y;
           if (m <= H) road(X, Y, d, o); else if (u !== CT.ROAD && (s > 0 ? s < W2 : -s < W1)) { if (s > 0 && u === CT.WALK && m > H + 4) { walk(X, Y, d, o); continue; } if (m < H + 3) { d[o] = 185; d[o + 1] = 181; d[o + 2] = 169; d[o + 3] = 255; } else if (m < H + 4) { d[o] = 119; d[o + 1] = 116; d[o + 2] = 108; d[o + 3] = 255; } else if (s < 0 && -s > W1 - 2) { d[o] = 125; d[o + 1] = 122; d[o + 2] = 114; d[o + 3] = 255; } else walk(X, Y, d, o); }
         }
-        q.putImageData(I, 0, 0); g.drawImage(ringT, tx * TILE, ty * TILE);
+        q.putImageData(I, 0, 0); g.drawImage(ringT, tx * TILE, ty * TILE); yield;
       }
     }
     // the line down the middle, not where other roads come in
@@ -770,7 +775,8 @@
     for (let c = 0; c < n; c++) if (inn[c]) for (const q of [c - 1, c + 1, c - MW, c + MW]) if (!inn[q] && !wall(q) && D[c] > 0) { D[c] = 0; Q.push(c); }          // (a gate with nothing in it)
     for (let h = 0; h < Q.length; h++) { const c = Q[h]; if (D[c] > 11) continue; for (const q of [c - 1, c + 1, c - MW, c + MW]) if (inn[q] && D[q] > D[c] + 1) { D[q] = D[c] + 1; Q.push(q); } }
     roofD = D; roofIn = inn.slice(); for (let y = 1; y < MH - 1; y++) for (let x = 1; x < MW - 1; x++) { const c = y * MW + x; if (inn[c] || !wall(c)) continue; let open = false, some = false; for (const q of [c - 1, c + 1, c - MW, c + MW, c - MW - 1, c - MW + 1, c + MW - 1, c + MW + 1]) if (inn[q]) some = true; else if (!wall(q)) open = true; if (some && !open) roofIn[c] = 1; }          // (walls between rooms are under it too)
-    ROOF = document.createElement('canvas'); ROOF.width = MW; ROOF.height = MH; const g = ROOF.getContext('2d'), I = g.createImageData(MW, MH), lv = [0.95, 0.89, 0.83, 0.78, 0.74, 0.71];
+    ROOF = document.createElement('canvas'); ROOF.width = MW; ROOF.height = MH; const g = ROOF.getContext('2d', {willReadFrequently: true}),          /* (it's drawn into the light map: from the graphics card it would have to be fetched back for every picture, and everything waits for that) */
+      I = g.createImageData(MW, MH), lv = [0.95, 0.89, 0.83, 0.78, 0.74, 0.71];
     for (let c = 0; c < n; c++) { let v = 1; if (inn[c]) v = D[c] > 5 ? 0.68 : lv[D[c]]; else if (wall(c) && [c - 1, c + 1, c - MW, c + MW].some(q => inn[q])) v = 0.86; I.data[c * 4] = I.data[c * 4 + 1] = Math.round(255 * v); I.data[c * 4 + 2] = Math.round(255 * Math.min(1, v + 0.03)); I.data[c * 4 + 3] = 255; } g.putImageData(I, 0, 0);
   }
   /** after dark: less of what light there is outside gets in */
@@ -1150,6 +1156,8 @@
   }
   /** fall over as a ragdoll, thrown away from (hx, hy); you get back up once you have lain still a moment */
   function ragdollPlayer(hx, hy, power = 1, up = 0) {
+    /* an enemy only ever lies down when he is dead: what would throw anybody else off his feet makes him stumble */
+    if (foeish(pl) && pl.vit.hp > 0 && !NET.replay) { if (!NET.owned(pl)) return false; const dx = pl.x - hx, dy = pl.y - hy, l = Math.hypot(dx, dy) || 1, v = Math.min(170, 55 + 60 * power); if (!pl.down) { pl.vx = pl.vx * 0.3 + dx / l * v; pl.vy = pl.vy * 0.3 + dy / l * v * 0.8; pl.stagger = Math.max(pl.stagger, Math.min(1.1, 0.3 + 0.35 * power)); if (gun.trig) gun.trig = false; } return false; }
     if (!NET.owned(pl) && !NET.replay) return false; if (pl.down || !(pPartsCanvas && String(pPartsVer).startsWith(plSheetN + ':') ? pPartsCanvas : buildPlayerParts())) return false;      // (the newest stains follow in a moment)
     prag.clear(); prag.setPose(...playerPose());
     const r = prag.spawn(pl.x, pl.y, pl.vx, pl.vy, pl.face, 0, hx, hy, power);
@@ -2491,6 +2499,7 @@
   function doorInReach() {
     let best = null, bd = 25;
     for (const d of doors.doors) {
+      if (d.cx - pl.x > 48 || pl.x - d.cx > 48 || d.cy - pl.y > 48 || pl.y - d.cy > 48) continue;
       const mx = d.hx + Math.cos(d.a0 + d.a) * 9, my = d.hy + Math.sin(d.a0 + d.a) * 9, e = Math.min(d.shut ? Math.max(0, doors.off(d, pl.x, pl.y)) + 0.6 * Math.max(0, Math.abs((pl.x - d.cx) * d.py - (pl.y - d.cy) * d.px)) + 4 : Math.hypot(d.cx - pl.x, d.cy - pl.y), d.shut ? 99 : Math.hypot(mx - pl.x, my - pl.y) + 3); if (e >= bd) continue;
       const l = Math.hypot(d.cx - pl.x, d.cy - pl.y) || 1; if (GN.castWall(pl.x, pl.y, (d.cx - pl.x) / l, (d.cy - pl.y) / l, l, TILE, wallAt)) continue;
       bd = e; best = d;
@@ -2770,7 +2779,7 @@
   function wholePicture(g, bits) {
     if (bits && useGLnow() && glCanvas) { g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; g.clearRect(0, 0, VW + 2, VH + 2); g.drawImage(glCanvas, 0, 0, glCanvas.width, glCanvas.height, 0, 0, VW + 2, VH + 2); return; }
     const dark = lightMode !== 'day', cw = VW + 2, ch = VH + 2, camX = Math.floor(camSeen[0]), camY = Math.floor(camSeen[1]); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; g.drawImage(canvas, 0, 0);
-    const lamp = () => { g.imageSmoothingEnabled = true; g.globalCompositeOperation = dark ? 'multiply' : 'screen'; g.globalAlpha = dark ? 1 : 0.5; g.drawImage(light.canvas, light.ox - camX, light.oy - camY, light.cw / light.res, light.ch / light.res); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; };
+    const lamp = () => { g.imageSmoothingEnabled = true; g.globalCompositeOperation = dark ? 'multiply' : 'screen'; g.globalAlpha = dark ? 1 : 0.5; if (!light.canvas.hidden) g.drawImage(light.canvas, light.ox - camX, light.oy - camY, light.cw / light.res, light.ch / light.res); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.imageSmoothingEnabled = false; };
     if (dark) lamp(); if (useGLnow() && glCanvas) g.drawImage(glCanvas, 0, 0, glCanvas.width, glCanvas.height, 0, 0, cw, ch); if (!dark) lamp(); if (skyCanvas && !skyCanvas.hidden) g.drawImage(skyCanvas, 0, 0); g.drawImage(topCanvas, 0, 0);
   }
   function drawEyes(t) {
@@ -2986,7 +2995,7 @@
       }
       L.pvx = e.vx; L.pvy = e.vy; if (!go) continue;
       if (NET.role && L.by && L.by !== pl && folk.includes(L.by) && !NET.owned(L.by) && (L.wait = (L.wait || 0) + dt) < 0.8) { e.vx = e.vy = 0; continue; }          // (somebody else's: his word for where)
-      lives.splice(k, 1); removeItem(e); const w = at(Math.floor(e.x / TILE), Math.floor(e.y / TILE)) && L.free, bx = Math.round(w ? L.free[0] : e.x), by = Math.round(w ? L.free[1] : e.y); if (NET.role && L.by && folk.includes(L.by) && NET.owned(L.by)) as(L.by, () => NET.did('bo', [L.kind, bx, by])); blast(bx, by, L.K, L.kind);          // (against a wall: on the side it came from)
+      lives.splice(k, 1); removeItem(e); const w = at(Math.floor(e.x / TILE), Math.floor(e.y / TILE)) && L.free, bx = Math.round(w ? L.free[0] : e.x), by = Math.round(w ? L.free[1] : e.y); if (NET.role && L.by && folk.includes(L.by) && NET.owned(L.by)) as(L.by, () => NET.did('bo', [L.kind, bx, by])); blast(bx, by, L.K, L.kind, L.by);          // (against a wall: on the side it came from)
     }
     ragLights(); boom.update(dt); updateFires(dt);
   }
@@ -3000,7 +3009,7 @@
   /** can the blast get from (x, y) to there? walls and shut doors stop it, windows don't */
   function open2(x, y, tx, ty) { const d = Math.hypot(tx - x, ty - y); return d < 2 || !GN.castWall(x, y, (tx - x) / d, (ty - y) / d, d, TILE, wallAt) && !doors.blocks(x, y, tx, ty); }
   const force = (K, d) => d <= K.core ? 1 : d >= K.R ? 0 : Math.pow(1 - (d - K.core) / (K.R - K.core), 1.35);
-  function blast(x, y, K, kind) { as(ME, () => blastNow(x, y, K, kind)); }
+  function blast(x, y, K, kind, who) { bombBy = who || null; try { as(ME, () => blastNow(x, y, K, kind)); } finally { bombBy = null; } }
   function blastNow(x, y, K, kind) {
     if (kind === 'molotov') { ignite(x, y, K, kind); return; }
     if (K.spore) { boom.cloud(x, y, K.R, K.spore * (outdoors(x, y) ? 1 : 1.4), 'spore');       // (under a roof it hangs about longer)
@@ -3129,7 +3138,7 @@
     if (pl.down && pl.down.dead) return;
     if (k > 0.05) { if (perkOf(pl) !== 'bomb') Snd.deafen(Math.min(1, k * 1.2), 2 + 9 * k); senses.shock(k, clear ? ang : undefined); if (clear && k > 0.2) senses.flash(0.06 + 0.2 * k, (x - camLeft()) / VW, (y - 8 - camTop()) / VH); if (k > 0.3) { gun.sup = Math.min(1, gun.sup + k); gun.flinch = 0.3; if (pl.use) cancelUse(); } }
     const f = clear ? force(K, d) : 0; if (f <= 0.02 || pl.safeT > 0) return;
-    const nx = d > 1 ? (pl.x - x) / d : Math.cos(pl.face), ny = d > 1 ? (pl.y - y) / d : -1, soak = soakOn('torso'); blastBody(pl, f, K, soak); senses.hurt(0.4 + 0.5 * f, ang); pokeHud();
+    const nx = d > 1 ? (pl.x - x) / d : Math.cos(pl.face), ny = d > 1 ? (pl.y - y) / d : -1, soak = soakOn('torso'); blastBody(pl, f * foeHalf(bombBy), K, soak); senses.hurt(0.4 + 0.5 * f, ang); pokeHud();
     if (plStain >= 0) for (let q = 0; q < 2 + f * 3; q++) { const parts = ['torso', 'armL', 'armR', 'legL', 'legR', 'head'], [px, py] = partPixel(REF.surv, parts[(Math.random() * 6) | 0], pl.face); stains.woundEntity(plStain, pl.face, px, py, 0.4 + f, SIL.surv && SIL.surv[pl.face]); }
     if (Math.random() < f * 0.8) { const q = ['armL', 'armR', 'legL', 'legR'][(Math.random() * 4) | 0]; if (Math.random() < 0.3 * f) popJoint(q); else sprainPlayer(q, 0.3 + 0.4 * f); }
     if (pl.down) { prag.impulse(x, y, K.R, 300 * P * f); return; }
@@ -3387,7 +3396,7 @@
       if (pl.safeT > 0 || pl.hitGrace > 0 && !pl.down) return true;
       const low = !!pl.down, G0 = low ? null : melee.guard(h, o.heavy), dir = Math.atan2(h.dy, h.dx), r = Math.random();
       const part = low ? (r < 0.5 ? 'torso' : r < 0.75 ? 'head' : 'armL') : o.chop ? (r < 0.4 ? 'head' : r < 0.75 ? 'torso' : r < 0.88 ? 'armL' : 'armR') : r < 0.13 ? 'head' : r < 0.55 ? 'torso' : r < 0.72 ? 'armL' : r < 0.88 ? 'armR' : r < 0.94 ? 'legL' : 'legR';
-      const soak = soakOn(part) * (o.cut ? 1 : 0.7), k = (1 - soak) * (G0 ? G0.k : 1), z = part === 'head' ? 27 : part.startsWith('leg') ? 7 : 16, B = pl.body[part], dmg = Math.min(80, o.d * 0.5) * k * (part === 'head' ? 1.35 : part === 'torso' ? 1 : 0.75);
+      const soak = soakOn(part) * (o.cut ? 1 : 0.7), k = (1 - soak) * (G0 ? G0.k : 1), z = part === 'head' ? 27 : part.startsWith('leg') ? 7 : 16, B = pl.body[part], dmg = Math.min(80, o.d * 0.5) * foeHalf(by) * k * (part === 'head' ? 1.35 : part === 'torso' ? 1 : 0.75);
       pl.hitGrace = G0 ? G0.grace : 0.16; pl.foe = by; pokeHud();
       if (G0) { pl.vit.hp = Math.max(0, pl.vit.hp - dmg * 0.6); B.hp = Math.max(0, B.hp - dmg * 0.6); pl.cause = 'blade'; pl.vx += h.dx * 45; pl.vy += h.dy * 45; senses.hurt(G0.kind === 'break' ? 0.6 : 0.1, dir + Math.PI); return false; }
       melee.struck(h); if (pl.use) cancelUse(); if (low) pl.spared = 0;          // (somebody standing over you with a blade means it)
@@ -3397,7 +3406,7 @@
       gun.flinch = 0.25; shake(o.heavy ? 0.4 : 0.22); senses.hurt(0.35 + dmg / 60, dir + Math.PI); gun.camKick[0] += h.dx * 5; gun.camKick[1] += h.dy * 4; Snd.play('bullethitbody', {vol: 0.7});
       if (o.cut && Math.random() < 0.35 + k * 0.5) {
         const f = pl.face, [px, py] = partPixel(REF.surv, part, f); if (plStain >= 0) stains.woundEntity(plStain, f, px, py, 0.4 + Math.min(0.8, dmg / 40), SIL.surv && SIL.surv[f]);
-        cutPart(part, 0.25 + dmg / 45, o.heavy ? 0.2 : 0.07); B.woundRel = B.woundRel ?? 0.5; gore.spray(pl.x, pl.y, z, dir, 0.4 + dmg / 45, 0.8); gore.mist(pl.x, pl.y, z, 0.4);
+        cutPart(part, 0.25 * foeHalf(by) + dmg / 45, o.heavy ? 0.2 : 0.07); B.woundRel = B.woundRel ?? 0.5; gore.spray(pl.x, pl.y, z, dir, 0.4 + dmg / 45, 0.8); gore.mist(pl.x, pl.y, z, 0.4);
       } else if (!o.cut && part !== 'torso' && part !== 'head') { const v = Math.random(); if (v < dmg / 150) breakBone(part, 0.4 + dmg / 80); else if (v < dmg / 150 + 0.06 + dmg / 260) popJoint(part); else if (v < 0.2 + dmg / 70) sprainPlayer(part, 0.3 + dmg / 90); }
       if (part === 'head' && !o.cut) { headKnock(Math.min(0.7, dmg / 45)); knockCold(dmg / 45 * (1 - soakOn('head') * 0.6)); } else if (part === 'head') headKnock(0.1);
       if (!pl.down && pl.vit.hp > 0 && Math.random() < o.fell * 0.8) knockDown(o.dx, o.dy, 0.7 * o.fellP);
@@ -4064,6 +4073,8 @@
   }
   /** a bullet hits you: armour on that part stops it if it's strong enough for the round (a clang, sparks, a shove),
    *  otherwise you're wounded there */
+  /** enemy survivors do half to players (bullets, blades, bombs). Among themselves and to zombies all of it */
+  const FOE_DOES = 0.5, foeish = w => !!w && !!(w.brain || w.net && w.net.foe), foeHalf = by => foeish(by) && by !== pl && !foeish(pl) ? FOE_DOES : 1; let bombBy = null;
   function bulletHitsPlayer(b, x, y, dx, dy, dmg) {
     if (pl.down && pl.down.dead) return 'stop';
     if (!pl.down && melee.stops(dx, dy, pl.x - dx * 9, pl.y - dy * 7)) {                      // on the riot shield
@@ -4076,7 +4087,8 @@
     const ar = (piece ? (window.Inv.def(piece).armour || 0) : 0) * (part.startsWith('arm') ? 0.5 : 1), G = bullets.gun[b], low = !!pl.down;
     pl.foe = bullets.by[b] || pl.foe; if (pl.safeT > 0) return 'stop';
     const hx = pl.x - dx * 4, hy = pl.y - dy * 4, z = part === 'head' ? 27 : part === 'torso' ? 17 : part.startsWith('arm') ? 16 : 7;
-    if (ar > 0 && !low && Math.random() < armourStops(ar, dmg)) {
+    const stopped = ar > 0 && !low && Math.random() < armourStops(ar, dmg); dmg *= foeHalf(bullets.by[b]);          // (what gets through armour stays what it is)
+    if (stopped) {
       Snd.play('bullethitmetal', {x: hx, y: hy, vol: 1, rate: 0.85 + Math.random() * 0.25});
       fx.emit('impactpop', hx, hy, {z}); fx.emit('bsparks', hx, hy, {z, dir: Math.atan2(-dy, -dx)});
       gun.flinch = 0.22; shake(0.14); gun.sup = Math.min(1, gun.sup + 0.45);
@@ -4936,6 +4948,8 @@
   // ---------------------------------------------------------------- render
   // sprite detail: the GPU layer is drawn at full screen resolution, or at half (2x2 screen pixels per step) when
   // the frame rate drops under a big crowd. 'auto' switches by itself, 'full' / 'half' are fixed.
+  /** light graphics, for weak computers: sharpness halved, half the drops and sparks, no grain, the light worked out every other picture. Settings, Video; by itself if it stays slow */
+  let eco = false, ecoT = 0, lightN = false; const setEco = v => { if (eco === v) return; eco = v; fx.less = v; sky.spare(v); if (grainCanvas) grainCanvas.style.display = v ? 'none' : ''; };
   let glMode = 'auto', glRes = 1, lowT = 0, highT = 0, dropAt = 0;
   let canvas, ctx, screenEl, scale = 1, pxScale = 1, glCanvas = null, topCanvas, tctx, glr = null, renderer = 'canvas', glInfo = '';
   const CAP = 70000;
@@ -5007,7 +5021,7 @@
     const s2 = cam.trauma * cam.trauma * feel.shake;
     // camera snapped to whole *screen* pixels (1/4 px at 4x): the 2D layers shift by an exact number of screen
     // pixels, and the GPU layer draws every sprite at full resolution from the same camera, so nothing is resampled
-    const PX = optic && optic.webgl && window.Optics.WHOLE[optic.want] ? 1 : renderer === 'webgl' && glr ? Math.max(1, Math.round(pxScale * glRes)) : pxScale;      // (through goggles the picture is made of game pixels anyway: everything lines up, and it's far less to draw)
+    const PX = optic && optic.webgl && window.Optics.WHOLE[optic.want] ? 1 : renderer === 'webgl' && glr ? Math.max(1, Math.round(pxScale * Math.min(glRes, eco ? 0.5 : 1))) : pxScale;      // (through goggles the picture is made of game pixels anyway: everything lines up, and it's far less to draw)
     // the camera is the player's own (snapped) position plus a snapped offset: while you move at a steady speed the
     // offset stops changing, so you stand perfectly still on screen and only the world scrolls (no shimmer)
     // everything moves in steps of one real screen pixel (FX), also while the sprites are drawn at half detail (PX): their picture is then shifted by what's left over
@@ -5032,7 +5046,8 @@
       // a margin round the view (more below, where walls stand up into it) so light at the screen border is complete:
       // lights just off screen, the ground in front of walls whose base is below the screen, sprites at the edge
       const LM = 24;
-      light.render(camX - LM, camY - LM, VW + 2 + LM * 2, VH + 2 + LM * 2 + WALL_H, time); if (lit) drawGrain(time, VW + 2, VH + 2, camX, camY);
+      // by day there's nothing to work out unless something burns near you. With light graphics every other picture does with the last one: it's a bit bigger than the view
+      const glow = lit || light.near(camX - LM, camY - LM, VW + 2 + LM * 2, VH + 2 + LM * 2 + WALL_H); if (light.canvas.hidden === glow) light.canvas.hidden = !glow; if (!glow) light.data = null; else if (!(eco && (lightN = !lightN) && light.data && light.litFor === lightMode && Math.abs(camX - LM - light.ox) < 9 && Math.abs(camY - LM - light.oy) < 9)) { light.render(camX - LM, camY - LM, VW + 2 + LM * 2, VH + 2 + LM * 2 + WALL_H, time); light.litFor = lightMode; } if (lit && !eco) drawGrain(time, VW + 2, VH + 2, camX, camY);
       // the light map sits on its own world-locked grid: size it to its pixels, and shift it from the ground's origin
       const lw = light.cw / light.res * scale + 'px', lh = light.ch / light.res * scale + 'px';
       if (light.canvas.style.width !== lw) { light.canvas.style.width = lw; light.canvas.style.height = lh; }
@@ -5568,9 +5583,9 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
   // console: perf. Ten seconds of every frame's length and what the game itself did in it, then what that says about this computer
   let perfLog = null;
   function graphicsCard() { try { const c = document.createElement('canvas').getContext('webgl'), x = c && c.getExtension('WEBGL_debug_renderer_info'); return c ? String(c.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : c.RENDERER)) : 'none'; } catch (e) { return 'unknown'; } }
-  function perfStart(done) { perfLog = {gaps: [], work: [], parts: {}, t: performance.now(), done}; }
+  function perfStart(done, secs = 10) { perfLog = {gaps: [], work: [], parts: {}, t: performance.now(), done, secs}; }
   function perfFrame(gap, sum) {
-    const L = perfLog; if (gap < 900) { L.gaps.push(gap); L.work.push(sum); } if (performance.now() - L.t < 10000) return; perfLog = null; if (!L.gaps.length) return;
+    const L = perfLog; if (gap < 900) { L.gaps.push(gap); L.work.push(sum); } if (performance.now() - L.t < L.secs * 1000) return; perfLog = null; if (!L.gaps.length) return;
     const G = L.gaps.slice().sort((a, b) => b - a), avg = a => a.reduce((x, y) => x + y, 0) / a.length, W = L.work.slice().sort((a, b) => b - a), one = Math.max(1, Math.ceil(G.length / 100)), late = L.gaps.filter(v => v > 25).length, ours = L.gaps.filter((v, k) => v > 25 && L.work[k] > v * 0.6).length, card = graphicsCard(), soft = /swiftshader|llvmpipe|software|basic render/i.test(card), P = Object.entries(L.parts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([k, v]) => `${k} ${(v / L.gaps.length).toFixed(1)}`).join(', ');
     L.done([`${Math.round(1000 / avg(L.gaps))} fps on average, ${Math.round(1000 / avg(G.slice(0, one)))} in the worst 1% (longest frame ${Math.round(G[0])} ms)`, `The game's own work: ${avg(L.work).toFixed(1)} ms a frame, ${W[0].toFixed(0)} at worst (${P})`, `Late frames: ${late} of ${L.gaps.length}, ${ours} because of the game's work, ${late - ours} waiting for the browser or the graphics card`,
       `Graphics card: ${card}${soft ? '   <- no real graphics card in use: turn on hardware acceleration in the browser' : ''}`, `Drawn with ${renderer === 'webgl' ? 'WebGL' : 'canvas'}, ${glMode === 'auto' ? 'auto' : glMode} detail${glRes < 1 ? ' (half now)' : ''}, picture ${Math.round(VW * scale * (window.devicePixelRatio || 1))} x ${Math.round(VH * scale * (window.devicePixelRatio || 1))}, ${navigator.hardwareConcurrency || '?'} cores`].join('\n'));
@@ -5592,6 +5607,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     frames++; statT += dt;
     if (statT >= 0.4) {
       fps = Math.round(frames / statT); frames = 0; statT = 0;
+      if (pref.gfx === 'auto' && !eco && !HOSTING && !(mm && mm.on) && !document.hidden && !(pref.cap && pref.cap < 55)) { ecoT = fps < 47 ? ecoT + 0.4 : Math.max(0, ecoT - 0.8); if (ecoT > 5) { ecoT = 0; setEco(true); } }
       // auto sprite detail: drop to half resolution when a big scene keeps the frame rate low, go back to full once
       // the scene has thinned out well below the point where it dropped
       if (glMode === 'auto' && renderer === 'webgl' && glr && pxScale >= 3) {
@@ -5644,12 +5660,12 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     if (!EXE && window.claude && window.claude.use) window.claude.use('desktop').then(async d => { desk = d; if (!d || !d.window) return; try { await d.app.dock.setIcon(appIcon()); } catch (e) { /* keeps the plain one */ } try { await d.window.setOptions({width: 1456, height: 860, minWidth: 640, minHeight: 400, backgroundColor: '#000000'}); } catch (e) { /* keeps its size */ } }).catch(() => {});
   }
   // ---------------------------------------------------------------- the menu: what's on its pages (mainmenu.js draws it)
-  let mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, marks: true, hints: true, fps: true, ping: true, full: true};
+  let loopN = 0, gfxWas = 'auto', mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', mix: {}, shake: 1, marks: true, hints: true, fps: true, ping: true, full: true, cap: 0, gfx: 'auto'};
   try { const q = JSON.parse(localStorage.getItem(PREF) || '{}'); for (const k in pref) if (typeof q[k] === typeof pref[k]) pref[k] = q[k]; } catch (e) { /* storage may be off */ }
   if (Array.isArray(pref.mix)) pref.mix = {}; for (const [k] of window.Snd && Snd.KINDS || []) if (typeof pref.mix[k] === 'number') Snd.setKind(k, pref.mix[k]);
   const savePref = () => { try { localStorage.setItem(PREF, JSON.stringify(pref)); } catch (e) { /* storage may be off */ } };
   function setLook(o) { Object.assign(pref, o); savePref(); ME.look = window.Looks ? window.Looks.fair(pref) : null; ME.inv.ver++; }
-  function usePrefs() { feel.shake = pref.shake; feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
+  function usePrefs() { if (pref.gfx !== 'auto') setEco(pref.gfx === 'low'); else if (gfxWas !== 'auto') { setEco(false); ecoT = 0; } gfxWas = pref.gfx; feel.shake = pref.shake; feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
   /** a new game as it's set on the Play page: its place, you as you start out, then whoever else is to be there */
   function newGame() {
     const run = t => con.run(t); setFly(false); if (ui.open) ui.close(); if (pl !== ME) return; decorAmount = pref.decor; if (pref.place === 'arena') run('map arena'); else run(`map ${pref.place} ${pref.size}` + (/^\d+$/.test(pref.seed) ? ' ' + pref.seed : '')); run('clear'); run('light ' + pref.time); run(pref.sky === 'clear' ? 'weather clear' : 'weather ' + pref.sky + ' 80');
@@ -5659,25 +5675,30 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
   const HOSTING = location.hash === '#server'; let HOST = null;
   async function hostWindow() {
     const cap = t => t[0].toUpperCase() + t.slice(1), info = EXE ? await EXE.info() : null; exeV = info; const mem = {}, store = EXE && EXE.load ? {load: n => EXE.load(n), save: (n, t) => EXE.save(n, t)} : {load: async n => { try { return localStorage.getItem('tikiHost.' + n); } catch (e) { return mem[n] || null; } }, save: async (n, t) => { mem[n] = t; try { localStorage.setItem('tikiHost.' + n, t); } catch (e) { /* kept in memory */ } }};
-    HOST = window.Host.create({world: WORLD, NET, frame: dt => worldFrame(dt), store, version, listen: EXE && EXE.listen ? async (port, open, note, router) => { const a = await EXE.listen(port, router, sock => { const ws = {bufferedAmount: 0, send: d => sock.send(typeof d === 'string' ? d : new Uint8Array(d)), close: () => sock.close(), onmessage: null, onclose: null}; sock.listen(d => { if (ws.onmessage) ws.onmessage({data: typeof d === 'string' ? d : d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)}); }, () => { if (ws.onclose) ws.onclose(); }); open(window.Net.overSocket(ws)); }); if (!a || !a.ok) throw new Error(a && a.why || 'port ' + port + ' is taken'); for (const t of a.notes || []) note(t); const ip = a.ip || await window.Net.myAddress(); return ip ? ip + ':' + port : ''; } : null, unlisten: () => EXE && EXE.unlisten && EXE.unlisten()});
+    HOST = window.Host.create({world: WORLD, NET, frame: dt => worldFrame(dt), store, version, fit: () => fit(), listen: EXE && EXE.listen ? async (port, open, note, router) => { const a = await EXE.listen(port, router, sock => { const ws = {bufferedAmount: 0, send: d => sock.send(typeof d === 'string' ? d : new Uint8Array(d)), close: () => sock.close(), onmessage: null, onclose: null}; sock.listen(d => { if (ws.onmessage) ws.onmessage({data: typeof d === 'string' ? d : d.buffer.slice(d.byteOffset, d.byteOffset + d.byteLength)}); }, () => { if (ws.onclose) ws.onclose(); }); open(window.Net.overSocket(ws)); }); if (!a || !a.ok) throw new Error(a && a.why || 'port ' + port + ' is taken'); for (const t of a.notes || []) note(t); const ip = a.ip || await window.Net.myAddress(); return ip ? ip + ':' + port : ''; } : null, unlisten: () => EXE && EXE.unlisten && EXE.unlisten()});
     await HOST.load(); const U = window.ServerUI.create(document.body, {H: HOST, con, name: info ? info.name : 'Tiki Invasion Server', exe: EXE ? {onUpdate: f => EXE.onReady(f), restart: () => EXE.restart()} : null, choices: {place: [['city', 'City'], ...(CT ? Object.keys(CT.PLACES).map(k => [k, CT.PLACES[k].name]) : []), ['arena', 'Practice field']], size: [['small', 'Small'], ['medium', 'Medium'], ['big', 'Big'], ['huge', 'Huge']], decor: DECOR_OF, time: [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night'], ['midnight', 'Midnight']], sky: [['clear', 'Clear'], ...Object.keys(sky.kinds).filter(k => window.Weather.KINDS[k]).map(k => [k, sky.kinds[k].name || cap(k)])]}});
     if (EXE && EXE.onStop) EXE.onStop(async () => { try { await HOST.stop(true); } finally { EXE.quit(); } }); window.HostUI = U; if (HOST.conf.running && HOST.has) U.start(false);
   }
 
   // ---- going to a server (net.js finds it, sync.js comes in): the Join page of the menu
   let exeV = null; const KNOWN = 'tikiServers', servers = () => { try { const L = JSON.parse(localStorage.getItem(KNOWN) || '[]'); return Array.isArray(L) ? L.filter(q => q && q.where).slice(0, 5) : []; } catch (e) { return []; } }, version = () => exeV ? exeV.channel + exeV.version : 'web0';
+  /** a mark of everything that has to be the same on both sides to play together: how towns are built, what the messages mean, the numbers of sounds, things and furniture. Any other change of the game doesn't keep anybody out.
+   *  (If what a message means changes in game.js: FORMAT one up) */
+  const FORMAT = 1; let fitMark = ''; const fit = () => { if (fitMark) return fitMark; const L = [FORMAT, window.City && window.City.make, window.Sync && window.Sync.create, window.Net && window.Net.Conn, window.Snd && window.Snd.names, Object.keys(window.Inv.DEFS || {}), window.PROPS && window.PROPS.list.map(p => p.k), Object.keys(BD.DEFS)]; let a = 5381, b = 52711; for (const q of L) { const s = String(q); for (let i = 0; i < s.length; i++) { const c = s.charCodeAt(i); a = a * 33 ^ c; b = b * 31 ^ c; } } return fitMark = (a >>> 0).toString(36) + (b >>> 0).toString(36); };
   /** who you are to a server: the same every time there, and different on every other one */
   async function myKey(id) { let k = ''; try { k = localStorage.getItem('tikiKey') || ''; if (!/^[0-9a-f]{32}$/.test(k)) { k = [...crypto.getRandomValues(new Uint8Array(16))].map(v => v.toString(16).padStart(2, '0')).join(''); localStorage.setItem('tikiKey', k); } } catch (e) { k = k || Math.random().toString(36).slice(2); } const b = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(k + '|' + id))); return [...b.slice(0, 16)].map(v => v.toString(16).padStart(2, '0')).join(''); }
   const WHY = {'sent away': 'You were sent away from the server.', 'sent away for good': 'You are not let in there any more.', 'the server stopped': 'The server was stopped.', 'came back': 'You joined that server from somewhere else.'};
   async function joinServer(where, say) {
-    if (pl !== ME) throw new Error('Not now.'); const conn = await window.Net.join(where, {info: {v: version()}, status: say}); if (NET.role) NET.leave('left'); setFly(false); if (ui.open) ui.close(); if (con && con.on) con.close();
+    if (pl !== ME) throw new Error('Not now.'); const conn = await window.Net.join(where, {info: {v: version(), f: fit()}, status: say}); if (NET.role) NET.leave('left'); setFly(false); if (ui.open) ui.close(); if (con && con.on) con.close();
     say('Loading'); con.exec('clear'); con.exec('remove built'); con.exec('weather clear'); ME.down = null; prag.clear(); reborn(); startingLoadout(); HP.fresh(ME, 80, 80); setLook({}); await new Promise(r => setTimeout(r, 30));
-    const q = await NET.enter(conn, {v: version(), name: pref.name.trim() || 'Player', key: myKey, look: ME.look, inv: NET.invOut(ME.inv)}); const L = servers().filter(s => s.where !== where); L.unshift({name: q.server || where, where}); try { localStorage.setItem(KNOWN, JSON.stringify(L.slice(0, 5))); } catch (e) { /* storage may be off */ } atlas.setMap(MAP); if (q.old && q.old.dead) ME.vit.hp = 0; return q;
+    const q = await Promise.race([NET.enter(conn, {v: version(), f: fit(), name: pref.name.trim() || 'Player', key: myKey, look: ME.look, inv: NET.invOut(ME.inv)}), new Promise((_, no) => setTimeout(() => { if (NET.role) return; conn.close('closed'); no(new Error('The server was found but did not answer after that. It may be starting or very busy: try again.')); }, 40000))]); const L = servers().filter(s => s.where !== where); L.unshift({name: q.server || where, where}); try { localStorage.setItem(KNOWN, JSON.stringify(L.slice(0, 5))); } catch (e) { /* storage may be off */ } atlas.setMap(MAP); if (q.old && q.old.dead) ME.vit.hp = 0; return q;
   }
-  NET.onLost = why => { joinPage.said = WHY[why] || 'The connection to the server was lost.'; setFly(false); if (ui.open) ui.close(); if (con && con.on) con.close(); ME.down = null; prag.clear(); if (mm) { mm.leave(); mm.go('play'); } }; window.addEventListener('beforeunload', () => { if (NET.role === 'client') NET.leave('left'); });
+  NET.onLost = why => { joinPage.said = WHY[why] || 'The connection to the server was lost.'; { const t = Date.now(), L = joinPage.lost = (joinPage.lost || []).filter(q => t - q < 180000); if (!WHY[why] && L.length < 3) { L.push(t); joinPage.again = true; } }          // (by itself back in, three times at most)
+    setFly(false); if (ui.open) ui.close(); if (con && con.on) con.close(); ME.down = null; prag.clear(); if (mm) { mm.leave(); mm.go('play'); } }; window.addEventListener('beforeunload', () => { if (NET.role === 'client') NET.leave('left'); });
   const joinPage = {said: '', go: joinServer, name: () => pref.name, setName: v => { pref.name = v; savePref(); }, where: () => pref.where, setWhere: v => { pref.where = v; savePref(); }, known: servers};
   function mainMenu() {
-    if (!window.MainMenu || !con) return; const set = (k, f) => ({get: () => pref[k], set: v => { pref[k] = v; savePref(); usePrefs(); if (f) f(v); }}), ONOFF = [[true, 'On'], [false, 'Off']], full = () => EXE ? exeFull : !!document.fullscreenElement; let exeFull = false; if (EXE) { exeFull = pref.full; EXE.info().then(i => { if (!i) return; exeV = i; if (mm) { mm.sign(); if (mm.first && mm.on && !mm.page) mm.go(''); } if (pref.full && !i.full) EXE.full(true); }); let t = 0; setTimeout(() => addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => EXE.info().then(i => { if (!i) return; const was = exeV && exeV.size, other = i.full !== exeFull, sized = !i.full && was && i.size && (was[0] !== i.size[0] || was[1] !== i.size[1]); exeV = i; if (other) { exeFull = pref.full = i.full; savePref(); } if ((other || sized) && mm && mm.on && mm.page === 'video') mm.go('video'); }), 500); }), 3000); }          // the whole screen, unless you've switched it off (here, F11 or Alt+Enter)
+    if (!window.MainMenu || !con) return; if (voice && typeof pref.mix.voice === 'number') { voice.change('vol', voice.set.vol * pref.mix.voice / 100); delete pref.mix.voice; Snd.setKind('voice', 100); savePref(); }          // (it had two sliders once)
+    const set = (k, f) => ({get: () => pref[k], set: v => { pref[k] = v; savePref(); usePrefs(); if (f) f(v); }}), ONOFF = [[true, 'On'], [false, 'Off']], full = () => EXE ? exeFull : !!document.fullscreenElement; let exeFull = false; if (EXE) { exeFull = pref.full; EXE.info().then(i => { if (!i) return; exeV = i; if (mm) { mm.sign(); if (mm.first && mm.on && !mm.page) mm.go(''); } if (pref.full && !i.full) EXE.full(true); }); let t = 0; setTimeout(() => addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => EXE.info().then(i => { if (!i) return; const was = exeV && exeV.size, other = i.full !== exeFull, sized = !i.full && was && i.size && (was[0] !== i.size[0] || was[1] !== i.size[1]); exeV = i; if (other) { exeFull = pref.full = i.full; savePref(); } if ((other || sized) && mm && mm.on && mm.page === 'video') mm.go('video'); }), 500); }), 3000); }          // the whole screen, unless you've switched it off (here, F11 or Alt+Enter)
     /** the sizes that fit on this screen, and the one it has now if you pulled it to one of your own */
     const winSizes = () => { const [aw, ah] = exeV.area || [1920, 1080], L = [[960, 540], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1440], [3200, 1800], [3840, 2160]].filter(([a, b]) => a < aw && b < ah), now = exeV.size; if (!L.some(q => q[0] === now[0] && q[1] === now[1])) L.push(now); return L.sort((p, q) => p[0] - q[0] || p[1] - q[1]).map(q => [q.join(' x '), q.join(' x ')]); };
     const cards = [...document.querySelectorAll('#arenaTips > div, #hordeTips > div')], cap = t => t[0].toUpperCase() + t.slice(1);
@@ -5698,9 +5719,9 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
         game: () => [{t: 'Enemy survivors', ...set('foeSkill'), of: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]}, {t: 'Hit marks', ...set('marks'), of: ONOFF}, {t: 'Keys along the bottom', ...set('hints'), of: ONOFF}],
         video: () => [{t: 'Display', get: full, set: v => { if (EXE) { exeFull = pref.full = v; savePref(); EXE.full(v); setTimeout(() => { if (mm.on && mm.page === 'video') EXE.info().then(i => { exeV = i || exeV; mm.go('video'); }); }, 350); } else try { if (v) screenEl.parentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); } catch (e) { /* not allowed here */ } }, of: [[true, 'Fullscreen'], [false, 'Window']]},
           ...(EXE && EXE.size && !exeFull && exeV && exeV.size ? [{t: 'Window size', get: () => exeV.size.join(' x '), set: v => { const s = v.split(' x ').map(Number); exeV.size = s; EXE.size(...s); }, of: winSizes()}] : []),
-        ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
+        ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Graphics', ...set('gfx'), of: [['auto', 'Automatic'], ['full', 'Full'], ['low', 'Light']]}, {t: 'Fps limit', ...set('cap'), of: [[0, 'Off'], ...[30, 45, 60, 75, 90, 120, 144, 165, 240].map(n => [n, String(n)])]}, {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
         sound: () => [{t: 'Sound', get: () => !sndUserMuted, set: v => { if (v === sndUserMuted) $('soundBtn').click(); }, of: ONOFF}, {t: 'Volume', get: () => SND.level, set: v => { Snd.unlock(); setVolume(v); if (sndUserMuted && v > 0) $('soundBtn').click(); }, bar: [0, 100, 5]},
-          ...(Snd.KINDS || []).map(([k, t, key, o]) => ({t, get: () => Snd.kind(k), set: v => { Snd.unlock(); Snd.setKind(k, v); pref.mix[k] = Snd.kind(k); savePref(); }, bar: [0, 100, 5], try: key ? () => Snd.play(key, {vol: 0.8, merge: 0.12, ...o}) : null}))],
+          ...(Snd.KINDS || []).map(([k, t, key, o]) => k === 'voice' && voice ? {t, get: () => voice.set.vol, set: v => { Snd.unlock(); voice.change('vol', v); }, bar: [0, voice.MOST, 10]} : ({t, get: () => Snd.kind(k), set: v => { Snd.unlock(); Snd.setKind(k, v); pref.mix[k] = Snd.kind(k); savePref(); }, bar: [0, 100, 5], try: key ? () => Snd.play(key, {vol: 0.8, merge: 0.12, ...o}) : null}))],
       }, music: window.Music || null, intro: window.Title && window.Title.intro ? window.Title.intro : null,
       voice: voice ? b => { voiceBox.home = () => { screenEl.append(voiceBox.el); voiceBox.toggle(false); voiceBox.home = null; }; b.append(voiceBox.el); voiceBox.toggle(true); } : null,
       keys: window.Keys, fixed: () => [['Mouse', 'Aim and look ahead'], ['Esc', 'Menu, close'], ['F2', 'Console too'], ...(EXE ? [['F11', 'Fullscreen or window'], ['F5', 'Start again with the newest version']] : [])],
@@ -5770,7 +5791,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       if (player) updateFootprints(dt);
     },
     pump() { const it = pl.inv.hand, G = gunOf(it); if (!it || !G || G.feed !== 'tube') return; gun.raise = 1; gun.cycleT = 0; if (gun.act) cancelGunAct(); it.needPump = true; pumpAction(it, G); },
-    goOff(k, x, y) { const n = lives.findIndex(e => e.live.by === pl && e.live.kind === k); if (n >= 0) { const e = lives[n]; lives.splice(n, 1); removeItem(e, true); } later(0, () => NET.world(() => blast(x, y, BM.K[k], k))); },
+    goOff(k, x, y) { const n = lives.findIndex(e => e.live.by === pl && e.live.kind === k); if (n >= 0) { const e = lives[n]; lives.splice(n, 1); removeItem(e, true); } const who = pl; later(0, () => NET.world(() => blast(x, y, BM.K[k], k, who))); },
     lob(q) { const K = BM.K[q[1]], e = spawnItem(window.Inv.make(q[0]), q[2], q[3], {z: 14, vx: q[4], vy: q[5], vz: q[6]}); e.live = {kind: q[1], K, t: 0, fuse: 0, by: pl, pvx: e.vx, pvy: e.vy, snd: 0, trail: true}; lives.push(e); const G = gunOf(pl.inv.hand); gun.flashSeed = (Math.random() * 1e9) | 0; gun.flashA = q[7] / 1000; gun.flashT = FLASH_T; gun.kick = 3; if (G) gunSnd(G.snd.fire); },
     said: (w, b, s, l) => { if (voice) voice.said(w, b, s, l); }, noise(w, loud) { const r = 70 + 620 * loud * loud; if (w.hid || w.lugged) return; const call = (x, y, k) => { if (horde.count) horde.call(w, x, y, k); for (const q of squads.values()) if (q.men.length) q.voice(w, x, y, k); }; call(w.x, w.y, roofIn && roofIn[Math.floor(w.y / TILE) * MW + Math.floor(w.x / TILE)] ? r * 0.65 : r); w.noiseT = performance.now() + 2500; if (w.inv.hand && w.inv.hand.key === 'walkie') airNoise(w); }, airNoise: w => airNoise(w), air: (w, b) => voice ? voice.air(w, b) : 0, workIds: n => { works.seq = n; }, worksOut: WK.out, worksIn: q => WK.into(q), work: (k, a) => { if (WK[k]) WK[k](...a); }, boxFind, boxesOut, boxesIn: L => { for (const [k, S] of L) { const p = boxFind(k); if (!p || !p.slots) continue; for (let i = 0; i < p.slots.length; i++) p.slots[i] = S[i] || null; } }, treated: (d, part) => treated(d, part), lug: w => pickUpBody(w, true), putDown: g => putDownBody(g), throwOff: (v, c) => { if (pl.lug) throwBody(pl.lug, c, v); }, eyeAt: () => fly || watching() ? [cam.x, cam.y] : null, jolt: id => { const w = folk.find(q => q.nid === id); if (w) joltOf(w, true); }, blastSoon: (k, x, y) => later(0, () => NET.world(() => blast(x, y, BM.K[k], k))),
     quiet() { SND.muted = true; fx.emit = () => {}; for (const k of ['spray', 'mist', 'chunks', 'drip', 'pool', 'gib', 'drop']) gore[k] = () => {}; casings.spawn = () => {}; }, sporeIn: () => sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05), shotBy, struckBy, bounce: q => bounceOff(pl, q[0], q[1], q[2]), fell: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b),
@@ -5850,6 +5871,11 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       const say = () => `You: ${ME.team}${mate ? `, Player 2: ${mate.team}` : ''}`; if (!a[0]) return say(); const f = pickOf(['me', 'player2'], a[0], 'person'); if (f.bad) return f; const w = f.hit === 'me' ? ME : mate; if (!w) return {bad: 'There is no fake player.'}; if (a[1] === undefined) return say(); if (!/^\d$/.test(a[1])) return {bad: 'A team is a number from 0 to 9.'}; w.team = +a[1]; return say(); });
     add('pause', 'Others', '[on|off]', 'Stops all AI: zombies, enemies and the fake player', [ONOFF], a => { pauseAI(sw(a[0], aiOff)); return aiOff ? 'AI paused' : 'AI running'; });
     add('hide', 'You', '[on|off]', 'No AI notices you', [ONOFF], a => { ME.hid = sw(a[0], !!ME.hid); return ME.hid ? 'Hidden from AI' : 'AI can see you'; });
+    // the same walk through the same street, so that two computers or two versions can be compared
+    let benchOn = false; add('bench', 'Picture and sound', '[day|night]', 'Speed test: starts a new city, walks round in it by itself for 20 seconds with 40 zombies after you, then says how smoothly that ran. Hands off the keys meanwhile', [[['day', ''], ['night', '']]], a => {
+      if (NET.role) return {bad: 'Not on a server: leave it first.'}; if (benchOn) return {bad: 'It is running already.'}; const f = pickOf(['day', 'night'], a[0] || 'day', 'time'); if (f.bad) return f; benchOn = true; const was = {cap: pref.cap, rnd: Math.random, safe: 0};
+      con.exec('map city small 4'); con.exec('weather off'); con.exec('light ' + f.hit); con.exec('clear'); con.close(); pref.cap = 0; ME.safeT = 1e9; con.exec('spawn zombie 40'); const walk = 'dsawds'.split(''), t0 = performance.now(), hold = setInterval(() => { const t = (performance.now() - t0) / 1000 - 3; if (!benchOn) { clearInterval(hold); return; } for (const k of 'wasd') keys.delete(k); if (t > 0) keys.add(walk[Math.floor(t / 3.4) % 6]); ME.safeT = 1e9; if (ME.vit.hp < 90) ME.vit.hp = 100; }, 50);
+      setTimeout(() => perfStart(text => { benchOn = false; for (const k of 'wasd') keys.delete(k); pref.cap = was.cap; ME.safeT = 3; con.exec('clear'); con.open(); con.say(`Speed test, ${f.hit}, version ${window.TIKI_VERSION || 'test'}:\n` + text + (eco ? '\nLight graphics' : '\nFull graphics')); }, 20), 3000); return 'Running...'; });
     add('freecam', 'Picture and sound', '[on|off]', 'The camera leaves you: WASD moves it, Shift is faster, Esc comes back', [ONOFF], a => { setFly(sw(a[0], !!fly)); return fly ? 'Free camera' : 'Camera on you'; });
     const GONE = {zombies: ['All zombies, bodies and blood', clearHorde], enemies: ['Survivors of every team', () => { for (const q of squads.values()) q.clear(); }], player: ['The fake player', dropMate], items: ['Everything lying on the ground', () => { items.length = lives.length = 0; }], built: ['Everything built', clearBuilt], blood: ['Stains and blood', () => stainDemo('clear')]};
     add('clear', 'Others', '', 'Everybody and everything gone: zombies, survivors, bodies, items, bombs, fire, smoke. What is built stays', [], () => { clearAll(); return 'All clear'; });
@@ -6210,7 +6236,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     if (hot && hot.snapshot) hot.snapshot(snapshot);
     if (hot && hot.ready) hot.ready(apply); else apply(hot && hot.data);
 
-    let last = performance.now(), warmT = 0, idleT = 0;
+    let last = performance.now(), warmT = 0, idleT = 0, dueT = 0, rafGap = 16, rafAt = 0;
     /** the server's frame: everything that happens in the world, nothing to look at or listen to */
     worldFrame = dt => {
       updateDoors(dt); sky.update(dt, camSeen[0], camSeen[1]); windStep(dt); fx.clear(); NET.follow(dt); if (horde.count) { NET.zed(() => { horde.update(dt, chased()); settleSlams(); }); horde.events.length = 0; } else if (folk.length > 1 && (warmT -= dt) <= 0) { warmT = 0.4; horde.warm(chased()); }
@@ -6218,7 +6244,8 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     };
     function loop(now) {
       if (HOSTING) return; if (NET.role === 'server') { last = now; requestAnimationFrame(loop); return; }          // (its own clock: worldFrame)
-      const gap = now - last; let dt = Math.min(0.05, gap / 1000); last = now;
+      rafGap += (Math.min(60, now - rafAt) - rafGap) * 0.05; rafAt = now; if (pref.cap > 0) { const each = 1000 / pref.cap; if (rafGap < each * 0.96) { if (now < dueT - each * 0.3) { requestAnimationFrame(loop); return; } dueT = Math.max(dueT + each, now + each * 0.4); } }          // (the limit in Settings, Video: pictures that come too soon are left out, evenly. If the screen itself is no faster than that there's nothing to leave out)
+      loopN++; const gap = now - last; let dt = Math.min(0.05, gap / 1000); last = now;
       // behind the main menu nothing goes on: nobody gets hungry there (and you heard his heart in the end). A moment to let sounds and smoke of the last game run out first; joining a server needs it all again
       if (mm && mm.covers && !NET.role) { idleT += dt; if (idleT > 3) { dress(); if (voice) { voice.tick(dt); voiceBox.frame(); } if (sky.on.length) sky.update(dt, camSeen[0], camSeen[1]); mm.update(dt); requestAnimationFrame(loop); return; } } else idleT = 0;
       const frameDt = dt; woundN = 0; woundF++; lap('you');
@@ -6252,6 +6279,8 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     requestAnimationFrame(loop);
   }
 
-  window.Game = {get defib() { return defibUI; }, NET, camLeft: () => camLeft(), camTop: () => camTop(), get ui() { return ui; }, get menu() { return menu; }, get world() { return WORLD; }, get host() { return HOST; }, get worldFrame() { return worldFrame; }, get watching() { return watching(); }, watchNext, voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, get mm() { return mm; }, feel, composeLook, get bloodySteps() { return bloodySteps; }};
+  /** (tests/foe_half.py) one hit each on you, from him or from nobody */
+  const foeTest = {throwOver: (w, how) => as(w, () => { if (how === 'blast') { pl.downCd = 0; ragdollPlayer(pl.x - 12, pl.y - 5, 2.2, 170); } else if (how === 'fall') knockDown(1, 0, 0.8); else if (how === 'cold') goCold(5); else if (how === 'leg') knockDown(0.6, 0.8, 0.8); else die('bullet'); }), fresh() { ME.down = null; prag.clear(); HP.fresh(ME, 90, 90); ME.safeT = 0; ME.hitGrace = 0; ME.koCd = 99; }, shot(by, dmg) { const b = bullets.max - 1; bullets.gun[b] = GN.DEFS.ak47; bullets.by[b] = by; bullets.owner[b] = 1; bullets.dmg[b] = dmg; bullets.knock[b] = 60; bullets.low[b] = null; as(ME, () => bulletHitsPlayer(b, ME.x, ME.y, 1, 0, dmg)); }, blade(by, d) { const h = {dx: 1, dy: 0, x: ME.x, y: ME.y}; as(by || {...ME, brain: null, net: null}, () => personHit(ME, h, {d, heavy: false, cut: true, dx: 1, dy: 0, push: 60, fell: 0, fellP: 0}, true)); }, bomb(by) { blast(ME.x + 34, ME.y, BM.K.grenade || BM.K[Object.keys(BM.K)[0]], 'grenade', by); }};
+  window.Game = {fit, capFps: n => { pref.cap = n; }, get framesDone() { return loopN; }, eco: v => { if (v !== undefined) { pref.gfx = v ? 'low' : 'full'; usePrefs(); } return eco; }, foeTest, get defib() { return defibUI; }, NET, camLeft: () => camLeft(), camTop: () => camTop(), get ui() { return ui; }, get menu() { return menu; }, get world() { return WORLD; }, get host() { return HOST; }, get worldFrame() { return worldFrame; }, get watching() { return watching(); }, watchNext, voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, get mm() { return mm; }, feel, composeLook, get bloodySteps() { return bloodySteps; }};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

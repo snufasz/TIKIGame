@@ -53,7 +53,7 @@
         const J = A.join, go2 = async w => { if (busy) return; busy = true; J.said = ''; b.textContent = 'Joining'; try { await J.go(w, t => { J.said = t; }); J.said = ''; first = false; busy = false; close(); } catch (e) { J.said = e && e.message || String(e); snd('deny'); } busy = false; b.textContent = 'Join'; };
         rows([{t: 'Your name', type: 'Player', max: 16, wide: true, get: J.name, set: J.setName}, {t: 'Join code or address', type: 'ABCD-EFGH', max: 60, wide: true, get: J.where, set: J.setWhere, enter: () => go2(J.where())}, {note: true, t: J.said || ' ', live: () => J.said || ' '}], page);
         const L = J.known(); if (L.length) { page.append(el('div', 'mm-row plain', 'Servers you were on')); rows(L.map(q => ({t: q.name || q.where, do: () => { J.setWhere(q.where); go2(q.where); }, more: true})), page); }
-        const b = button('Join', () => go2(J.where()), 'mm-big mm-go'); end.append(spot(b, {go: () => b.click()}));
+        const b = button('Join', () => go2(J.where()), 'mm-big mm-go'); if (J.again) { J.again = false; setTimeout(() => { if (cur === 'play' && !busy) { J.said = ''; go2(J.where()); } }, 900); } end.append(spot(b, {go: () => b.click()}));
       },
       new() { rows(A.play(), page); const b = button('Start', () => { if (busy) return; busy = true; b.textContent = 'Loading'; setTimeout(() => { try { A.start(); } finally { busy = false; } first = false; close(); }, 40); }, 'mm-big mm-go'); end.append(spot(b, {go: () => b.click()})); },
       character() {

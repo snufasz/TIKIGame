@@ -1,7 +1,7 @@
 {
-"v": 12,
-"date": "2026-12-25 14:54",
-"label": "Fixed: a heartbeat after a while in the main menu. The game behind it no longer goes on",
+"v": 13,
+"date": "2026-12-25 16:53",
+"label": "Voice chat louder (up to 500), less echo and stutter; joining and coming back after a kick fixed; enemies do half damage and only fall when dead; fps limit; light graphics; no freezes when new ground comes up; bench command",
 "files": {
 "attach.js": [
 "c4492420af9613f42be6831ef3ba12a5c997811b2eb59ef449ae0b2c1d85b504",
@@ -12,8 +12,8 @@
 6911
 ],
 "audio.js": [
-"7c1c1e5d1bc19573ec76fda918f7b60aa563f4c5bb0003bcd34994c57d871e40",
-44255
+"64f5503de1be2ce91d69914c66ce24869f2f66f24a61917cf60a7c0ef3615ffe",
+46024
 ],
 "boom.js": [
 "19c78b555747c7a9a8ef9bbcd3d27c0c5ea547d0eeac37cf93e6c6cf2c717ff0",
@@ -48,8 +48,8 @@
 4358
 ],
 "floorart.js": [
-"55e9a8b4aa5d3ec765e5d7557fa3909a27b81d1f00d04096edf125e766f079a4",
-16080
+"76d66a0e58e6fb7e0e842065cbbc5e4fcbcfe32d5909f242e20b02b1f00c65e8",
+17062
 ],
 "fonts/silkscreen-400.woff2": [
 "e6c72ea4702249202bcdd79d3343057e4e25ef1f04e3fcffd8602ab53b40b4cc",
@@ -60,8 +60,8 @@
 7524
 ],
 "game.js": [
-"7205a5c3b1f12ebb6a8a39329ceacb9eb743a9bcc1a1a83ee951e07a1767c0c1",
-672749
+"a1ea3585c6476fbb1af66e6e0e3b090d064eadf9f31ec9f05fba9b5aaac10a73",
+681657
 ],
 "glsprites.js": [
 "171f91f9f6516537545cff21b7fba5e3633764ed7a0c332f608a754636e943c6",
@@ -100,8 +100,8 @@
 81577
 ],
 "host.js": [
-"6eff1e6c1786188a8cacafab084f8198f64362c5b943ec7dd2b7ce8ae1674a7f",
-13172
+"72672f7320916fa34f22ac5c6a28a24c88ae070017abd08821637c7e2f9a2c1e",
+13595
 ],
 "index.html": [
 "d2288788076e20e343be9274ab5be0a28ea19b26fc8bdd6ae7e509d80219daf4",
@@ -112,8 +112,8 @@
 20730
 ],
 "invui.js": [
-"2dc1ebafe8470a08c12603cc7b65ea9a68fa9214c6bd086b7133ec27033d1222",
-62131
+"15ffcd675dfd3da067b37fd2a914d16db2c10333c9d67e64c811bbc5119acfac",
+62351
 ],
 "items.js": [
 "a0f99939abb81955b65c7b9d89353bffe62119ceef14146c9b90e3b140394bca",
@@ -124,16 +124,16 @@
 6217
 ],
 "lighting.js": [
-"9e835bd28f97fbd20b6b05d40d5bcfdef672cefdc8f45a069ce2efecaaf5eaef",
-18349
+"bba9cf77fce26654d62d90e060cf8a623336a2f5cee407623d7be5a15f876432",
+18624
 ],
 "looks.js": [
 "a00c4efcc404dea1a47c6165ab0a7cb52482278b9a4ce54e69577ed1c5930a52",
 13377
 ],
 "mainmenu.js": [
-"8505e10e7fd914c7c0f905165ecd290f3f3c412a969fd16ae3ca61c8a93393cd",
-23787
+"318c6882ab3214c8df13282aaa3730b9ba5dd308686fa7c75bb5c612065ae3a3",
+23911
 ],
 "maps.js": [
 "0ca2c1667cf695059f1f90ef6fd69d35993ee15d6eeda59b834a7ba20a757db6",
@@ -172,16 +172,16 @@
 5768
 ],
 "net.js": [
-"dfbebeda9128e70ad71c0b01f32c7588e7f7562d5545aadb67af6e171ea18be1",
-15804
+"769040ab55622133a10ddc6a9ebefe00ba0ca7a8a5fd7cb3f04433d84221cff7",
+20528
 ],
 "optics.js": [
 "b3207b9445eaf6af215f89e63cd16326f7d268a63d7de3cff9ba7c72db8bb941",
 18509
 ],
 "particles.js": [
-"0ac2ac1e4b0cb43a753cf18c6d229779fc43edcd5eb2f0c86dd0873ca04792e0",
-12329
+"a204491edde00805784a6328ea54550500999cf2a3aae6ef44aaaf328a6a406a",
+12407
 ],
 "pathfield.js": [
 "ddfed5c537da551fd834194df93cbfb390bb3d2492e414273c1170c747e71de1",
@@ -204,8 +204,8 @@
 20423
 ],
 "serverui.js": [
-"ced24b3458299c22b32915755e789c6fac667246b889e6c552de132853914403",
-10616
+"123e777e6a050e17cd33190d883a880d736ca21d26aa9f5e6dfec221d41a06e7",
+11370
 ],
 "sounds.js": [
 "86dcb1ed66f48f89cf99daf05edfa065ee17f025de048c93078a212530c707bd",
@@ -228,24 +228,24 @@
 31181
 ],
 "sync.js": [
-"f098f347b260f63a2c99d563d595ae28ea99aa57c3421198508c8e4393d9390e",
-60189
+"09d6d8dd6efe809db471d4eb2b4d98e809a0d5c4ea41fc6167fc6fee8dd3721d",
+61414
 ],
 "title.js": [
 "428117e4f713ccf47a415a7ffcb26980e187577ab3fecb5364f6c4728ce3576c",
 32446
 ],
 "voice.js": [
-"3a2a0d88d885ca179a303e06e26a3fe4badd1e4f8cb58bc68f5027145a92a673",
-24645
+"eb66e1a93366a22ebef6a9ec87a3bceae9a08a067ee1c28c61568548cb0e1230",
+29140
 ],
 "voicedsp.js": [
 "cf691ad39f2ac44125287cfcfac9877629254761c5e234855750b959d978a1d5",
 7713
 ],
 "weather.js": [
-"b352e2e53437d196e43a2022302b17a480c9edf31746ca6c6947c2e6b59e7b2a",
-56309
+"cc528355283f827b5d3fb11560188f9de896ef739a994aa9d9c66e20dd5b4c57",
+56521
 ],
 "wx/pour.mp3": [
 "f297736aad73ddcbf433b8af5cb6700b5a7c845c09297f882c4b0f94a6a375a7",

@@ -78,7 +78,7 @@
     food: [[85, 'FULL'], [60, 'SATED'], [40, 'PECKISH'], [20, 'HUNGRY'], [0, 'STARVING']],
     water: [[85, 'QUENCHED'], [60, 'FINE'], [40, 'THIRSTY'], [20, 'PARCHED'], [0, 'DEHYDRATED']],
   };
-  const word = (k, v) => WORDS[k].find(([m]) => v >= m)[1];
+  const word = (k, v) => (WORDS[k].find(([m]) => v >= m) || WORDS[k][4])[1];
   // body condition figure: every part coloured by how hurt it is, bleeding parts blink (for the medical system)
   const BODY_MAP = ['....hhhh....', '...hhhhhh...', '...hhhhhh...', '....hhhh....', '.....tt.....', '.RRttttttLL.', 'RR.tttttt.LL',
     'RR.tttttt.LL', 'RR.tttttt.LL', 'RR.tttttt.LL', 'R..tttttt..L', 'R..tttttt..L', '...rr..ll...', '...rr..ll...', '...rr..ll...',
@@ -588,6 +588,7 @@
     });
 
     // ---------------------------------------------------------------- HUD
+    const wide1 = e => { if (!(e._n-- > 0)) { e._n = 14; e._w = e.offsetWidth; e._h = e.offsetHeight; } return e; };          // (asking the page how big something is makes it work everything out again: now and then is enough)
     let boxT = 0, boxC = null; const rootBox = () => { if (boxT-- <= 0 || !boxC) { boxT = 60; const r = root.getBoundingClientRect(), f = st.fit || {ox: 0, oy: 0}; boxC = {left: r.left + f.ox * st.k, top: r.top + f.oy * st.k}; } return boxC; };      // (it hardly ever moves)
     function updateHud() {
       const I = inv(), h = I.hand, u = api.using(), shown = u && u.it ? u.it : h;
@@ -635,7 +636,7 @@
       }
       // the magazine check follows you, above your head
       if (!hud.mag.hidden) {
-        const pp2 = api.playerScreen(), r2 = rootBox(), w = hud.mag.offsetWidth || 200, hh = hud.mag.offsetHeight || 40;
+        const pp2 = api.playerScreen(), r2 = rootBox(), w = wide1(hud.mag)._w || 200, hh = hud.mag._h || 40;
         const x = (pp2[0] - r2.left) / st.k - w / 2, y = (pp2[1] - r2.top) / st.k - hh - 70;
         const f = st.fit || {ox: 0, oy: 0}; hud.mag.style.left = Math.max(10 - f.ox, Math.min(1910 + f.ox - w, x)) + 'px'; hud.mag.style.top = Math.max(10 - f.oy, y) + 'px';
       }
@@ -668,7 +669,7 @@
 
     /** the hand slot + hints area in design-space pixels (both sit on the bottom edge) */
     function hudBox() {
-      const w = hud.handBox.offsetWidth || 560, h = hud.handBox.offsetHeight || 92;
+      const w = wide1(hud.handBox)._w || 560, h = hud.handBox._h || 92;
       return {left: 960 - w / 2, right: 960 + w / 2, top: 1080 + (st.fit ? st.fit.oy : 0) - 48 - h};
     }
 

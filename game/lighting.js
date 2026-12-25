@@ -164,6 +164,8 @@
       return [x, y];
     }
 
+    /** is any light burning that reaches into that piece of the world? */
+    near(x, y, w, h) { for (const L of this.lights.values()) if (L.on && L.x + L.radius >= x && L.x - L.radius <= x + w && L.y + L.radius >= y && L.y - L.radius <= y + h) return true; return false; }
     // ---------------------------------------------------------------- the light map for this view
     /** Fills .canvas with the light over the world rect (camX, camY, w, h). The map's pixels are locked to the world
      *  (its origin .ox / .oy is camX / camY rounded down to a whole map pixel), so as the camera moves light and

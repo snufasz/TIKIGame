@@ -47,8 +47,8 @@
     sup:    {ref: 5, max: 120, bus: 'gun', vary: 0.03, loud: 0.3},          // suppressed shots
     crack:  {ref: 2, max: 60, bus: 'gun', vary: 0.05, loud: 0.5},
     // voice chat (voice.js)
-    voice:  {ref: 3, max: 75, bus: 'voice', vary: 0, loud: 0.2},
-    radio:  {ref: 1.5, max: 30, bus: 'voice', vary: 0.03, loud: 0.08},
+    voice:  {ref: 3, max: 75, bus: 'voice', vary: 0, loud: 0.2, wet: 0.2},
+    radio:  {ref: 1.5, max: 30, bus: 'voice', vary: 0.03, loud: 0.08, wet: 0.2},
   };
   const GROUP_CLASS = {sup: 'sup', fire: 'gun', hitwall: 'impact', hitmetal: 'impact', hitbody: 'body', swing: 'act', melee: 'body', parry: 'act', door: 'body', boom: 'boom', hiss: 'act', groan: 'groan', gore: 'gore', drip: 'drip', step: 'step', reload: 'foley', equip: 'foley', foley: 'foley', ui: 'ui', item: 'item', mouth: 'mouth', act: 'act', vox: 'vox', self: 'self'};
   // levels of each bus (gunshots all sit at one level, well above everything else)
@@ -190,6 +190,8 @@
     /** 0..100. Halfway sounds half as loud (ears don't hear in straight lines) */
     setVolume(v) { this.level = Math.max(0, Math.min(100, Math.round(v))); this.volume = Math.pow(this.level / 100, 1.7); if (this.out && !this.muted) this.out.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.03); }
     /** 0..100 for one kind of sound (KINDS), on top of the volume */
+    /** how far the voices are turned up, in percent: over 100 they get denser too */
+    vocal(v) { this.voiceVol = v; if (!this.dense) return; const t = this.ctx.currentTime, [c, i] = this.dense, up = Math.max(0, v - 100) / 400; c.ratio.setTargetAtTime(Math.max(1, Math.min(4, 2 + up * 4)), t, 0.05); i.gain.setTargetAtTime(0.24 * (1 + 3.4 * Math.pow(up, 0.6)), t, 0.05); }
     kind(k) { return this.levels[k]; }
     setKind(k, v) {
       if (!(k in this.levels)) return; this.levels[k] = Math.max(0, Math.min(100, Math.round(v))); this.mix[k] = Math.pow(this.levels[k] / 100, 1.7); if (!this.bus) return; const t = this.ctx.currentTime;
@@ -202,7 +204,7 @@
       if (!AC && !useCtx) return;
       if (!this.ctx) {
         if (useCtx) this.ctx = useCtx;               // (tests render into an OfflineAudioContext)
-        else try { this.ctx = new AC({latencyHint: 'interactive'}); } catch (e) { try { this.ctx = new AC(); } catch (e2) { return; } }
+        else try { this.ctx = new AC({latencyHint: 0.02}); } catch (e) { try { this.ctx = new AC(); } catch (e2) { return; } }
         this._graph();
         this._load();
       }
@@ -226,6 +228,8 @@
       pixels(this.master, this.ear); this.clean = ctx.createGain(); this.clean.connect(this.ear); this.ear.connect(this.earGain); this.earGain.connect(this.out); this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.5; this.dullGain = ctx.createGain(); this.dullGain.gain.value = 1; this.out.connect(this.dull); this.dull.connect(this.dullGain); this.dullGain.connect(lim); if (this.isNumb) this.numb(true); lim.connect(ctx.destination);
       this.bus = {};
       for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world; this.tune = ctx.createGain(); this.tune.gain.value = 0.8 * this.mix.music; this.tune.connect(this.out);          // (music: straight to the volume)
+      // voices: made denser, so that quiet words and people further off come through beside gunfire, the more the further they're turned up (voice.js, vocal(): up to five times), and rounded off at the top, so that somebody beside you is loud and doesn't crackle
+      { const c = ctx.createDynamicsCompressor(), i = ctx.createGain(), l = ctx.createWaveShaper(), g = ctx.createGain(), f = new Float32Array(4097); for (let k = 0; k < 4097; k++) f[k] = Math.tanh((k / 2048 - 1) * 2.5); c.threshold.value = -26; c.knee.value = 10; c.ratio.value = 2; c.attack.value = 0.003; c.release.value = 0.09; l.curve = f; l.oversample = '2x'; g.gain.value = 2; this.bus.voice.disconnect(); this.bus.voice.connect(c); c.connect(i); i.connect(l); l.connect(g); g.connect(this.master); this.voiceOut = g; this.dense = [c, i]; this.vocal(this.voiceVol || 100); }
       // blasts skip your ears closing (that is what closes them) and are driven a little: full and rough, not just peaks
       { const d = ctx.createWaveShaper(), c = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i / 1024 - 1) * 1.7; c[i] = Math.tanh(x) / Math.tanh(1.7); } d.curve = c; this.bus.blast.disconnect(); this.bus.blast.connect(d); pixels(d, this.out); }
       // rooms: made-up impulse responses (decaying noise, duller as it rings), small to huge
@@ -282,11 +286,14 @@
       }).then(() => { this.ready = true; }).catch(e => { this.loadError = String(e && e.message || e); });
     }
     _add(k, it, buf) {
-      // where the sound starts (decoders may leave some silence in front)
-      const d = buf.getChannelData(0); let peak = 0;
-      for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
-      let i0 = 0; while (i0 < d.length && Math.abs(d[i0]) < peak * 0.02) i0++;
-      buf.off = Math.max(0, i0 / buf.sampleRate - 0.002); buf.cls = GROUP_CLASS[it.g] || 'foley'; buf.marks = it.m || null; buf.dur = it.d;
+      // where the sound starts (decoders may leave some silence in front): looked for when it's first played or when there's a moment, not for all of them at once
+      const find = () => {
+        const d = buf.getChannelData(0); let peak = 0; for (let i = 0; i < d.length; i += 3) { const a = d[i] < 0 ? -d[i] : d[i]; if (a > peak) peak = a; }
+        let i0 = 0; while (i0 < d.length && Math.abs(d[i0]) < peak * 0.02) i0++; const v = Math.max(0, i0 / buf.sampleRate - 0.002); Object.defineProperty(buf, 'off', {value: v, writable: true, configurable: true}); return v;
+      };
+      Object.defineProperty(buf, 'off', {get: find, configurable: true}); (this.late = this.late || []).push(buf);
+      if (!this.lateOn) { this.lateOn = true; const go = () => { const b = this.late.shift(); if (!b) { this.lateOn = false; return; } void b.off; setTimeout(go, 25); }; setTimeout(go, 200); }
+      buf.cls = GROUP_CLASS[it.g] || 'foley'; buf.marks = it.m || null; buf.dur = it.d;
       this.buf[k] = buf; this.stats.decoded++;
       const m = /^(.*?)(\d+)$/.exec(k);                 // numbered sets: bullethitwall1..5 -> 'bullethitwall'
       if (m) (this.sets[m[1]] = this.sets[m[1]] || []).push(k);
@@ -504,8 +511,8 @@
       const to = (p, v, s = 0.05) => { try { if (h.fresh) p.setValueAtTime(v, t); else p.setTargetAtTime(v, t, s); } catch (e) {} };
       h.br.forEach((q, k) => {
         const b = own ? (k ? null : {gain: 1, delay: 0, fc: 18000, pan: 0}) : P.branches.find(z => z.kind === (k ? 'around' : 'direct')), g = b ? b.gain * vol : 0; to(q.g.gain, g, 0.03); const top = P ? P.branches[0] : b, main = b && b === (own ? b : P.branches.reduce((m, z) => z.gain > m.gain ? z : m, top));
-        if (b) { to(q.f.frequency, Math.max(120, Math.min(18000, b.fc, fc || 18000))); if (q.p) to(q.p.pan, b.pan); if (vol > 0 || h.fresh) to(q.d.delayTime, Math.min(0.45, b.delay), 0.25); }           // (slowly: a jump would squeak)
-        q.v.forEach((s, i) => to(s.gain, main && g > 0 ? E.verb[i] * (own ? 0.25 : 1) * Math.pow(g, 0.65) : 0));
+        if (b) { to(q.f.frequency, Math.max(120, Math.min(18000, b.fc, fc || 18000))); if (q.p) to(q.p.pan, b.pan); }          // (no delay for the way round the corner: a voice arriving twice is an echo)
+        q.v.forEach((s, i) => to(s.gain, main && g > 0 ? E.verb[i] * (own ? 0.25 : 1) * (C.wet || 1) * Math.pow(Math.min(g, 1.6), 0.65) : 0));
       });
       h.at = P; h.fresh = false;
     }

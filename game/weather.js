@@ -62,7 +62,9 @@
     get kinds() { return KINDS; }
     /** add a kind of your own, or change one: fields left out are like `like` (or rain) */
     define(k, o) { KINDS[k] = {...(KINDS[k] || {name: k[0].toUpperCase() + k.slice(1), like: 'rain'}), ...o}; for (const w of this.on) if (w.k === k) this._again(w); return KINDS[k]; }
-    _again(w) { w.K = {...full(w.k), ...w.over, sound: {...full(w.k).sound, ...(w.over.sound || {})}}; w.rgb = null; this.sprites.clear(); this.chunks.clear(); const n = Math.ceil(Math.min(3000, w.K.count)); if (!w.gx || w.gx.length !== n) { w.gx = new Float32Array(n); w.gy = new Float32Array(n); w.z = new Float32Array(n); w.q = new Float32Array(n); w.lay = new Uint8Array(n); w.fresh = true; } }
+    /** half the drops, for weak computers */
+    spare(v) { if (!!this.less === !!v) return; this.less = !!v; for (const w of this.on) this._again(w); }
+    _again(w) { w.K = {...full(w.k), ...w.over, sound: {...full(w.k).sound, ...(w.over.sound || {})}}; if (this.less) { w.K.count *= 0.5; w.K.splashes *= 0.5; } w.rgb = null; this.sprites.clear(); this.chunks.clear(); const n = Math.ceil(Math.min(3000, w.K.count)); if (!w.gx || w.gx.length !== n) { w.gx = new Float32Array(n); w.gy = new Float32Array(n); w.z = new Float32Array(n); w.q = new Float32Array(n); w.lay = new Uint8Array(n); w.fresh = true; } }
     add(k, amount = 0.6, over = {}) { if (!KINDS[k]) return null; let w = this.on.find(q => q.k === k && !q.over.area && !over.area); if (!w) { w = {k, amt: 0, want: amount, over: {}, wet: 0, cover: 0, wall: 0, dir: R() < 0.5 ? -1 : 1}; this.on.push(w); } w.want = clamp(amount, 0, 1); w.ending = false; w.over = {...w.over, ...over}; this._again(w); return w; }
     start(k, amount, over) { for (const w of this.on) if (w.k !== k) { w.want = 0; w.ending = true; } return this.add(k, amount, over); }
     stop(k) { for (const w of this.on) if (!k || w.k === k) { w.want = 0; w.ending = true; } }

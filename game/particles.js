@@ -102,7 +102,7 @@
     emit(name, x, y, o) {
       const p = o ? Object.assign({}, PRESETS[name], o) : PRESETS[name];
       if (!p) return 0;
-      let n = Math.round(rnd(p.count || [1, 1]));
+      let n = Math.round(rnd(p.count || [1, 1])); if (this.less && n > 2) n = Math.ceil(n * 0.55);          // (light graphics)
       const spread = p.spread === undefined ? Math.PI * 2 : p.spread, dir = p.dir || 0;
       const layer = LAYERS[p.layer || 'low'], add = p.blend === 'lighter' ? 1 : 0, blob = p.shape === 'blob' ? 1 : 0;
       const size = p.size || [1, 1], cols = p.colors || ['#fff'];

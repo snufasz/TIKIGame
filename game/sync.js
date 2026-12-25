@@ -46,7 +46,7 @@
     N.tell = (...m) => { if (N.role === 'client') { if (link) say(link, m); } else if (N.role === 'server') all(m, except); };
 
     // ================================================================ people
-    const invOut = I => ({h: I.hand, w: I.wear, p: I.pockets}), invIn = (I, q) => { I.hand = q.h; Object.assign(I.wear, q.w); for (let i = 0; i < I.pockets.length; i++) I.pockets[i] = q.p[i] || null; I.ver++; };
+    const invOut = I => ({h: I.hand, w: I.wear, p: I.pockets}), real1 = it => it && G.Inv.DEFS && !G.Inv.DEFS[it.key] ? null : it || null, invIn = (I, q) => { if (!q) return; I.hand = real1(q.h); for (const k in q.w || {}) I.wear[k] = real1(q.w[k]); for (let i = 0; i < I.pockets.length; i++) I.pockets[i] = real1(q.p && q.p[i]); I.ver++; };          /* (things this version doesn't know are left out) */
     /** how somebody's body is: what the health panel shows of him */
     const bodyOut = w => { const q = {}; for (const p in w.body) { const o = q[p] = {}; for (const k in w.body[p]) { const v = w.body[p][k]; if (typeof v === 'number') { if (v) o[k] = R(v * 100) / 100; } else if (v) o[k] = v === true ? 1 : v; } } q._ = [R(w.conc * 100) / 100 || 0, R(w.bleeding * 100) / 100 || 0, w.down && w.down.dead ? R((w.down.deadT || 0) / 5) * 5 + 1 : 0, G.missOf(w)]; return q; };
     const bodyIn = (w, q) => { for (const p in w.body) if (q[p]) for (const k in w.body[p]) { const was = w.body[p][k], v = q[p][k]; if (typeof was === 'number') w.body[p][k] = v || 0; else if (typeof was === 'boolean') w.body[p][k] = !!v; else if (v !== undefined) w.body[p][k] = v; } if (q._) { w.conc = q._[0]; w.bleeding = q._[1]; if (q._[3]) G.missIn(w, q._[3]); if (q._[2] && w.down && w.down.dead && Math.abs((w.down.deadT || 0) - q._[2]) > 6) w.down.deadT = q._[2]; } };
@@ -210,10 +210,10 @@
     N.arrive = conn => {
       const P = {conn, out: [], in: false, id: 0, name: '', key: '', w: null, zs: new Map(), at: now(), seen: new Set()}; conn.listen({msg: d => hear(P, d), close: why => leave(P, why)}); conn.send(JSON.stringify([['who', {v: N.o.v, name: N.o.name, id: N.o.id ? N.o.id() : ''}]])); setTimeout(() => { if (!P.in) conn.close('nothing said'); }, 20000);
     };
-    function hello(P, q) {
-      const O = N.o; if (q.v !== O.v) { P.conn.send(JSON.stringify([['no', 'The server has another version of the game.', O.v]])); return setTimeout(() => P.conn.close(), 300); } if (players.size >= O.max) { P.conn.send(JSON.stringify([['no', 'The server is full.']])); return setTimeout(() => P.conn.close(), 300); } if (O.banned && O.banned(q.key)) { P.conn.send(JSON.stringify([['no', 'You are not let in here.']])); return setTimeout(() => P.conn.close(), 300); }
+    function hello(P, q, clean) {
+      const O = N.o; if (!(q.f !== undefined && O.f !== undefined ? q.f === O.f : q.v === O.v)) { P.conn.send(JSON.stringify([['no', 'The server has another version of the game.', O.v]])); return setTimeout(() => P.conn.close(), 300); } const ghost = [...players.values()].filter(p => p.key === q.key).length;          /* (you yourself, from before the line broke, don't take up a place) */ if (players.size - ghost >= O.max) { P.conn.send(JSON.stringify([['no', 'The server is full.']])); return setTimeout(() => P.conn.close(), 300); } if (O.banned && O.banned(q.key)) { P.conn.send(JSON.stringify([['no', 'The owner of this server does not let you in.']])); return setTimeout(() => P.conn.close(), 300); }
       let name = String(q.name || 'Player').replace(/[<>]/g, '').trim().slice(0, 16) || 'Player'; const base = name; for (let k = 2; [...players.values()].some(p => p.name === name); k++) name = base + ' ' + k; for (const p of players.values()) if (p.key === q.key) p.conn.close('came back');
-      P.key = String(q.key || ''); P.name = name; P.id = freeId(); P.admin = O.isAdmin(P.key, base); const old = O.saved(P.key), [x, y] = old ? [old.x, old.y] : G.spawnPoint(); const inv = old ? old.inv : q.inv;
+      P.key = String(q.key || ''); P.name = name; P.id = freeId(); P.admin = O.isAdmin(P.key, base); const old = clean ? null : O.saved(P.key), [x, y] = old ? [old.x, old.y] : G.spawnPoint(); const inv = old ? old.inv : q.inv;
       P.w = addPuppet({id: P.id, name, team: 0, look: q.look, inv, x, y, foe: false}); if (!P.w) return P.conn.close('no room'); P.w.net.P = P; P.w.net.buf.push({t: 0, at: now(), x, y, vx: 0, vy: 0, a: 1.57, tx: 0, ty: 40, anim: 'idle', frame: 0, phase: 0, f: 0, hp: old && old.hp || 100}); players.set(P.id, P); P.in = true;
       say(P, ['wel', {id: P.id, name, admin: P.admin, map: G.mapNow(), env: env(), t: now(), x, y, old: old ? {inv, hp: old.hp, food: old.food, water: old.water, dead: old.dead} : null, folk: G.folk.filter(w => w.nid && w !== P.w).map(describe), items: G.itemsOut(), doors: G.doorsOut(), works: G.worksOut(), server: O.name}]); all(['in', describe(P.w)], P); O.log(name + ' joined' + (P.admin ? ' (admin)' : '')); O.changed();
     }
@@ -237,9 +237,13 @@
     const saved = P => ({name: P.name, x: R(P.w.x), y: R(P.w.y), inv: invOut(P.w.inv), hp: P.w.vit.hp, food: P.food || 80, water: P.water || 80, dead: !!(P.w.down && P.w.down.dead)}); N.savedOf = saved;
     function hear(P, d) {
       if (typeof d !== 'string') { if (P.in && new Uint8Array(d, 0, 1)[0] === 4) { talk(P, d); return; } if (P.in && new Uint8Array(d, 0, 1)[0] === 5) { onAir(P, d); return; } if (P.in && new Uint8Array(d, 0, 1)[0] === 3) { const u = new Unpack(d); u.u8(); const t = u.u32(), o = now() - t; P.heard = now(); if (P.zoff === undefined || o < P.zoff) P.zoff = o; else P.zoff += Math.min(o - P.zoff, 200) * 0.004; zedsIn(u, t, P); return; } if (P.in && d.byteLength >= PSIZE + 5) state(P, d); return; } let L; try { L = JSON.parse(d); } catch (e) { return; } if (!Array.isArray(L)) return;
-      for (const m of L) { try { if (m[0] === 'hi') { if (!P.in && !P.w) hello(P, m[1] || {}); } else if (P.in) (FROM[m[0]] || (OPS[m[0]] ? zop : NOPE))(P, m); } catch (e) { N.lastError = m[0] + ': ' + (e && e.stack || e); } }
+      for (const m of L) { try { if (m[0] === 'hi') { if (!P.in && !P.w) welcome(P, m[1] || {}); } else if (P.in) (FROM[m[0]] || (OPS[m[0]] ? zop : NOPE))(P, m); } catch (e) { N.lastError = m[0] + ': ' + (e && e.stack || e); } }
     }
     const NOPE = () => {};
+    /** let him in. If what's remembered about him is broken, he comes in as if he'd never been here, rather than never again */
+    function welcome(P, q) {
+      try { hello(P, q); } catch (e) { N.lastError = 'hi: ' + (e && e.stack || e); N.o.log((P.name || 'Somebody') + ' could not be let in with what he had (' + (e && e.message) + '). Trying without it'); if (P.w) G.removePerson(P.w); players.delete(P.id); P.w = null; P.in = false; try { hello(P, q, true); } catch (e2) { if (P.w) G.removePerson(P.w); players.delete(P.id); P.w = null; P.in = false; P.conn.send(JSON.stringify([['no', 'The server could not let you in: ' + (e2 && e2.message)]])); setTimeout(() => P.conn.close(), 300); } }
+    }
     /** what his walkie picks up round him: to everybody, however far, as long as he holds it */
     function onAir(P, d) {
       const b = new Uint8Array(d); if (b.length < 13 || b.length > 600 || !P.w.inv.hand || P.w.inv.hand.key !== 'walkie' || P.w.down && (P.w.down.dead || P.w.down.ko)) return; const o = new Uint8Array(b.length + 1); o[0] = 5; o[1] = P.id; o.set(b.subarray(1), 2);
@@ -314,7 +318,7 @@
     });
     function settle(q) {
       giveBack(); N.role = 'client'; N.id = q.id; N.admin = q.admin; N.name = q.name; N.server = q.server; zeds.clear(); gone.clear(); waiting.clear(); G.workIds(q.id * 1e7 + Math.floor(Math.random() * 1e5) * 10); G.Inv.ids(q.id * 1e8 + Math.floor(Math.random() * 1e6) * 10); N.world(() => { G.goMap(q.map); G.setEnv(q.env); }); takeHorde(); const ME = G.ME; ME.nid = q.id; ME.name = q.name; ME.x = q.x; ME.y = q.y; G.lookAtMe(); G.cleanSkin(ME);
-      if (q.old) { invIn(ME.inv, q.old.inv); G.healTo(q.old); } G.itemsIn(q.items); G.worksIn(q.works); G.doorsIn(q.doors); for (const w of q.folk) addPuppet(w); invVer = ME.inv.ver; say(link, ['iv', invOut(ME.inv)]); lookWas = '';
+      if (q.old) try { invIn(ME.inv, q.old.inv); G.healTo(q.old); } catch (e) { N.lastError = 'old: ' + (e && e.stack || e); } G.itemsIn(q.items); G.worksIn(q.works); G.doorsIn(q.doors); for (const w of q.folk) addPuppet(w); invVer = ME.inv.ver; say(link, ['iv', invOut(ME.inv)]); lookWas = '';
     }
     N.leave = why => { if (!N.role) return; const r = N.role; N.role = ''; giveBack(); if (r === 'client') { const l = link; link = null; if (l) l.conn.close(why || 'closed'); zeds.clear(); for (const w of G.folk.slice()) if (w.net) G.removePerson(w); G.ME.nid = 0; } else { for (const P of players.values()) P.conn.close('the server stopped'); players.clear(); } N.admin = false; };
     N.lost = why => { const l = link; link = null; N.role = ''; giveBack(); zeds.clear(); for (const w of G.folk.slice()) if (w.net) G.removePerson(w); if (l) l.conn.close(); if (N.onLost) N.onLost(why); };
