@@ -233,17 +233,21 @@
       // blasts skip your ears closing (that is what closes them) and are driven a little: full and rough, not just peaks
       { const d = ctx.createWaveShaper(), c = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = (i / 1024 - 1) * 1.7; c[i] = Math.tanh(x) / Math.tanh(1.7); } d.curve = c; this.bus.blast.disconnect(); this.bus.blast.connect(d); pixels(d, this.out); }
       // rooms: made-up impulse responses (decaying noise, duller as it rings), small to huge
-      this.verb = ROOMS.map(([rt, er, bright], k) => {
-        const c = ctx.createConvolver(); c.normalize = false; c.buffer = this._impulse(rt, er, bright, k);
-        const g = ctx.createGain(); g.gain.value = 1; c.connect(g); g.connect(this.master);
-        return c;
-      });
+      this._rooms();
     }
-    _impulse(rt, er, bright, seed) {
-      const ctx = this.ctx, sr = ctx.sampleRate, len = Math.ceil(sr * rt * 1.15), b = ctx.createBuffer(2, len, sr);
+    /** These ring all the time while zombies are about, and they were four fifths of what the whole sound costs (on a weak processor half of one of its two cores, ahead of everything else).
+     *  So a tail stops where it can't be told from the 12-bit steps any more, the big rooms are the same on both ears, and with light graphics (easy) there are two of them, both short */
+    _rooms() {
+      const ctx = this.ctx, easy = this.easy || 0, old = this.verb || [], cut = easy ? 0.42 : 0.62, one = (k, f, ch) => { const [rt, er, bright] = ROOMS[k], c = ctx.createConvolver(); c.normalize = false; c.buffer = this._impulse(rt, er, bright, k, f, ch); c.connect(this.master); return c; };
+      if (easy) { const a = one(1, cut, 1), b = easy > 1 ? a : one(2, cut, 1); this.verb = [a, a, b, b]; } else this.verb = ROOMS.map((_, k) => one(k, cut, k < 2 ? 2 : 1)); for (const c of new Set(old)) try { c.disconnect(); } catch (e) { /* gone already */ }
+    }
+    /** 0: as it should be, 1, 2: for weak processors */
+    setEasy(n) { if (n === (this.easy || 0)) return; this.easy = n; if (this.ctx) this._rooms(); }
+    _impulse(rt, er, bright, seed, cut = 1.15, chans = 2) {
+      const ctx = this.ctx, sr = ctx.sampleRate, len = Math.ceil(sr * rt * cut), b = ctx.createBuffer(chans, len, sr), gone = Math.min(len, Math.ceil(sr * 0.03));
       let s = 1234 + seed * 777;
       const rnd = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff * 2 - 1; };
-      for (let ch = 0; ch < 2; ch++) {
+      for (let ch = 0; ch < chans; ch++) {
         const d = b.getChannelData(ch); let lp = 0;
         // a few distinct early reflections, then the diffuse tail
         for (let k = 0; k < 7; k++) { const t = er * (0.15 + 0.85 * Math.abs(rnd())), i = Math.floor(t * sr); if (i < len) d[i] += (0.5 + 0.3 * rnd()) * (1 - t / (er * 1.2)); }
@@ -251,7 +255,7 @@
           const t = i / sr, env = Math.exp(-6.9 * t / rt) * smooth(0, er * 0.6 + 0.002, t);
           const a = Math.min(0.95, bright + (1 - bright) * Math.exp(-t * 3 / rt) * 0.5);   // the highs die first
           lp += (rnd() - lp) * a;
-          d[i] += lp * env;
+          d[i] += lp * env * Math.min(1, (len - i) / gone);
         }
         // unit energy: the send level alone says how loud the room rings
         let e = 0; for (let i = 0; i < len; i++) e += d[i] * d[i];

@@ -1,7 +1,7 @@
 {
-"v": 15,
-"date": "2026-12-25 20:17",
-"label": "CQB maps with random loadouts, Apply button in the settings, see behind walls on or off, new worlds start fresh, shorter voice delay",
+"v": 16,
+"date": "2026-12-25 20:45",
+"label": "Fixes the game freezing when a bullet hits close to somebody with a bandana, balaclava or recon gear; an error can't stop the game any more; sound needs much less of the processor",
 "files": {
 "attach.js": [
 "c4492420af9613f42be6831ef3ba12a5c997811b2eb59ef449ae0b2c1d85b504",
@@ -12,8 +12,8 @@
 6911
 ],
 "audio.js": [
-"14cde5a7ec0b0c79fe1c923891236c337da2917f3f0c5ee1aef9055bb8d0f5a8",
-47530
+"04ba248ffa93e019d176c03f39f3385b2da890122185b41c19db8b8e0141a087",
+48485
 ],
 "boom.js": [
 "19c78b555747c7a9a8ef9bbcd3d27c0c5ea547d0eeac37cf93e6c6cf2c717ff0",
@@ -60,8 +60,8 @@
 7524
 ],
 "game.js": [
-"4f7f8c5d8d89715950367531585119f7051efbf21adb91845adb9d4456f81dd3",
-697097
+"a7300cdc2454f444491667f2ab93081378f13bb9e940b0505deb63b7d1b0fd54",
+698087
 ],
 "glsprites.js": [
 "6df647fa4018282d0a70a820a3494c36e6092f584e83e43c5eb9c01090735153",

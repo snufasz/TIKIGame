@@ -4177,7 +4177,7 @@
   }
   /** something hit close to you: grit flies at you and sticks, you flinch */
   function nearImpact(x, y, z, d) {
-    const k = 1 - d / 46;
+    let k = 1 - d / 46;
     fx.emit('chips', x, y, {z, dir: Math.atan2(pl.y - y, pl.x - x), spread: 0.8, count: [3, 6]});
     if (plStain >= 0 && Math.random() < 0.4 + k * 0.5) {
       const view = pl.face, [px, py] = partPixel(REF.surv, Math.random() < 0.5 ? 'torso' : Math.random() < 0.5 ? 'head' : 'armL', view);
@@ -4187,7 +4187,7 @@
   }
   /** a bullet went past you */
   function nearMiss(x, y, d, side, b) {
-    const k = 1 - d / bullets.whizR;
+    let k = 1 - d / bullets.whizR;
     // faster than sound: a sharp crack; slower: a whiz
     Snd.synth(b !== undefined && bullets.speed[b] > 343 * TILE ? 'crack' : 'whiz', {vol: 0.5 + k * 0.6, pan: side * 0.6});
     { const F = faceOf(pl); if (F && F.calm) k *= 1 - F.calm; if (perkOf(pl) === 'calm') k *= 0.5; } gun.sup = Math.min(1, gun.sup + 0.15 + k * 0.4); gun.flinch = 0.16;
@@ -5663,6 +5663,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     frames++; statT += dt;
     if (statT >= 0.4) {
       fps = Math.round(frames / statT); frames = 0; statT = 0;
+      if (Snd.setEasy) Snd.setEasy(least ? 2 : eco ? 1 : 0);          // (the rooms' echoes cost a weak processor more than the picture)
       if (pref.gfx === 'auto' && !(eco && least) && !benchOn && !HOSTING && !(mm && mm.on) && !document.hidden && !(pref.cap && pref.cap < 55)) { ecoT = fps < 47 ? ecoT + 0.4 : Math.max(0, ecoT - 0.8); if (ecoT > 5) { ecoT = 0; if (eco) least = true; else setEco(true); pref.lvl = least ? 2 : 1; savePref(); } }
       // auto sprite detail: drop to half resolution when a big scene keeps the frame rate low, go back to full once
       // the scene has thinned out well below the point where it dropped
@@ -6302,15 +6303,19 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       updateDoors(dt); sky.update(dt, camSeen[0], camSeen[1]); windStep(dt); fx.clear(); NET.follow(dt); if (horde.count) { NET.zed(() => { horde.update(dt, chased()); settleSlams(); }); horde.events.length = 0; } else if (folk.length > 1 && (warmT -= dt) <= 0) { warmT = 0.4; horde.warm(chased()); }
       works.update(dt); hb.update(dt); slashes.length = 0; rag.update(dt); updateDowned(dt); runLater(dt); updateBullets(dt); updateItems(dt); updateNades(dt); updateOthers(dt); holdBodies(dt); newThings(); NET.step(dt);
     };
-    function loop(now) {
-      if (HOSTING) return; if (NET.role === 'server') { last = now; requestAnimationFrame(loop); return; }          // (its own clock: worldFrame)
-      rafGap += (Math.min(60, now - rafAt) - rafGap) * 0.05; rafAt = now; if (pref.cap > 0) { const each = 1000 / pref.cap; if (rafGap < each * 0.96) { if (now < dueT - each * 0.3) { requestAnimationFrame(loop); return; } dueT = Math.max(dueT + each, now + each * 0.4); } }          // (the limit in Settings, Video: pictures that come too soon are left out, evenly. If the screen itself is no faster than that there's nothing to leave out)
+    /** whatever goes wrong in one picture, the next one still comes. What went wrong is written down (the program keeps it in log.txt), and if the same thing goes wrong again and again, what flies about is thrown away: it's nearly always one of those */
+    let wrongN = 0, wrongAt = 0; const wrong = (e, what) => { wrongN += 6; NET.lastError = what + ': ' + (e && e.stack || e); if (performance.now() - wrongAt > 4000) { wrongAt = performance.now(); console.error(NET.lastError); } if (wrongN > 90) { wrongN = 0; try { bullets.clear(); slashes.length = 0; laterQ.length = 0; ghosts.length = 0; pl.shove = null; if (gun.act) cancelGunAct(); } catch (x) { /* then without */ } } };
+    function loop(now) { if (HOSTING) return; requestAnimationFrame(loop); wrongN = Math.max(0, wrongN - 1); try { onePicture(now); } catch (e) { wrong(e, 'the loop'); } }
+    function onePicture(now) {
+      if (HOSTING) return; if (NET.role === 'server') { last = now; return; }          // (its own clock: worldFrame)
+      rafGap += (Math.min(60, now - rafAt) - rafGap) * 0.05; rafAt = now; if (pref.cap > 0) { const each = 1000 / pref.cap; if (rafGap < each * 0.96) { if (now < dueT - each * 0.3) { return; } dueT = Math.max(dueT + each, now + each * 0.4); } }          // (the limit in Settings, Video: pictures that come too soon are left out, evenly. If the screen itself is no faster than that there's nothing to leave out)
       loopN++; const gap = now - last; let dt = Math.min(0.05, gap / 1000); last = now;
       // behind the main menu nothing goes on: nobody gets hungry there (and you heard his heart in the end). A moment to let sounds and smoke of the last game run out first; joining a server needs it all again
-      if (mm && mm.covers && !NET.role) { idleT += dt; if (idleT > 3) { dress(); if (voice) { voice.tick(dt); voiceBox.frame(); } if (sky.on.length) sky.update(dt, camSeen[0], camSeen[1]); mm.update(dt); requestAnimationFrame(loop); return; } } else idleT = 0;
-      const frameDt = dt; woundN = 0; woundF++; lap('you');
-      while (dt > 0) { const h = Math.min(dt, 1 / 120); if (!pl.down) updatePlayer(h); fx.update(h); updateCamera(h); dt -= h; }
+      if (mm && mm.covers && !NET.role) { idleT += dt; if (idleT > 3) { dress(); if (voice) { voice.tick(dt); voiceBox.frame(); } if (sky.on.length) sky.update(dt, camSeen[0], camSeen[1]); mm.update(dt); return; } } else idleT = 0;
       const guest = NET.role === 'client', theirs = f => guest ? NET.world(f) : f();          // (somewhere else decides what the world does: here it's only shown)
+      const frameDt = dt; try {
+      woundN = 0; woundF++; lap('you');
+      while (dt > 0) { const h = Math.min(dt, 1 / 120); if (!pl.down) updatePlayer(h); fx.update(h); updateCamera(h); dt -= h; }
       theirs(() => windStep(frameDt)); lap('doors'); theirs(() => updateDoors(frameDt));
       if (guest) { lap('zombies'); NET.follow(frameDt); if (horde.count) NET.zed(() => { horde.update(frameDt, chased()); settleSlams(); }); else if ((warmT -= frameDt) <= 0) { warmT = 0.4; horde.warm(chased()); } zombieDust(); const [bx, by] = horde.count && !(melee.m.act && melee.m.act.ghost && melee.m.act.t < melee.m.act.live + 0.05) ? horde.collideBody(pl, 6) : [0, 0]; if (bx || by) move(pl, bx, by); }
       else if (!horde.count && mode !== 'horde' && (warmT -= frameDt) <= 0) { warmT = 0.4; horde.warm(chased()); }          // (the first zombie to turn up knows the way already)
@@ -6330,11 +6335,13 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       splatBudget = 3; runLater(frameDt); updateGun(frameDt); updateBullets(frameDt); updateSuppression();
       updateItems(frameDt); lap('explosions'); theirs(() => updateNades(frameDt)); lap('others'); updateOthers(frameDt); holdBodies(frameDt); updateTip(); lap('hits');
       dress(); if (horde.count) tikiSoon(frameDt);
+      } catch (e) { wrong(e, 'what goes on'); }
+      try {
       wearEyes(frameDt); lap('drawing'); if (ui.map !== atlas) ui.map = atlas; atlas.look(ME.x, ME.y); theirs(() => sky.update(frameDt, camSeen[0], camSeen[1])); if (!(mm && mm.covers && frames2++ > 3)) render(now / 1000); if (sky.on.length) sky.draw(skyG, camSeen[0], camSeen[1], VW + 2, VH + 2); finishPicture(now / 1000); drawEyes(now / 1000); atlas.frame();
       lap('screen effects'); updateSenses(frameDt); lap('menus'); ui.update(frameDt); menu.update(frameDt); if (defibUI) defibUI.frame(frameDt); watchStep(); if (mm) mm.update(frameDt);
+      } catch (e) { wrong(e, 'the picture'); }
       if ((miniT = (miniT + 1) % 4) === 0) drawMini();
       updateHUD(frameDt); showCoords(); if (NET.role) { newThings(); NET.step(frameDt); } lapEnd(gap);
-      requestAnimationFrame(loop);
     }
     requestAnimationFrame(loop);
   }
