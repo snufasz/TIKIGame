@@ -40,8 +40,11 @@ app.whenReady().then(() => {
 });
 app.on('window-all-closed', () => app.quit());
 const from = e => e.senderFrame && String(e.senderFrame.url).startsWith('tiki://');
-ipcMain.handle('tiki:info', e => from(e) ? {name: TITLE, channel: CONF.channel, version: up.now ? up.now.v : 0, label: up.now ? up.now.label : '', shell: app.getVersion(), ready: ready ? ready.v : 0, start: state, full: !!win && win.isFullScreen()} : null);
-ipcMain.on('tiki:do', (e, what, v) => { if (!from(e) || !win) return; if (what === 'quit') { bye = true; app.quit(); } else if (what === 'restart') begin(); else if (what === 'full') win.setFullScreen(v === undefined ? !win.isFullScreen() : !!v); });
+ipcMain.handle('tiki:info', e => from(e) ? {name: TITLE, channel: CONF.channel, version: up.now ? up.now.v : 0, label: up.now ? up.now.label : '', shell: app.getVersion(), ready: ready ? ready.v : 0, start: state, full: !!win && win.isFullScreen(), ...where()} : null);
+/** how big the game's window is inside, and how much room this screen has for one */
+const where = () => { if (!win) return {}; const {screen} = require('electron'), a = screen.getDisplayMatching(win.getBounds()).workAreaSize, [w, h] = win.getSize(), [cw, ch] = win.getContentSize(); return {size: [cw, ch], area: [a.width - (win.isFullScreen() ? 0 : w - cw), a.height - (win.isFullScreen() ? 30 : h - ch)]}; };
+function sized(w, h) { w = Math.round(+w); h = Math.round(+h); if (!(w >= 640 && h >= 400 && w < 9000 && h < 9000)) return; const go = () => { if (!win) return; if (win.isMaximized()) win.unmaximize(); win.setContentSize(w, h); win.center(); }; if (win.isFullScreen()) { win.once('leave-full-screen', () => setTimeout(go, 60)); win.setFullScreen(false); } else go(); }
+ipcMain.on('tiki:do', (e, what, v) => { if (!from(e) || !win) return; if (what === 'quit') { bye = true; app.quit(); } else if (what === 'restart') begin(); else if (what === 'full') win.setFullScreen(v === undefined ? !win.isFullScreen() : !!v); else if (what === 'size' && Array.isArray(v)) sized(v[0], v[1]); });
 /** the exe itself, which hardly ever changes: fetched quietly, put in place when you close the game */
 function selfUpdate() { if (!app.isPackaged || process.platform !== 'win32') return; try { const {autoUpdater} = require('electron-updater'); autoUpdater.logger = null; autoUpdater.setFeedURL({provider: 'generic', url: `https://github.com/${CONF.repo}/releases/download/exe`, channel: CONF.exe || 'latest'}); autoUpdater.autoInstallOnAppQuit = true; autoUpdater.on('error', e => log('exe update:', e.message)); autoUpdater.checkForUpdates().catch(() => {}); } catch (e) { log('exe update:', e.message); } }
 // ---- the server program: its files (settings, players, the world), and the port people can come to by address
