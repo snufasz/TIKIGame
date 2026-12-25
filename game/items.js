@@ -13,7 +13,7 @@
   // ---------------------------------------------------------------- item definitions
   const DEFS = {
     flashlight: {name: 'Flashlight', cat: 'Tool', w: 0.4, cell: true, desc: 'A beam ahead of you. Needs a battery: drag one onto it. Click with it in hand to switch it.', stats: [['Beam', '40 m']]},
-    battery: {name: 'Battery', cat: 'Tool', w: 0.1, battery: true, desc: 'A D cell. Drag it onto a flashlight to put it in; the old one comes out.', stats: [['Fits', 'Flashlight'], ['Lasts', 'About 6 min']]},
+    battery: {name: 'Battery', cat: 'Tool', w: 0.1, battery: true, desc: 'A D cell. Drag it onto a flashlight, goggles or a defib to put it in; the old one comes out.', stats: [['Fits', 'Lamps, goggles, defibs'], ['Lasts', 'About 6 min of light']]},
     walkie: {name: 'Walkie talkie', cat: 'Tool', w: 0.35, desc: 'Hold it and every other one hears you and whatever is loud around you, however far off. Yours listens from inside your bags.', stats: [['Talk', 'Held'], ['Listen', 'Bags'], ['Range', 'Any']]},
     torch: {name: 'Tiki torch', cat: 'Tool', w: 1.2, desc: 'Bamboo pole, oil basket, open flame. The tikis do not like it.', stats: [['Burn', '6 min']]},
     coconut: {name: 'Coconut', cat: 'Food', w: 0.6, stack: 5, use: 'drink', fx: ['#f2ece0', '#d9e6e8'], eff: {water: 15, food: 5}, desc: 'Hard shell, sweet water inside. Crack it on a rock, or on a zombie.'},
@@ -57,8 +57,8 @@
     burnkit: {name: 'Burn kit', cat: 'Medical', w: 0.4, uses: 3, use: 'dress', part: true, eff: {}, fix: {burn: true}, facts: [['Cures', 'Burns'], ['Doses', '3']], desc: 'Cooling gel and clean film. A burn left open is an infection waiting to happen.'},
     tweezers: {name: 'Tweezers', cat: 'Medical', w: 0.03, use: 'pluck', part: true, keep: true, eff: {}, fix: {shrap: true}, facts: [['Removes', 'Shrapnel'], ['Wear out', 'Never']], desc: 'Splinters out, one by one. You can do it with your fingers. You will wish you had not.'},
     bonegrow: {name: 'Bone regrow syringe', cat: 'Medical', w: 0.06, stack: 2, use: 'inject', time: 1.8, eff: {regrow: 12, pain: 14}, facts: [['Cures', 'Every fracture'], ['Takes', '12 s']], desc: 'Knits broken bones in seconds. You can hear it working.'},
-    defib: {name: 'Defibrillator', cat: 'Medical', w: 1.8, use: 'shock', revive: true, panel: true, keep: true, late: 300, cell2: 0.5, eff: {}, facts: [['Revives', 'Up to 5 min after'], ['Uses', 'Half a battery']], desc: 'Brings somebody back who has died, if you can work it. Turn the knobs until all four values are right, charge it, and shock on the beat. Every shock takes half a battery.'},
-    aed: {name: 'Emergency defib', cat: 'Medical', w: 0.8, use: 'aed', revive: true, keep: true, late: 60, cell2: 1, needs: 'aedmodule', odds: 0.9, back: 18, eff: {}, facts: [['Revives', 'Up to 60 s after'], ['Works', '9 times in 10'], ['Uses', 'A battery']], desc: 'Hold it on somebody who died a moment ago and it does the rest by itself. Needs a defib module and a battery in your bags. The battery is gone afterwards.'},
+    defib: {name: 'Defibrillator', cat: 'Medical', w: 1.8, use: 'shock', revive: true, panel: true, keep: true, cell: true, late: 300, cell2: 0.25, eff: {}, facts: [['Revives', 'Up to 5 min after'], ['Uses', 'A battery, 4 shocks']], desc: 'Brings somebody back who has died. Needs a battery: drag one onto it. Charge it, then shock when the beat is in the bright bar. If you miss, charge it and try again.'},
+    aed: {name: 'Emergency defib', cat: 'Medical', w: 0.8, use: 'aed', revive: true, keep: true, cell: true, late: 60, cell2: 1, needs: 'aedmodule', odds: 0.9, back: 18, eff: {}, facts: [['Revives', 'Up to 60 s after'], ['Works', '9 times in 10'], ['Uses', 'A battery']], desc: 'Hold it on somebody who died a moment ago and it does the rest by itself. Needs a battery (drag one onto it) and a defib module in your bags. The battery is gone afterwards.'},
     aedmodule: {name: 'Defib module', cat: 'Medical', w: 0.15, desc: 'The part that makes an emergency defib work. It is not used up.', stats: [['For', 'Emergency defib']]},
     grenade: {name: 'Frag grenade', cat: 'Throwable', w: 0.4, stack: 4, boom: 'grenade', desc: 'Pull the pin, hold it as long as you like, let go to throw. Just over three seconds later it is a cloud of splinters. Blows doors in.'},
     impact: {name: 'Impact grenade', cat: 'Throwable', w: 0.35, stack: 4, boom: 'impact', desc: 'Goes off on the first thing it touches: a wall, the ground, a face. Nowhere to run, no time to throw it back. Blows doors in.'},
@@ -411,7 +411,7 @@
       }
       // a battery dropped on a flashlight goes in (the one that was in it takes the battery's place)
       if (b && def(b).cell && def(a).battery) {
-        const old = b.cell; b.cell = a; this._put(from, old || null);
+        const old = b.cell; b.cell = a; this._put(from, old || null); if (global.Inv.onCell) global.Inv.onCell();
         this.ver++; return '';
       }
       // a magazine dropped on its gun goes in (the one that was in it takes the magazine's place)

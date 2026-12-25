@@ -3,7 +3,7 @@
   'use strict';
   const S = window.SPRITES, M = window.MOVE;
   // several computers, one world (sync.js). Alone, all of these say yes and do nothing
-  const NET = window.Sync ? window.Sync.create() : {role: '', replay: false, on: () => false, may: () => true, owned: () => true, by: (w, f) => f(), world: f => f(), did() {}, tell() {}, hurt() {}, wound() {}, sever() {}, fell() {}, took() {}, step() {}, bind() {}};
+  const NET = window.Sync ? window.Sync.create() : {role: '', replay: false, on: () => false, may: () => true, mayZ: () => true, owned: () => true, who: () => null, by: (w, f) => f(), world: f => f(), zed: f => f(), push() {}, paint() {}, follow() {}, did() {}, tell() {}, hurt() {}, wound() {}, sever() {}, fell() {}, took() {}, step() {}, bind() {}};
   const hpOff = (i, d) => { if (NET.role) return NET.hp(i, d); horde.hp[i] -= d; return true; };
   let VW = 480, VH = 270; const VIEW = [VW, VH];                  // how much of the world is in the picture: 480x270 at 4x is exactly 1920x1080, layout() makes it as much as fills the window
   const TILE = 16, WALL_H = 18;
@@ -343,6 +343,23 @@
   /** a stain map for somebody (not you: yours is kept) */
   function newStain(w) { const q = stains.allocEntity(() => { if (w === pl) plStain = -1; else w._.plStain = -1; }); if (q >= 0) { stainOwner[q] = -2; stains.fadeEntity(q, {blood: [12, 40], other: [20, 50], max: 340}); } return q; }      // (it wears off them like it does off you)
   const stainOf = w => w === pl ? plStain : w._.plStain;
+  // ---- with others in the world: a wound, a splash, a burn, a bandage on somebody is painted by his own computer, which says so; the rest paint the very same dots (the same dice)
+  let painting = false; const withDice = (n, fn) => { const was = Math.random; Math.random = diceOf(n); try { return fn(); } finally { Math.random = was; } }, PAINT = {};
+  { const r2 = v => typeof v === 'number' ? Math.round(v * 100) / 100 : v;
+    const HOW = {   // what is sent of each, and how it's put together again
+      splatEntity: [a => a.slice(0, 5), a => [...a, SIL.surv && SIL.surv[a[0]]]], woundEntity: [a => a.slice(0, 4), a => [...a, SIL.surv && SIL.surv[a[0]]]], smearEntity: [a => [a[0], a[2] || {}], a => [a[0], SIL.surv, a[1]]],
+      bandageEntity: [a => [Object.keys(CUT_CODES).find(k => CUT_CODES[k] === a[1]), a[2], a[3], a[4] ? 1 : 0], a => [REF.surv, CUT_CODES[a[0]], a[1], a[2], !!a[3]]], wash: [() => [], () => []], rinse: [a => [a[0]], a => a]};
+    for (const k in HOW) { const f = stains[k].bind(stains); stains[k] = (s, ...a) => {
+      if (!NET.role || painting || s < 0) return f(s, ...a); let w = null; for (const q of folk) if (stainOf(q) === s) w = q; if (!w) return f(s, ...a); if (!NET.owned(w)) return undefined;
+      const n = 1 + (Math.random() * 1e9 | 0); NET.paint(w, [k, n, ...HOW[k][0](a).map(r2)]); return withDice(n, () => f(s, ...a)); };
+      PAINT[k] = (s, q) => withDice(q[1], () => f(s, ...HOW[k][1](q.slice(2)))); }
+  }
+  /** told by his computer. A splash of a bad cloud also shows as a puff of it */
+  function paintOn(w, q) { painting = true; try { if (q[0] === 'new') cleanSkin(w); else { const s = stainOf(w); if (s >= 0 && PAINT[q[0]]) PAINT[q[0]](s, q); if (q[0] === 'smearEntity' && q[2] === 'spore' && w !== ME) fx.emit('sporepuff', w.x, w.y, {z: 14, count: [1, 3]}); } } finally { painting = false; } }
+  /** nothing on him any more: a new body */
+  function cleanSkin(w) {
+    const s = stainOf(w); if (s >= 0) stains.freeEntity(s); let q; if (w === ME) { q = stains.allocEntity(); stains.pin(q); } else q = stains.allocEntity(() => { if (w === pl) plStain = -1; else w._.plStain = -1; }); if (q >= 0) { if (w !== ME) stainOwner[q] = -2; stains.fadeEntity(q); } if (w === pl) plStain = q; else w._.plStain = q; stDirtyAll = true;
+  }
   function resetStains() {
     stains.clear(); stainOwner.fill(-1); for (const w of folk) if (w !== ME) w._.plStain = newStain(w);
     for (let i = 0; i < horde.count; i++) horde.stain[i] = -1;
@@ -571,7 +588,7 @@
   }
   /** a wound where it was hit: a hole in the sprite with raw flesh, blood down the body, and it keeps bleeding */
   function woundZombie(i, hx, hy, power = 1, part = null) {
-    if (NET.role && !NET.replay) { if (!NET.may()) return; NET.wound(i, hx, hy, power, part); }
+    if (NET.role && !NET.replay) { if (!NET.mayZ(i)) return; NET.wound(i, hx, hy, power, part); }
     const slot = zombieStain(i); if (slot < 0) return;
     const view = M.dirOf(hx - horde.x[i], hy - horde.y[i]), m = SIL.zomb && SIL.zomb[view];
     const parts = ['torso', 'head', 'armL', 'armR'], [px, py] = partPixel(REF.zomb, part || parts[(Math.random() * parts.length) | 0], view);
@@ -580,12 +597,12 @@
     horde.bleed[i] = Math.min(3, horde.bleed[i] + 0.9 * power);
     const away = Math.atan2(horde.y[i] - hy, horde.x[i] - hx);
     gore.spray(horde.x[i], horde.y[i], 15, away, 0.7 * power); gore.mist(horde.x[i], horde.y[i], 15, 0.4 * power);
-    if (!NET.role) horde.hit(i, Math.cos(away) * 60, Math.sin(away) * 60);
+    if (!NET.replay) horde.hit(i, Math.cos(away) * 60, Math.sin(away) * 60);
   }
   /** cut a part off: gone from the sprite in every frame, flies away as a gib, the stump pumps blood */
   function severZombie(i, part, hx, hy) {
     const bit = 1 << PBIT[part];
-    if (horde.miss[i] & bit || !NET.may() && !NET.replay) return false;
+    if (horde.miss[i] & bit || !NET.replay && !NET.mayZ(i)) return false;
     const slot = zombieStain(i); if (slot < 0) return false; if (NET.role && !NET.replay) NET.sever(i, PBIT[part]);
     stains.cutEntity(slot, REF.zomb, CUT_CODES[part]);
     horde.miss[i] |= bit;
@@ -853,7 +870,7 @@
 
   // ---------------------------------------------------------------- bloody footprints
   // Walk through a fresh pool and your boots carry it: a print every step, fainter each time, for a dozen steps.
-  let bloodySteps = 0, stepAcc = 0, stepSide = 1;
+  let bloodySteps = 0;
   // footsteps: yours on every stride, by what you walk on (grass, the sandy paths, the stone floor of the test map,
   // a squelch in fresh blood); zombies near you shuffle, one step at a time from a random one, faster the more there are
   let stepT = 9, zTok = 0;
@@ -972,9 +989,9 @@
     if (wet > 0.05) bloodySteps = Math.max(bloodySteps, Math.round(6 + 8 * wet));
     const sp = Math.hypot(pl.vx, pl.vy);
     if (!bloodySteps || sp < 6) return;
-    stepAcc += sp * dt;
-    if (stepAcc < 8) return;
-    stepAcc = 0; stepSide = -stepSide;
+    pl.stepAcc = (pl.stepAcc || 0) + sp * dt;
+    if (pl.stepAcc < 8) return;
+    pl.stepAcc = 0; const stepSide = pl.stepSide = -(pl.stepSide || 1);
     // a boot print: heel and sole along the way you walk, the left and right feet either side of your path
     const ux = pl.vx / sp, uy = pl.vy / sp, sx = -uy * stepSide, sy = ux * stepSide;
     const fx = pl.x + sx * 2, fy = pl.y + sy * 1.4 + 0.5, a = Math.min(0.85, 0.2 + bloodySteps * 0.055);
@@ -1169,7 +1186,7 @@
   /** you hit the ground: a thud, and a hard enough fall sprains something or rattles your head */
   function landHard(D) {
     Snd.play('bodyfall', {vol: Math.min(1, 0.6 + D.pow * 0.25)}); shake(0.12);
-    if (D.dead) return;
+    if (D.dead || !NET.owned(pl)) return;
     const p = Math.min(0.75, (D.pow - 0.4) * 0.34);
     if (Math.random() < p * (1 - soakOn('legL') * 0.7)) { const q = ['legL', 'legR', 'legL', 'legR', 'armL', 'armR'][(Math.random() * 6) | 0], v = Math.random(); if (v < 0.1 + 0.05 * D.pow) breakBone(q, 0.5); else if (v < 0.28 + 0.06 * D.pow) popJoint(q); else sprainPlayer(q, 0.35 + Math.random() * 0.3 + D.pow * 0.12); }
     if (/dirt|mud|sand|grass/.test(groundSound(pl.x, pl.y)[0])) { muddy(0.16); if (plStain >= 0) stains.smearEntity(plStain, 'dirt', SIL.surv, {count: 2 + Math.random() * 3 | 0}); }
@@ -1440,9 +1457,11 @@
   // are fast projectiles swept against walls and bodies each step (guns.js). Aiming can't reach past the first wall.
   const GN = window.Guns, SND = window.Snd, QUIET = /^(ui|youdied|respawn|heartbeat|earring)/;
   // sounds: what you do is heard at your ears; what somebody else does comes from where they are, and what only they would hear isn't played
+  // (small things your hands do that nothing else tells the others about: they hear them too)
+  const NEARBY = new Set(['lampclick', 'ignite', 'jab', 'throwit', 'wear', 'goggles', 'fireselect', 'dryfire', 'uigrab', 'pickmetal', 'picksoft', 'pickhard', 'dfbatt', 'dfon', 'dfbeat', 'dfcharge', 'dfready', 'dfgood', 'dfbad', 'dfshock']);
   const Snd = new Proxy({}, {
     get(_, k) {
-      if (k === 'play') return (key, o = {}) => { if (pl === ME) return SND.play(key, o); if (QUIET.test(key)) return null; if (o.attach || o.x === undefined) { o = Object.assign({}, o, {x: pl.x, y: pl.y}); delete o.attach; if (o.cls === 'step') o.cls = 'zstep'; } return SND.play(key, o); };
+      if (k === 'play') return (key, o = {}) => { if (pl === ME) { if (NET.role === 'client' && NEARBY.has(key) && o.x === undefined) NET.did('bs', [key, o.vol || 1, o.rate || 1]); return SND.play(key, o); } if (QUIET.test(key)) return null; if (o.attach || o.x === undefined) { o = Object.assign({}, o, {x: pl.x, y: pl.y}); delete o.attach; if (o.cls === 'step') o.cls = 'zstep'; } return SND.play(key, o); };
       if (pl !== ME && (k === 'deafen' || k === 'hearAgain' || k === 'duck' || k === 'synth')) return () => {};
       const v = SND[k]; return typeof v === 'function' ? v.bind(SND) : v;
     },
@@ -1593,8 +1612,8 @@
   const bulletHit = (b, i, x, y, dx, dy, dmg) => i >= PID ? bulletHitsPerson(b, folk[i - PID], x, y, dx, dy, dmg) : bulletHitsZombie(b, i, x, y, dx, dy, dmg), panelHit = (b, p, x, y) => p.e ? bulletHitsDecor(b, p, x, y) : p.p ? bulletHitsWork(b, p, x, y) : bulletHitsPanel(b, p, x, y);
   /** a person is hit: your own hits show on the crosshair like they do on zombies (small: armour or a shield took it) */
   function bulletHitsPerson(b, w, x, y, dx, dy, dmg) {
-    if (NET.role && !(NET.may() && NET.owned(w))) {                              // he's run somewhere else: the hit goes there. Or it's somebody else's shot: he'll tell
-      const alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0); if (!alive) return 'stop'; gore.spray(x, y, 16, Math.atan2(dy, dx), 0.7, 0.5); Snd.play('bullethitbody', {x, y, vol: 0.8, merge: 0.02}); if (!NET.may()) return 'stop';
+    const all = NET.role && !bullets.by[b] && NET.who() && NET.who().world; if (NET.role && !(NET.owned(w) && (all || NET.may()))) {                              // he's run somewhere else: the hit goes there. Or it's somebody else's shot: he'll tell
+      const alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0); if (!alive) return 'stop'; gore.spray(x, y, 16, Math.atan2(dy, dx), 0.7, 0.5); Snd.play('bullethitbody', {x, y, vol: 0.8, merge: 0.02}); if (all || !NET.may()) return 'stop';
       NET.hurt(w, 'b', [bullets.gun[b].key, bullets.by[b] ? bullets.by[b].nid || 0 : 0, Math.round(x), Math.round(y), Math.round(dx * 1000), Math.round(dy * 1000), Math.round(dmg * 10) / 10]); if (bullets.owner[b] === 0) { gun.hit = 1; gun.hitKill = gun.hitHead = false; } return 'stop';
     }
     const own = bullets.owner[b] === 0 && w !== ME, alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0); shotAt = ''; const out = as(w, () => bulletHitsPlayer(b, x, y, dx, dy, dmg)); if (!own || !alive) return out;
@@ -1618,6 +1637,7 @@
   const modeOf = (it, G) => G.modes[Math.min(G.modes.length - 1, it.mode || 0)];
   const manualMode = m => m === 'pump' || m === 'bolt';
   /** a sound of the gun in your hands (played at your ears, through the room you're in) */
+  const handSnd = (key, vol, rate = 1) => { if (!key) return; gunSnd(key, {vol, rate}); if (NET.role) NET.did('bs', [key, vol, rate]); };
   function gunSnd(key, o = {}) { return key ? Snd.play(key, Object.assign({attach: true}, o)) : null; }
   /** a round ready to go off? (open-bolt guns fire straight from the magazine; revolvers and double barrels from
    *  their chambers) */
@@ -1717,8 +1737,8 @@
     if (fm === 'pump') it.needPump = true;           // the spent shell stays in until you pump it (next click)
     else if (manualMode(fm)) {                       // a bolt gun: worked straight after the shot
       gun.cycleT = G.cycle + 0.12; gun.cycleMax = gun.cycleT; gun.cycleLead = 0.12;
-      later(0.12, () => { const h = pl.inv.hand; if (h === it) gunSnd(fm === 'pump' ? G.snd.pump : G.snd.bolt, {vol: 0.9}); });
-      later(0.12 + G.cycle * 0.4, () => { if (pl.inv.hand === it) ejectCase(G, G.casing); });
+      later(0.12, () => { if (held(it)) gunSnd(fm === 'pump' ? G.snd.pump : G.snd.bolt, {vol: 0.9}); });
+      later(0.12 + G.cycle * 0.4, () => { if (held(it)) ejectCase(G, G.casing); });
     } else if (G.feed !== 'cylinder' && G.feed !== 'break') ejectCase(G, G.casing);
     // the Garand: the last round gone, the empty clip flies out with its ping and the bolt stays open
     if (G.feed === 'clip' && it.mag && it.mag.rounds === 0 && !it.chamber) later(0.05, () => ejectClip(it, G));
@@ -1756,24 +1776,25 @@
     gun.flashSeed = (Math.random() * 1e9) | 0; gun.flashA = a0; gun.flashT = FLASH_T; if (lightMode !== 'day') flashLight(gx, gy, G.flash.light * 1.4, 2, [1, 0.86, 0.58], FLASH_T, 'gun');
     fx.emit('gunsmoke', mx, my + GUN_Z, {z: GUN_Z, dir: a0, count: [10, 14]}); gun.heat = Math.min(2.5, gun.heat + 0.6); gun.wispT = 0.25;
     const R = G.recoil, hold = 1 - (1 - G.ads.recoil) * gun.adsK; gun.kick = R.kick; gun.visN = 0; gun.visT = 0; gun.recH = Math.max(-R.max, Math.min(R.max, gun.recH + (Math.random() < 0.5 ? -1 : 1) * R.jump * hold * 0.7)); gun.bloom = Math.min(G.spread.max, gun.bloom + G.spread.shot); gun.punch = R.punch * hold; gun.camKick[0] -= Math.cos(a0) * R.cam * hold; gun.camKick[1] -= Math.sin(a0) * R.cam * hold;
-    knockback(G, a0, 1, hold); if (pl === ME) cam.trauma = Math.min(1, Math.max(cam.trauma, 0.3)); applyGunVis(); gunSnd(G.snd.fire); later(0.16, () => { if (pl.inv.hand === it) gunSnd('fireselect', {vol: 0.7, rate: 0.7}); });
+    knockback(G, a0, 1, hold); if (pl === ME) cam.trauma = Math.min(1, Math.max(cam.trauma, 0.3)); applyGunVis(); gunSnd(G.snd.fire); later(0.16, () => { if (held(it)) gunSnd('fireselect', {vol: 0.7, rate: 0.7}); });
     return true;
   }
+  window.Inv.onCell = () => Snd.play('dfbatt', {vol: 0.9});
   window.Inv.onShell = () => { Snd.play('glreload', {vol: 0.9, dur: 0.42}); Snd.play('shotgunshellin', {vol: 0.7, rate: 0.62, delay: 0.1}); gun.cd = Math.max(gun.cd, 0.4); };
   /** rack the pump: back (the spent shell flies out), forward (the next shell from the tube goes in) */
   function pumpAction(it, G) {
     if (gun.cycleT > 0 || gun.act || pl.down || gun.raise < 0.75) return;
-    gun.cycleT = G.cycle; gun.cycleMax = G.cycle; gun.cycleLead = 0;
+    if (NET.role) NET.did('pm'); gun.cycleT = G.cycle; gun.cycleMax = G.cycle; gun.cycleLead = 0;
     gunSnd(G.snd.pump || 'remingtonpump', {vol: 0.95});
     const spent = it.needPump; it.needPump = false;
-    if (spent) later(G.cycle * 0.35, () => { if (pl.inv.hand === it) ejectCase(G, G.casing); });
+    if (spent) later(G.cycle * 0.35, () => { if (held(it)) ejectCase(G, G.casing); });
     pl.inv.ver++; pokeHud();
   }
   /** the Garand's empty clip: out with a ping, onto the floor beside you */
   function ejectClip(it, G) {
     if (!it.mag) return;
     const clip = it.mag; it.mag = null;
-    gunSnd(G.snd.ping, {vol: 0.9});
+    handSnd(G.snd.ping, 0.9);
     const L = lastGunScreen, side = L && Math.cos(L[2]) < 0 ? -1 : 1;
     let [x, y] = openPoint(pl.x, pl.y, pl.x + side * (10 + Math.random() * 8), pl.y + 4 + Math.random() * 6, 1);
     spawnItem(clip, x, y);
@@ -1834,7 +1855,7 @@
   function startRack(it, G) {
     const pump = G.feed === 'tube' && G.snd.pump, bolt = G.snd.bolt;
     gun.act = {kind: 'rack', t: 0, dur: pump || bolt ? 0.55 : 0.4, fed: false};
-    if (it.needPump) { it.needPump = false; later(0.2, () => { if (pl.inv.hand === it) ejectCase(G, G.casing); }); }
+    if (it.needPump) { it.needPump = false; later(0.2, () => { if (held(it)) ejectCase(G, G.casing); }); }
     if (pump) gunSnd(G.snd.pump); else if (bolt) gunSnd(bolt);
     else { const T = reloadTimes(G, Snd.duration(G.snd.reload) || 2); gunSnd(G.snd.reload, {offset: Math.max(0, T.rack - 0.06), dur: 0.5}); }
   }
@@ -1969,7 +1990,7 @@
   function updateBreak(A, it, G) {
     if (!A.opened && A.t >= A.tOpen) {
       A.opened = true;
-      later(0.25, () => { if (pl.inv.hand === it) { ejectCase(G, 'shell', it.spent); it.spent = 0; } });
+      later(0.25, () => { if (held(it)) { ejectCase(G, 'shell', it.spent); it.spent = 0; } });
     }
     while (A.ins < 2 && A.t >= A.tIns[A.ins]) {
       A.ins++;
@@ -1980,10 +2001,10 @@
   /** hold R or F: look at what's left (the magazine out, the tube or cylinder checked) */
   function startCheck() {
     const it = pl.inv.hand, G = gunOf(it); if (!G || gun.act || pl.down || gun.cycleT > 0) return;
-    gun.act = {kind: 'check', t: 0, dur: 1e9}; gun.ads = false; gunSnd(G.snd.out, {vol: 0.7});
+    gun.act = {kind: 'check', t: 0, dur: 1e9}; gun.ads = false; handSnd(G.snd.out, 0.7);
   }
   function endCheck() {
-    if (gun.act && gun.act.kind === 'check') { const G = gunOf(pl.inv.hand); gun.act = null; if (G) gunSnd(G.snd.out, {vol: 0.55, rate: 0.9}); }
+    if (gun.act && gun.act.kind === 'check') { const G = gunOf(pl.inv.hand); gun.act = null; if (G) handSnd(G.snd.out, 0.55, 0.9); }
     if (ui) ui.magCheck(null); gun.magUI = false;
   }
   function cancelGunAct() {
@@ -2108,7 +2129,7 @@
   }
   /** what the shot did to a zombie: where it hit, how much, knockback, wounds, death */
   function bulletHitsZombie(b, i, x, y, dx, dy, dmg) {
-    if (!horde.alive[i]) return; if (NET.role && !NET.may()) { gore.spray(horde.x[i], horde.y[i], 16, Math.atan2(dy, dx), 0.8, 0.55); Snd.play('bullethitbody', {x, y, merge: 0.02}); return; }          // (somebody else's: what it does is for him to say)
+    if (!horde.alive[i]) return; if (!NET.mayZ(i)) { const a = Math.atan2(dy, dx); gore.spray(horde.x[i], horde.y[i], 16, a, 0.8, 0.55); fx.emit('fleshbits', horde.x[i], horde.y[i], {z: 16, dir: a}); if (dmg > 50) gore.mist(horde.x[i], horde.y[i], 16, 0.3); Snd.play('bullethitbody', {x, y, merge: 0.02}); if (dmg > 60) Snd.play('gore', {x, y, vol: 0.6, merge: 0.1}); return; }          // (somebody else's: what it does is for him to say)
     const G = bullets.gun[b], own = bullets.owner[b] === 0, knock = bullets.knock[b];
     const r = Math.random(), headP = 0.13 + (own ? gun.adsK * 0.1 : 0);
     let part = r < headP ? 'head' : r < headP + 0.52 ? 'torso' : r < headP + 0.74 ? (Math.random() < 0.5 ? 'armL' : 'armR') : (Math.random() < 0.5 ? 'legL' : 'legR');
@@ -2172,7 +2193,7 @@
       const j = splashBuf[k]; if (j === i || !horde.alive[j]) continue;
       const ex = horde.x[j] - x, ey = horde.y[j] - y, d = Math.hypot(ex, ey);
       if (d >= R || d < 0.01) continue;
-      if (stunRoll(j, G, dmg, 'torso', S0.splash * (1 - d / R), 0.75)) { horde.vx[j] += ex / d * 30; horde.vy[j] += ey / d * 30; }
+      if (stunRoll(j, G, dmg, 'torso', S0.splash * (1 - d / R), 0.75)) { horde.vx[j] += ex / d * 30; horde.vy[j] += ey / d * 30; NET.push(j, horde.vx[j], horde.vy[j]); }
     }
   }
   const splashBuf = new Int32Array(64);
@@ -2217,7 +2238,7 @@
   }
   /** knock zombie i down, thrown along (dx, dy). bowl = how many others it can take with it. False if it can't fall now */
   function fellZombie(i, dx, dy, power = 1, bowl = 0) {
-    if (!NET.may() && !NET.replay) return false; if (i < 0 || !horde.alive[i] || horde.down[i] || horde.downCd[i] > 0 && !NET.replay || !opts.ragdolls || downed.size >= (NET.replay ? 400 : 60)) return false;
+    if (i < 0 || !NET.replay && !NET.mayZ(i)) return false; if (!horde.alive[i] || horde.down[i] || horde.downCd[i] > 0 && !NET.replay || !opts.ragdolls || downed.size >= (NET.replay ? 400 : 60)) return false;
     if (horde.arm[i]) { if (!NET.replay && tikiSoak(i, 'torso') && Math.random() < 0.5) return false; tikiStrip(i); }        // plates keep it on its feet, half the time
     const x = horde.x[i], y = horde.y[i], uid = horde.uid[i];
     horde._dropAttack(i); horde.shv[i] = 0; horde.slamT[i] = 0; horde.down[i] = 1;
@@ -2238,13 +2259,13 @@
       const p = r * 8 + 3, x = rag.x[p], y = rag.y[p], v = Math.hypot(x - rag.px[p], y - rag.py[p]) * 90;
       horde.x[i] = x; horde.y[i] = y; horde.vx[i] = horde.vy[i] = 0; rag.miss[r] = horde.miss[i]; D.t += dt;
       if (!D.thud && D.t > 0.15 && rag.z[p] < 5) { D.thud = true; Snd.play('bodyfall', {x, y, vol: 0.8, merge: 0.05}); fx.emit('stop', x, y, {count: [4, 7], colors: groundDust(x, y) || undefined}); }
-      if (D.bowl > 0 && v > 70) {                                                 // it takes the ones behind it along
+      if (D.bowl > 0 && v > 70 && horde.own[i]) NET.zed(() => {                                                 // it takes the ones behind it along
         const n = horde.query(x - 14, y - 12, x + 14, y + 12, stepBuf);
         for (let k = 0; k < n && D.bowl > 0; k++) { const j = stepBuf[k]; if (!horde.alive[j] || horde.down[j] || D.hit.has(horde.uid[j])) continue; D.hit.add(horde.uid[j]); D.bowl--;
           const ux = (x - rag.px[p]) * 90 / v, uy = (y - rag.py[p]) * 90 / v; Snd.play('shovehit', {x, y, vol: 1, merge: 0.04}); Snd.play('meleepunch', {x, y, vol: 0.7, merge: 0.04}); shake(0.15);
           if (!fellZombie(j, ux, uy, 1.1, 0)) horde.shove(j, ux * 150, uy * 150); hurtZombie(hb._index(horde.uid[j]), 10, ux, uy); break; }
-      }
-      if (NET.role !== 'client' && (D.t > D.dur && (rag.state[r] === 2 || v < 12) || D.t > 4.5)) {           // up again
+      });
+      if (horde.own[i] && (D.t > D.dur && (rag.state[r] === 2 || v < 12) || D.t > 4.5)) {           // up again
         rag.remove(r); downed.delete(uid); horde.down[i] = 0; horde.downCd[i] = 1.8; horde._walls(i);
         horde.atkCd[i] = Math.max(horde.atkCd[i], 0.6); horde.anim[i] = window.Horde.ANIM.SHOVED; horde.animT[i] = 0; horde.shv[i] = 3; horde.shvT[i] = 0;      // (finds its feet the way it does after a shove)
         fx.emit('stop', horde.x[i], horde.y[i], {count: [3, 5], colors: groundDust(horde.x[i], horde.y[i]) || undefined}); Snd.play('scuff', {x: horde.x[i], y: horde.y[i], vol: 0.6});
@@ -2316,7 +2337,26 @@
     return true;
   }
   /** bodies that hit a wall this frame: the harder, the more it hurts and the longer they're out */
-  function settleSlams() {
+  /** what the zombies' feet do to the ground: dug in heels, skids, pushing off (horde.events) */
+  function zombieDust() {
+      const ev = horde.events, cl = cam.x - VW / 2 - 30, cr = cam.x + VW / 2 + 30, ct = cam.y - VH / 2 - 30, cb = cam.y + VH / 2 + 50;
+      for (let k = 0; k < ev.length; k++) {
+        const [type, ex, ey, dx, dy] = ev[k];
+        if (ex < cl || ex > cr || ey < ct || ey > cb) continue;
+        const col = groundDust(ex, ey) || undefined;
+        if (type === 'slide' || type === 'heels') {                        // shoved, heels dug in: dust thrown up ahead, two dark lines behind
+          fx.emit('skid', ex + dx * 4, ey, {count: type === 'heels' ? [5, 8] : [1, 3], dir: Math.atan2(dy, dx), colors: col});
+          for (const w of [-2.5, 2.5]) fx.emit('skidmark', ex + w - dx * 2, ey - dy);
+          if (type === 'heels') Snd.play('scuff', {x: ex, y: ey, vol: 1, merge: 0.05});
+        }
+        else if (type === 'knock') { fx.emit('bump', ex, ey - 12, {count: [2, 4]}); Snd.play('shovehit', {x: ex, y: ey, vol: 0.55, rate: 1.15, merge: 0.04}); }
+        else if (type === 'brake') fx.emit('skid', ex, ey, {count: [3, 5], dir: Math.atan2(dy, dx), colors: col});
+        else fx.emit('pushoff', ex, ey, {count: [3, 5], dir: Math.atan2(-dy, -dx), colors: col});
+      }
+      ev.length = 0;
+  }
+  /** looks: only what you see and hear of it (somebody else's computer does the rest) */
+  function settleSlams(looks) {
     const L = horde.slams; if (!L.length) return;
     for (const [uid, into, nx, ny, how] of L) {
       const i = hb._index(uid); if (i < 0 || !horde.alive[i]) continue;
@@ -2325,9 +2365,9 @@
       fx.emit('bump', wx, wy - 12, {count: [7, 11], dir: Math.atan2(ny, nx)}); fx.emit('impactdust', wx, wy, {z: 14, dir: Math.atan2(ny, nx), count: [6, 10]});
       fx.emit('chips', wx, wy, {z: 15, dir: Math.atan2(ny, nx), count: [3, 6]}); if (k > 0.35) fx.emit('splinter', x, y - 20);
       if (k > 0.4) { bloodSpray(x, y, x + nx * 14, y + ny * 14, 0.25 + k * 0.35); gore.mist(x, y, 20, 0.25); }
-      { const d = doors.near(wx, wy, 15), w = doors.paneAt(Math.floor((x - nx * 14) / TILE), Math.floor((y - ny * 12) / TILE)); if (d) doors.strike(d, {by: 'shove', dmg: 14 + 26 * k, dx: -nx, dy: -ny, x: wx, y: wy, power: 0.5 + 0.5 * k}); if (w && w.glass) breakGlass(w, wx, wy, -nx, -ny, 1); }
+      if (!looks) { const d = doors.near(wx, wy, 15), w = doors.paneAt(Math.floor((x - nx * 14) / TILE), Math.floor((y - ny * 12) / TILE)); if (d) doors.strike(d, {by: 'shove', dmg: 14 + 26 * k, dx: -nx, dy: -ny, x: wx, y: wy, power: 0.5 + 0.5 * k}); if (w && w.glass) breakGlass(w, wx, wy, -nx, -ny, 1); }
       const near = Math.hypot(x - pl.x, y - pl.y); if (near < 200) shake((0.1 + 0.16 * k) * (1 - near / 260));
-      hurtZombie(i, (how === 'ram' ? 6 : 10) + 16 * k, -nx, -ny, 30);
+      if (!looks) hurtZombie(i, (how === 'ram' ? 6 : 10) + 16 * k, -nx, -ny, 30);
     }
     L.length = 0;
   }
@@ -2501,7 +2541,7 @@
       const i = hb._index(uid); if (i < 0) continue; const x = horde.x[i], y = horde.y[i], along = Math.abs((x - d.cx) * d.py - (y - d.cy) * d.px), off = doors.off(d, x, y), behind = ((x - d.cx) * d.px + (y - d.cy) * d.py) * way > 0;
       if (along > 26 || off > 28) continue; const nx = way * d.px * (behind ? 1 : -1), ny = way * d.py * (behind ? 1 : -1);
       if (behind && opened && along < 16 && fellZombie(i, nx, ny, 1.1)) continue;
-      if (horde.stunT[i] <= 0) horde.stunCd[i] = 0; horde.stun(i, behind ? 1.8 : 1.2); horde.vx[i] = nx * (behind ? 95 : 40); horde.vy[i] = ny * (behind ? 80 : 35);
+      if (horde.stunT[i] <= 0) horde.stunCd[i] = 0; horde.stun(i, behind ? 1.8 : 1.2); horde.vx[i] = nx * (behind ? 95 : 40); horde.vy[i] = ny * (behind ? 80 : 35); NET.push(i, horde.vx[i], horde.vy[i]);
     }
   }
   /** one press, one kick. A locked door you've kicked is one you want down: from then on a tap on the key kicks it again, till it's open */
@@ -2579,7 +2619,7 @@
     at, doors, get folk() { return folk; }, open: open2, get me() { return pl; }, get mw() { return MW; }, get horde() { return horde; }, light: {add: o => light.add(o), remove: id => light.remove(id)}, index: uid2i, make: k => window.Inv.make(k), hammer: w => w.brain || hammerIn(w.inv.hand),
     changed: q => doors.hooks.changed(q), snd: (k, o) => Snd.play(k, o), fx: (n, x, y, o) => fx.emit(n, x, y, o), burning: (x, y) => boom.fires.length > 0 && !!boom.burning(x, y),
     linked: (p, on) => { p.cost = p.free ? undefined : Math.min(16, 2 + p.hp / 45); const S = []; if (p.free) for (let ty = Math.floor(p.B[1] / TILE); ty <= Math.floor(p.B[3] / TILE); ty++) for (let tx = Math.floor(p.B[0] / TILE); tx <= Math.floor(p.B[2] / TILE); tx++) S.push(ty * MW + tx); horde.link(p, on, S.length ? S : null); },
-    guest: () => NET.role === 'client', mine: v => !NET.role || (v.w ? NET.owned(v.w) : NET.role === 'server'), blast: (x, y, k) => later(0, () => NET.world(() => blast(x, y, BM.K[k], k))), shake: (x, y, k) => shake(k * near01(x, y, 220)), flash: (x, y, c) => flashLight(x, y, 70, 1.1, c, 0.07),
+    guest: () => NET.role === 'client', mine: v => !NET.role || (v.w ? NET.owned(v.w) : !!horde.own[hb._index(v.uid, v.i)]), blast: (x, y, k) => later(0, () => NET.world(() => blast(x, y, BM.K[k], k))), shake: (x, y, k) => shake(k * near01(x, y, 220)), flash: (x, y, c) => flashLight(x, y, 70, 1.1, c, 0.07),
     slash: (x, y, a) => slashes.push({kind: 'ring', x, y: y + 2, t: 0, life: 0.25, r: 26, flat: true, col: '#e9e2cf'}),
     drop: (it, x, y) => { if (NET.role === 'client') return; const a = Math.random() * 6.283; spawnItem(it, x, y, {z: 6, vx: Math.cos(a) * 34, vy: Math.sin(a) * 24, vz: 60, va: (Math.random() - 0.5) * 8}); },
     give: (k, n, x, y, who) => { const max = window.Inv.DEFS[k].stack || 1; while (n > 0) { const it = window.Inv.make(k, Math.min(n, max)); n -= it.n; const left = who ? who.inv.add(it) : it.n; if (left) { it.n = left; spawnItem(it, x + (Math.random() - 0.5) * 8, y + 3 + Math.random() * 4, {z: 5, vz: 40}); } } },
@@ -2943,7 +2983,8 @@
         if (!go && L.t > L.K.arm && e.z < 28) { const n = horde.query(e.x - 8, e.y - 8, e.x + 8, e.y + 10, zbuf); for (let q = 0; q < n && !go; q++) go = !!horde.alive[zbuf[q]] && Math.hypot(horde.x[zbuf[q]] - e.x, horde.y[zbuf[q]] - e.y) < 9; for (const w of folk) if (w !== L.by && !w.down && Math.hypot(w.x - e.x, w.y - e.y) < 9) go = true; }
       }
       L.pvx = e.vx; L.pvy = e.vy; if (!go) continue;
-      lives.splice(k, 1); removeItem(e); const w = at(Math.floor(e.x / TILE), Math.floor(e.y / TILE)) && L.free; blast(w ? L.free[0] : e.x, w ? L.free[1] : e.y, L.K, L.kind);          // (against a wall: on the side it came from)
+      if (NET.role && L.by && L.by !== pl && folk.includes(L.by) && !NET.owned(L.by) && (L.wait = (L.wait || 0) + dt) < 0.8) { e.vx = e.vy = 0; continue; }          // (somebody else's: his word for where)
+      lives.splice(k, 1); removeItem(e); const w = at(Math.floor(e.x / TILE), Math.floor(e.y / TILE)) && L.free, bx = Math.round(w ? L.free[0] : e.x), by = Math.round(w ? L.free[1] : e.y); if (NET.role && L.by && folk.includes(L.by) && NET.owned(L.by)) as(L.by, () => NET.did('bo', [L.kind, bx, by])); blast(bx, by, L.K, L.kind);          // (against a wall: on the side it came from)
     }
     ragLights(); boom.update(dt); updateFires(dt);
   }
@@ -3045,9 +3086,8 @@
   const liftRag = (R, r, up) => { for (let k = 0; k < 8; k++) R.pz[r * 8 + k] -= up * (0.6 + Math.random() * 0.8) / 90; };
   /** zombies: torn apart close in, thrown further out, dazed at the edge */
   function blastHorde(x, y, K, P) {
-    if (!NET.may()) return;
     const n = horde.count ? horde.query(x - K.R, y - K.R, x + K.R, y + K.R, boomBuf) : 0, L = [];
-    for (let k = 0; k < n; k++) { const i = boomBuf[k]; if (!horde.alive[i]) continue; const d = Math.hypot(horde.x[i] - x, horde.y[i] - y); if (d < K.R && open2(x, y, horde.x[i], horde.y[i])) L.push([d, horde.uid[i]]); }
+    for (let k = 0; k < n; k++) { const i = boomBuf[k]; if (!horde.alive[i] || !NET.mayZ(i)) continue; const d = Math.hypot(horde.x[i] - x, horde.y[i] - y); if (d < K.R && open2(x, y, horde.x[i], horde.y[i])) L.push([d, horde.uid[i]]); }
     L.sort((a, b) => a[0] - b[0]); let torn = 0, bits = 0, fell = 0;
     for (const [d, uid] of L) {
       const i = hb._index(uid); if (i < 0 || !horde.alive[i]) continue; const f = force(K, d), zx = horde.x[i], zy = horde.y[i], a = d > 1 ? Math.atan2(zy - y, zx - x) : Math.random() * 6.283, nx = Math.cos(a), ny = Math.sin(a), soak = horde.arm[i] ? tikiSoak(i, 'torso') * 0.018 : 0, dmg = K.dmg * f * (0.85 + Math.random() * 0.3) * (1 - soak); if (soak) tikiStrip(i);
@@ -3066,7 +3106,7 @@
   }
   const boomBuf = new Int32Array(1400);
   function tearApart(i, x, y, P) {
-    deadBuf.length = 0; horde.killOne(i, deadBuf, true); pl.life.kills++; if (NET.role === 'server') for (const d of deadBuf) NET.tell('ta', Math.round(d.x), Math.round(d.y), d.variant, d.miss, Math.round(x), Math.round(y), P); inPieces(deadBuf, x, y, P);
+    deadBuf.length = 0; horde.killOne(i, deadBuf, true); pl.life.kills++; if (NET.role) for (const d of deadBuf) NET.tell('ta', Math.round(d.x), Math.round(d.y), d.variant, d.miss, Math.round(x), Math.round(y), P); inPieces(deadBuf, x, y, P);
   }
   function inPieces(L, x, y, P) {
     for (const d of L) {
@@ -3099,7 +3139,7 @@
     boom.flash(x, y); Snd.duck(Math.max(0, 1 - Math.hypot(pl.x - x, pl.y - y) / 380)); Snd.play('boomcrack', {x, y, vol: 1.2, rate: 1.25}); Snd.play('flashbangexplode', {x, y, vol: 1.6}); flashLight(x, y, 420, 4, [0.95, 0.98, 1], 0.09); later(0.08, () => flashLight(x, y, 260, 1.8, [0.85, 0.92, 1], 0.12)); stains.patchGround(x, y, 'scorch', 5, groundPut);
     for (const w of doors.windows) if (w.glass) { const wx = w.tx * TILE + 8, wy = w.ty * TILE + 8; if (Math.hypot(wx - x, wy - y) < 40) breakGlass(w, wx, wy, wx - x, wy - y, 0.7); }
     const n = horde.count ? horde.query(x - K.R, y - K.R, x + K.R, y + K.R, boomBuf) : 0;
-    for (let k = 0; k < n; k++) { const i = boomBuf[k]; if (!horde.alive[i]) continue; const d = Math.hypot(horde.x[i] - x, horde.y[i] - y); if (d > K.R || !open2(x, y, horde.x[i], horde.y[i])) continue; const f = d < K.core ? 1 : 1 - (d - K.core) / (K.R - K.core); horde.stunCd[i] = 0; horde.stunT[i] = 0; horde.stun(i, K.stun * (0.35 + 0.65 * f)); }
+    for (let k = 0; k < n; k++) { const i = boomBuf[k]; if (!horde.alive[i] || !NET.mayZ(i)) continue; const d = Math.hypot(horde.x[i] - x, horde.y[i] - y); if (d > K.R || !open2(x, y, horde.x[i], horde.y[i])) continue; const f = d < K.core ? 1 : 1 - (d - K.core) / (K.R - K.core); horde.stunCd[i] = 0; horde.stunT[i] = 0; horde.stun(i, K.stun * (0.35 + 0.65 * f)); }
     shake(0.5 * Math.max(0, 1 - Math.hypot(pl.x - x, pl.y - y) / 260)); for (const w of folk) if (NET.owned(w)) as(w, () => flashed(x, y, K));
   }
   function flashed(x, y, K) {
@@ -3144,9 +3184,12 @@
   /** a piece takes a blow; it comes apart when it's had enough */
   function tikiWear(i, p, dmg) {
     const K = tikiArmour(i); if (!K || !K.hp[p]) return; K.hp[p] -= dmg; if (K.hp[p] > 0) return;
-    delete K.hp[p]; const x = horde.x[i], y = horde.y[i], soft = tikiStuff(K, p) === 'soft', z = p === 'head' ? 27 : p === 'torso' ? 17 : 7;
-    fx.emit(soft ? 'fibres' : 'chips', x, y, {z, count: [10, 16], colors: tikiCols(K, p)}); fx.emit(soft ? 'fibres' : 'chips', x, y, {z, count: [5, 8], colors: tikiCols(K, p), speed: [20, 60]}); Snd.play(soft ? 'dropsoft' : 'drophard', {x, y, vol: 1, rate: 0.9, merge: 0.05});
+    delete K.hp[p]; if (NET.role && !NET.replay && NET.mayZ(i)) NET.tell('ak', horde.uid[i], [K.set, K.hp]); tikiDrop(i, K, p);
     if (!WORN.some(q => K.hp[q])) { horde.arm[i] = 0; tikiKit.delete(horde.uid[i]); } else tikiKey(K, i);
+  }
+  function tikiDrop(i, K, p) {
+    const x = horde.x[i], y = horde.y[i], soft = tikiStuff(K, p) === 'soft', z = p === 'head' ? 27 : p === 'torso' ? 17 : 7;
+    fx.emit(soft ? 'fibres' : 'chips', x, y, {z, count: [10, 16], colors: tikiCols(K, p)}); fx.emit(soft ? 'fibres' : 'chips', x, y, {z, count: [5, 8], colors: tikiCols(K, p), speed: [20, 60]}); Snd.play(soft ? 'dropsoft' : 'drophard', {x, y, vol: 1, rate: 0.9, merge: 0.05});
   }
   /** knocked flat: whatever it still had on comes off */
   function tikiStrip(i) { const K = tikiArmour(i); if (K) for (const p of WORN) if (K.hp[p]) tikiWear(i, p, 1e6); }
@@ -3239,10 +3282,11 @@
     if (w.lugged) { w.lugged.lug = null; w.lugged = null; } if (w.lug) { w.lug.lugged = null; w.lug = null; } if (w === mate) mate = null; for (const q of squads.values()) q.gone(w);
   }
   function clearFolk() { for (const w of folk.slice()) if (w !== ME) removePerson(w); }
+  /** what's left of whoever this is, painted onto the ground */
+  function leaveBody() { if (BODIES && pPartsCanvas && prag.count) { const P = prag.parts(0, partBuf); for (const p of window.Ragdolls.ORDER) { const e = P[p]; if (prag.miss[0] & (1 << p)) continue; BODIES.on(e[0], e[1], PC, g => g.drawImage(pPartsCanvas, e[2] * PC, p * PC, PC, PC, Math.round(e[0] - PC / 2), Math.round(e[1] - PC / 2), PC, PC)); } } }
   /** a dead body for good: painted onto the ground (only when there are very many) */
   function layToRest(w) {
-    as(w, () => { if (BODIES && pPartsCanvas && prag.count) { const P = prag.parts(0, partBuf); for (const p of window.Ragdolls.ORDER) { const e = P[p]; if (prag.miss[0] & (1 << p)) continue; BODIES.on(e[0], e[1], PC, g => g.drawImage(pPartsCanvas, e[2] * PC, p * PC, PC, PC, Math.round(e[0] - PC / 2), Math.round(e[1] - PC / 2), PC, PC)); } } });
-    removePerson(w);
+    as(w, leaveBody); if (NET.role === 'server') w.laid = true; removePerson(w);
   }
   const DEAD_MAX = 24;
   let brains = null, onShot = null;                                          // the enemies' heads (squad.js), and what they hear
@@ -3634,19 +3678,19 @@
   onShot = (by, x, y, a, G) => { if (!G.quiet) by.noiseT = performance.now() + 9000; for (const q of squads.values()) if (q.men.length) q.heard(by, x, y, a, G.range, G.loud || 620); };
 
   // ---- their side of it. The horde decides who attacks and when (horde.js); the blow itself is a hitbox
-  horde.onAttack = (i, kind, phase) => {
-    const x = horde.x[i], y = horde.y[i], uid = horde.uid[i];
+  horde.onAttack = (i, kind, phase, ang) => {
+    const x = horde.x[i], y = horde.y[i], uid = horde.uid[i], own = !!horde.own[i];
     if (phase === 'cancel') { hb.cancelAgent(uid); return; }
-    if (phase === 'bite') { let w = null, bd = 34; for (const q of folk) if (q.down && !q.lugged) { const d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; w = q; } } if (w) as(w, () => eatPlayer(i)); return; }
+    if (phase === 'bite') { let w = null, bd = 34; for (const q of folk) if (q.down && !q.lugged) { const d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; w = q; } } if (w) { const seed = 1 + (Math.random() * 1e9 | 0); if (NET.role) NET.tell('zb', uid, w.nid, seed); as(w, () => eatPlayer(i, seed)); } return; }
     if (phase === 'wind') return;
-    const a = Math.atan2(horde.atkY[i], horde.atkX[i]);
+    const a = own ? Math.atan2(horde.atkY[i], horde.atkX[i]) : ang, mine = {agents: own}, hits = (k, h) => h.ent ? !NET.owned(h.ent) ? false : NET.by(h.ent, () => as(h.ent, () => { const q = zombieHitsPlayer(k, h); if (q && k === 'swipe' && isMad(uid) && NET.owned(pl)) sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05); return q; })) : zombieHitsZombie(k, h, uid);
     if (kind === 1) {
       Snd.play('clawmiss', {x, y, vol: 0.9});
       slashes.push({kind: 'claw', x, y, a, t: 0, life: 0.2, flip: horde.face[i] === 1 ? -1 : 1});
-      hb.spawn({tag: 'swipe', owner: {agent: uid, i, team: horde.team[i] === MAD ? -1 : horde.team[i]}, shape: 'arc', r: 26, half: 0.95, dir: a, life: ATKS[1].live, max: 1, onHit: h => h.ent ? as(h.ent, () => { const q = zombieHitsPlayer('swipe', h); if (q && isMad(uid) && NET.owned(pl)) sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05); return q; }) : zombieHitsZombie('swipe', h, uid)});
+      hb.spawn({tag: 'swipe', owner: {agent: uid, i, team: horde.team[i] === MAD ? -1 : horde.team[i]}, shape: 'arc', r: 26, half: 0.95, dir: a, life: ATKS[1].live, max: 1, ...mine, onHit: h => hits('swipe', h)});
     } else {
       Snd.play('shove', {x, y, vol: 0.8, rate: 0.8});
-      hb.spawn({tag: 'ram', owner: {agent: uid, i, team: horde.team[i] === MAD ? -1 : horde.team[i]}, shape: 'capsule', r: 6, len: 9, fwd: 3, dir: a, life: ATKS[2].live, max: 1, onHit: h => h.ent ? as(h.ent, () => zombieHitsPlayer('ram', h)) : zombieHitsZombie('ram', h, uid)});
+      hb.spawn({tag: 'ram', owner: {agent: uid, i, team: horde.team[i] === MAD ? -1 : horde.team[i]}, shape: 'capsule', r: 6, len: 9, fwd: 3, dir: a, life: ATKS[2].live, max: 1, ...mine, onHit: h => hits('ram', h)});
     }
   };
   /** zombies of different teams tear into each other */
@@ -3666,11 +3710,13 @@
     return true;
   }
   const HIT_PARTS = {swipe: [['torso', 0.36], ['armL', 0.2], ['armR', 0.2], ['head', 0.12], ['legL', 0.06], ['legR', 0.06]], ram: [['head', 0.36], ['torso', 0.36], ['armL', 0.07], ['armR', 0.07], ['legL', 0.07], ['legR', 0.07]]};
+  /** the same dice on every computer */
+  const diceOf = s => () => { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
   /** one zombie tearing a piece out of you while you're on the ground. Armour helps, but not much: they get under it */
-  function eatPlayer(i) {
-    if (!pl.down) return; if (NET.role && !NET.owned(pl)) { NET.hurt(pl, 'e', [horde.uid[i]]); return; }
+  function eatPlayer(i, seed = 1) {
+    if (!pl.down) return; const roll = diceOf(seed);
     const x = horde.x[i], y = horde.y[i], dx = pl.x - x, dy = pl.y - y, d = Math.hypot(dx, dy) || 1, dead = !!pl.down.dead, a = Math.atan2(-dy, -dx);
-    const part = ['torso', 'torso', 'armL', 'armR', 'legL', 'legR', 'head'][(Math.random() * 7) | 0], B = pl.body[part], k = (1 - soakOn(part) * 0.5) * (perkOf(pl) === 'hide' ? 0.7 : 1);
+    const part = ['torso', 'torso', 'armL', 'armR', 'legL', 'legR', 'head'][(roll() * 7) | 0], B = pl.body[part], k = (1 - soakOn(part) * 0.5) * (perkOf(pl) === 'hide' ? 0.7 : 1);
     const juice = dead ? Math.max(0.15, 1 - pl.down.feast / 9) : 1;           // a body runs dry
     Snd.play('gore', {x: pl.x, y: pl.y, vol: dead ? 0.6 : 1, rate: 0.95 + Math.random() * 0.2, merge: 0.12}); Snd.play('bullethitbody', {x: pl.x, y: pl.y, vol: 0.7, rate: 0.8, merge: 0.08});
     gore.spray(pl.x, pl.y, 5, a + (Math.random() - 0.5) * 1.6, dead ? 0.7 * juice : 1.2, 0.8); gore.mist(pl.x, pl.y, 6, dead ? 0.3 * juice : 0.6);
@@ -3681,12 +3727,13 @@
     if (dead) {
       // nobody left to stop them: arms and legs come off
       const left = ['armL', 'armR', 'legL', 'legR'].filter(p => !(prag.miss[0] & (1 << PBIT[p])));
-      if (prag.count && left.length && Math.random() < 0.07) {
-        const p = left[(Math.random() * left.length) | 0], th = Math.random() * Math.PI * 2; prag.miss[0] |= 1 << PBIT[p];
+      if (prag.count && left.length && roll() < 0.07) {
+        const p = left[(roll() * left.length) | 0], th = Math.random() * Math.PI * 2; prag.miss[0] |= 1 << PBIT[p];
         gore.gib({x: pl.x, y: pl.y, z: 6, vx: Math.cos(th) * 60, vy: Math.sin(th) * 45, vz: 90, src: 1, variant: 0, part: PBIT[p], va: (Math.random() - 0.5) * 30}); gore.spray(pl.x, pl.y, 6, th, 1.4);
       }
       return;
     }
+    if (NET.role && !NET.owned(pl)) return;          // (seen and heard by everybody, felt by one)
     pl.cause = 'eaten'; pl.vit.hp = Math.max(0, pl.vit.hp - 5.2 * k); B.hp = Math.max(0, B.hp - 16 * k); cutPart(part, 0.3 * k, 0.05); B.dirt = Math.min(1, B.dirt + 0.12);
     if (plStain >= 0) { const v = (Math.random() * 4) | 0, [px, py] = partPixel(REF.surv, part, v); stains.woundEntity(plStain, v, px, py, 0.8, SIL.surv && SIL.surv[v]); }
     shake(0.2); senses.hurt(0.8, a); pokeHud();
@@ -3696,11 +3743,11 @@
   const armourOn = part => { const p = pl.inv.wear[part === 'head' ? 'head' : part.startsWith('leg') ? 'legs' : 'torso']; return (p ? window.Inv.def(p).armour || 0 : 0) + (part === 'head' && pl.inv.wear.face ? window.Inv.def(pl.inv.wear.face).armour || 0 : 0); };
   /** a zombie's blow lands on you. Returns false if it doesn't count (you were hit a blink ago) */
   function zombieHitsPlayer(kind, h) {
-    if (h.ent !== pl || pl.off() || pl.hitGrace > 0) return false; if (NET.role && !NET.owned(pl)) { const o = h.box && h.box.owner; NET.hurt(pl, 'z', [kind, o ? o.agent : 0, Math.round(h.dx * 1000), Math.round(h.dy * 1000), o && isMad(o.agent) ? 1 : 0]); pl.hitGrace = 0.2; return true; }
+    if (h.ent !== pl || pl.off() || pl.hitGrace > 0) return false; if (NET.role && !NET.owned(pl)) return false;          // (his own computer sees it land, or miss)
     let r = Math.random(), part = 'torso'; for (const [p, w] of HIT_PARTS[kind]) if ((r -= w) <= 0) { part = p; break; }
     const ram = kind === 'ram', G0 = melee.guard(h, ram), cut = G0 ? G0.k : 1, soak = soakOn(part), k = (1 - soak) * cut * (perkOf(pl) === 'hide' ? 0.7 : 1), stopped = !ram && Math.random() < soak, B = pl.body[part];
     const dir = Math.atan2(h.dy, h.dx), z = part === 'head' ? 27 : part.startsWith('leg') ? 7 : 16;
-    pl.hitGrace = 0.26; pokeHud();
+    pl.hitGrace = 0.26; pokeHud(); NET.did('ow', [ram ? 1 : 0, Math.round(dir * 100), z, G0 ? 1 : stopped ? 2 : 0]);
     if (G0) {                                                                    // parried or blocked: a share of it gets through, and nothing else hits you for a moment
       pl.hitGrace = G0.grace; if (stopped && G0.kind !== 'break') return true;
       pl.cause = kind; pl.vit.hp = Math.max(0, pl.vit.hp - (ram ? 12 : 8) * k); B.hp = Math.max(0, B.hp - (ram ? 20 : 14) * k);
@@ -3750,15 +3797,17 @@
   /** a cut that bleeds; deep enough on an arm or a leg, and unlucky, it gets the artery */
   function cutPart(part, amount, artery = 0) {
     const B = pl.body[part]; HP.cut(B, amount * (1 - guardOn(part, 'bleed')));
-    if (artery && LIMBS.includes(part) && !B.art && Math.random() < artery * (1 - guardOn(part, 'artery'))) { B.art = 0.6 + Math.random() * 0.4; Snd.play('gore', {vol: 0.9, rate: 1.15}); gore.spray(pl.x, pl.y, part.startsWith('leg') ? 7 : 15, Math.random() * 6.283, 1.5, 0.9); pokeHud(); return true; } return false;
+    if (artery && LIMBS.includes(part) && !B.art && Math.random() < artery * (1 - guardOn(part, 'artery'))) { B.art = 0.6 + Math.random() * 0.4; bodySnd('gore', 0.9, 1.15); gore.spray(pl.x, pl.y, part.startsWith('leg') ? 7 : 15, Math.random() * 6.283, 1.5, 0.9); pokeHud(); return true; } return false;
   }
+  /** a sound his body makes: whoever is near hears it too */
+  function bodySnd(key, vol, rate = 1) { Snd.play(key, {vol, rate}); if (NET.role) NET.did('bs', [key, vol, rate]); }
   function breakBone(part, k) {
     if (!LIMBS.includes(part) || pl.body[part].frac > 0.7 || Math.random() < guardOn(part, 'frac')) return false; const B = pl.body[part];
-    B.frac = Math.min(1, Math.max(B.frac, 0.5) + 0.4 * k); B.splinted = false; Snd.play('bonebreak', {vol: 1}); senses.hurt(0.5, Math.random() * 6.283); shake(0.2); pokeHud(); return true;
+    B.frac = Math.min(1, Math.max(B.frac, 0.5) + 0.4 * k); B.splinted = false; bodySnd('bonebreak', 1); senses.hurt(0.5, Math.random() * 6.283); shake(0.2); pokeHud(); return true;
   }
   function popJoint(part) {
     if (!LIMBS.includes(part) || pl.body[part].disl || Math.random() < guardOn(part, 'joint')) return false; const B = pl.body[part];
-    B.disl = 1; B.strapped = false; Snd.play('bonebreak', {vol: 0.75, rate: 1.35}); pokeHud(); return true;
+    B.disl = 1; B.strapped = false; bodySnd('bonebreak', 0.75, 1.35); pokeHud(); return true;
   }
   function splinters(part, n = 1) { if (Math.random() < guardOn(part, 'shrap')) return false; const B = pl.body[part]; B.shrap = Math.min(3, B.shrap + n); B.bandaged = false; B.open = Math.max(B.open, 0.35); pokeHud(); return true; }
   function scorch(part, k) { k *= 1 - guardOn(part, 'burn'); if (k < 0.02) return; HP.burnt(pl.body[part], k); if (plStain >= 0 && Math.random() < 0.6) { const [px, py] = partPixel(REF.surv, part, pl.face); stains.splatEntity(plStain, pl.face, px, py, 'scorch', 0.4 + k, SIL.surv && SIL.surv[pl.face]); } }
@@ -3771,12 +3820,12 @@
     const B = pl.body, dead = pl.down && pl.down.dead; let art = 0; for (const p of LIMBS) art = Math.max(art, B[p].art);
     if (art > 0 && (pl.artT = (pl.artT || 0) - dt) <= 0) { pl.artT = 60 / heartRate(pl) * 2; const p = LIMBS.find(q => B[q].art === art); gore.spray(pl.x, pl.y, p.startsWith('leg') ? 6 : 14, Math.random() * 6.283, 0.55 + 0.4 * art, 0.7); }       // in time with the heart
     if (pl.spored > 0.08 && (pl.spT = (pl.spT || 0) - dt) <= 0) { pl.spT = 5; if (plStain >= 0) stains.smearEntity(plStain, 'spore', SIL.surv, {count: 1 + (pl.spored * 5 | 0)}); fx.emit('sporepuff', pl.x, pl.y, {z: 14, count: [1, 2 + pl.spored * 4 | 0]}); }
-    if (pl.regrow > 0 && LIMBS.some(p => B[p].frac > 0) && (pl.rgT = (pl.rgT || 0) - dt) <= 0) { pl.rgT = 0.9 + Math.random() * 1.1; Snd.play('bonebreak', {vol: 0.35, rate: 1.7 + Math.random() * 0.4}); }
+    if (pl.regrow > 0 && LIMBS.some(p => B[p].frac > 0) && (pl.rgT = (pl.rgT || 0) - dt) <= 0) { pl.rgT = 0.9 + Math.random() * 1.1; bodySnd('bonebreak', 0.35, 1.7 + Math.round(Math.random() * 4) / 10); }
     if (B.head.inf > 0.6 && !dead) { pl.spared = 0; if (!pl.down && (pl.faintT = (pl.faintT || 0) - dt) <= 0) { pl.faintT = 5; goCold(9 + 12 * B.head.inf); } }                     // the fever has your head: out cold, and it doesn't stop there
   }
   function sprainPlayer(part, sev) {
     if (Math.random() < guardOn(part, 'joint') || !HP.sprain(pl, part, sev)) return false;
-    Snd.play('sprain', {vol: 1}); pokeHud();
+    bodySnd('sprain', 1); pokeHud();
     return true;
   }
   /** a blow to the head: your ears ring, your sight goes, and for a while you can't trust either */
@@ -3959,7 +4008,7 @@
   function respawn(spot) {
     if (!(pl.down && pl.down.dead)) return; if (fly) setFly(false); watch = null;
     // your old body stays where it fell
-    if (BODIES && pPartsCanvas && prag.count) { const P = prag.parts(0, partBuf); for (const p of window.Ragdolls.ORDER) { const e = P[p]; if (prag.miss[0] & (1 << p)) continue; BODIES.on(e[0], e[1], PC, g => g.drawImage(pPartsCanvas, e[2] * PC, p * PC, PC, PC, Math.round(e[0] - PC / 2), Math.round(e[1] - PC / 2), PC, PC)); } }
+    leaveBody();
     pl.down = null; prag.clear();
     // the start, or the nearest quiet spot to it
     const sx = MAP.spawn[0] * TILE + 8, sy = MAP.spawn[1] * TILE + 8; let best = [sx, sy], bs = -1;
@@ -3970,7 +4019,7 @@
     }
     [pl.x, pl.y] = spot || best;
     reborn();
-    if (plStain >= 0) { stains.freeEntity(plStain); plStain = stains.allocEntity(); stains.pin(plStain); stains.fadeEntity(plStain); stDirtyAll = true; }
+    cleanSkin(pl); if (NET.role) NET.paint(pl, ['new']);
     cam.x = pl.x; cam.y = pl.y - 16; cam.trauma = 0; Snd.play('respawn'); pokeHud(); screenEl.focus();
   }
   /** the test buttons under the game */
@@ -4108,6 +4157,8 @@
   /** test: someone off screen shoots past you a few times (owner 1, so you hear the whiz) */
   // things to do a moment from now, on the game's clock (so they wait while the game is away or paused)
   const laterQ = [];
+  /** still in his hand? (somebody else's things come anew over the network: the number is what counts) */
+  const held = it => !!pl.inv.hand && (pl.inv.hand === it || pl.inv.hand.id === it.id);
   function later(t, fn) { laterQ.push([t, fn, pl]); }
   function runLater(dt) {
     for (let i = laterQ.length - 1; i >= 0; i--) { laterQ[i][0] -= dt; if (laterQ[i][0] <= 0) { const f = laterQ[i][1], w = laterQ[i][2]; laterQ.splice(i, 1); as(w, f); } }
@@ -4404,18 +4455,20 @@
     if (NET.role && u.it) { if (pl === ME && NET.invNow) NET.invNow(); NET.did('us', u.it.id); }
     pl.throwT = -1; pokeHud(); if (ui && ui.open) ui.close();          // using something closes the inventory so you can watch it happen
   }
-  // ---- bringing somebody back. The battery comes out of your bags: the one with the least in it that will do
-  const cellFor = (inv, n) => [...inv.all()].filter(q => window.Inv.def(q).battery && q.charge >= n - 0.001).sort((a, b) => a.charge - b.charge)[0] || null;
-  /** half a battery's worth gone (or all of it); an empty one is thrown away */
-  function drain(inv, n) { const b = cellFor(inv, n); if (!b) return false; b.charge -= n; if (b.charge < 0.03) inv.lose(b); inv.ver++; return true; }
-  const shocksIn = (inv, n) => [...inv.all()].reduce((s, q) => s + (window.Inv.def(q).battery ? Math.floor((q.charge + 0.001) / n) : 0), 0);
+  // ---- bringing somebody back. A battery goes into the thing itself, like into a flashlight; if there's none in it, the fullest one out of your bags
+  const cellFor = (inv, n) => [...inv.all()].filter(q => window.Inv.def(q).battery && q.charge >= n - 0.001).sort((a, b) => b.charge - a.charge)[0] || null;
+  const cellIn = (it, n) => !!it && !!it.cell && it.cell.charge >= n - 0.001;
+  /** makes sure there's one in it with that much left. The old one goes into your bags, or away if it's empty */
+  function feedCell(it, inv, n) { if (cellIn(it, n)) return true; const b = cellFor(inv, n); if (!b) return false; inv.lose(b); const old = it.cell; it.cell = b; if (old && old.charge > 0.03 && inv.add(old)) dropItem(old); inv.ver++; return true; }
   /** why it can't be done now: null if it can, '' if that's plain to see */
-  function reviveNot(who, d) { if (!who || !(who.down && who.down.dead)) return ''; if (who.down.deadT > d.late) return 'Too late for this one'; if (d.needs && pl.inv.count(d.needs) < 1) return 'Needs a ' + window.Inv.DEFS[d.needs].name.toLowerCase(); return cellFor(pl.inv, d.cell2 > 0.9 ? 0.5 : d.cell2) ? null : 'Needs a battery'; }
+  function reviveNot(who, d, it) { if (!who || !(who.down && who.down.dead)) return ''; if (who.down.deadT > d.late) return 'Too late for this one'; if (d.needs && pl.inv.count(d.needs) < 1) return 'Needs a ' + window.Inv.DEFS[d.needs].name.toLowerCase(); const n = d.cell2 > 0.9 ? 0.5 : d.cell2; return cellIn(it, n) || cellFor(pl.inv, n) ? null : 'Needs a battery: drag one onto it'; }
   /** the jolt, whoever feels it */
   function joltOf(who, strong) { const x = who.x, y = who.y; Snd.play('zap', {x, y, vol: 1.1}); flashLight(x, y, 80, 1.4, [0.7, 0.85, 1], 0.08); fx.emit('flashsparks', x, y, {z: 5, count: [10, 14], speed: [20, 90]}); if (who !== pl) as(who, () => { if (prag.count) { liftRag(prag, 0, strong ? 70 : 45); prag.state[0] = 1; } }); shake(0.15); }
   let defibUI = null; function openDefib(who, d, it, place) {
     if (!defibUI) defibUI = window.Defib.create(screenEl, {snd: (k, o) => Snd.play(k, o), closed: () => { if (ME.use && ME.use.panel) ME.use = null; screenEl.focus(); }}); if (pl.use) cancelUse(); letGo(); begin({it, place, d: Object.assign({}, d, {time: 1e9}), part: null, who, held: false, panel: true}); pl.use.dur = 1e9;
-    defibUI.open({name: who.name, time: () => who.down && who.down.deadT || 0, shots: () => shocksIn(ME.inv, 0.5), still: () => !!(ME.use && ME.use.panel) && !ME.down && folk.includes(who) && !!who.down && who.down.dead, fire: (ok, q) => { drain(ME.inv, 0.5); joltOf(who, ok); if (NET.role) NET.did('jo', who.nid); if (ok) as(ME, () => treat(who, Object.assign({}, d, {back: Math.round(26 + 34 * q)}), null)); else Snd.play('beep', {vol: 0.6, rate: 0.6}); pokeHud(); }});
+    const n = d.cell2, its = () => pl === ME && it && [...ME.inv.all()].includes(it) ? it : [...ME.inv.all()].find(q => q.id === it.id);
+    defibUI.open({name: who.name, time: () => who.down && who.down.deadT || 0, shots: () => { const q = its(); return q && q.cell ? Math.floor((q.cell.charge + 0.001) / n) : 0; }, spare: () => !!cellFor(ME.inv, n), put: () => { const q = its(); return !!q && as(ME, () => feedCell(q, ME.inv, n)); }, still: () => !!(ME.use && ME.use.panel) && !ME.down && folk.includes(who) && !!who.down && who.down.dead,
+      fire: (ok, q) => { const u = its(); if (u && u.cell) { u.cell.charge -= n; if (u.cell.charge < 0.03) u.cell = null; ME.inv.ver++; } joltOf(who, ok); if (NET.role) NET.did('jo', who.nid); if (ok) as(ME, () => treat(who, Object.assign({}, d, {back: Math.round(30 + 34 * q)}), null)); pokeHud(); }});
   }
   function startUse(place, held = false, part = null, who = null) {
     if (!who && pl === ME) { const q = pl.inv.get(place); if (q && window.Inv.def(q).revive) who = otherInReach(); }
@@ -4424,7 +4477,7 @@
     if (!usable(it)) return false;
     if (pl.use && pl.use.it === it) return false;
     const d = window.Inv.def(it);
-    if (d.revive) { const no = pl.brain && who && who.down && who.down.dead && !(who.down.deadT > d.late) ? null : reviveNot(who, d); if (no !== null) { Snd.play('uideny'); if (no) ui.toast(no); return false; } if (d.panel && pl === ME) { openDefib(who, d, it, place); return true; } }
+    if (d.revive) { const no = pl.brain && who && who.down && who.down.dead && !(who.down.deadT > d.late) ? null : reviveNot(who, d, it); if (no !== null) { Snd.play('uideny'); if (no) ui.toast(no); return false; } if (d.panel && pl === ME) { openDefib(who, d, it, place); return true; } }
     if (d.part) { part = aimPart(who || pl, d, part); if (!part) { Snd.play('uideny'); return false; } }      // nothing there it could help (or splinters in the way)
     if (pl.use) cancelUse();
     begin({it, place, d, part, who, held}); return true;
@@ -4453,6 +4506,10 @@
     if (u.it && pl.inv.get(u.place) !== u.it) { u.place = findPlace(u.it); if (!u.place) { pl.use = null; return; } }
     if (u.at) { const dx = u.at[0] - pl.x, dy = u.at[1] - pl.y, l = Math.hypot(dx, dy); if (l > window.Build.REACH + 10) { cancelUse(); return; } if (l > 3) { pl.ax = dx / l; pl.ay = dy / l; } }
     u.t += dt;
+    useSounds(u, dt); if (u.t >= u.dur) finishUse();
+  }
+  /** what it looks and sounds like while somebody does it */
+  function useSounds(u, dt) {
     const U = u.U, t = u.t / u.dur;
     if (U.fx) {
       if (U.fxAt !== undefined) { if (!u.fxDone && t >= U.fxAt) { u.fxDone = true; emitUse(U, u.d); } }
@@ -4473,12 +4530,11 @@
       else if (k === 'wash') { Snd.play('scrub', {vol: 1}); u.sndT = 0.42; }
       else if (k === 'drip') { Snd.play(u.t < 0.5 ? 'jab' : 'uitick', {vol: 0.7}); u.sndT = 0.9; }
       else if (k === 'sniff') { Snd.play('pickup', {vol: 0.7, rate: 1.6}); u.sndT = 9; }
-      else if (k === 'aed') { if (t < 0.62) { Snd.play('beep', {x: pl.x, y: pl.y, vol: 0.8, rate: 1 + t * 0.6}); u.sndT = 0.62; } else { Snd.play('charge', {x: pl.x, y: pl.y, vol: 1}); u.sndT = 9; } }
-      else if (k === 'shock' && u.panel) u.sndT = 9; else if (k === 'shock') { if (!u.on) { u.on = true; Snd.play('beep', {vol: 1}); u.sndT = 0.8; } else { Snd.play('charge', {vol: 1}); u.sndT = 9; } }
+      else if (k === 'aed') { if (!u.on) { u.on = true; Snd.play('dfon', {x: pl.x, y: pl.y, vol: 0.9}); u.sndT = 1.1; } else if (t < 0.6) { Snd.play('dfbeat', {x: pl.x, y: pl.y, vol: 0.8}); u.sndT = 0.5; } else { Snd.play('dfcharge', {x: pl.x, y: pl.y, vol: 1}); u.sndT = 9; } }
+      else if (k === 'shock' && u.panel) u.sndT = 9; else if (k === 'shock') { if (!u.on) { u.on = true; Snd.play('dfon', {vol: 0.9}); u.sndT = 0.9; } else { Snd.play('dfcharge', {vol: 1}); u.sndT = 9; } }
       else if (k === 'swallow') { Snd.play('swallow', {vol: 1}); u.sndT = 9; }
       else if (k === 'inject') { if (t < 0.5) u.sndT = u.dur * 0.55 - u.t; else { Snd.play('jab', {vol: 1}); u.sndT = 9; } }
     }
-    if (u.t >= u.dur) finishUse();
   }
   const VIT_NAME = {food: 'hunger', water: 'thirst', hp: 'health'};
   function finishUse() {
@@ -4487,7 +4543,7 @@
     if (u.who || d.fix || d.revive || d.use === 'drip' || d.use === 'bandage') {             // things that work on anybody
       const who = u.who || pl, hx = who.x, hy = who.y;
       if (d.revive && !d.odds) { joltOf(who, true); treat(who, d, null); pokeHud(); return; }          // (an enemy medic: he knows his machine)
-      if (d.odds) { if (reviveNot(who, d) !== null) { Snd.play('uideny'); return; } const b = cellFor(pl.inv, 0.5); pl.inv.lose(b); const ok = Math.random() < d.odds; joltOf(who, ok); if (NET.role) NET.did('jo', who.nid); if (ok) treat(who, d, null); else Snd.play('beep', {vol: 0.6, rate: 0.6}); pokeHud(); return; }
+      if (d.odds) { if (reviveNot(who, d, u.it) !== null) { Snd.play('uideny'); return; } feedCell(u.it, pl.inv, 0.5); u.it.cell = null; pl.inv.ver++; const ok = Math.random() < d.odds; joltOf(who, ok); if (NET.role) NET.did('jo', who.nid); Snd.play(ok ? 'dfgood' : 'dfbad', {vol: 0.9, delay: 0.35}); if (ok) treat(who, d, null); pokeHud(); return; }
       treat(who, d, u.part); if (u.it && !d.keep) spend(); else if (u.it) pl.inv.ver++;
       if (d.use === 'reset' || d.use === 'knock') { Snd.play('bonebreak', {x: hx, y: hy, vol: 1, rate: 1.2}); as(who, () => { senses.hurt(0.6, Math.random() * 6.283); shake(0.25); }); }
       else if (d.use !== 'pull' && d.use !== 'wash') fx.emit('heal', hx, hy, {z: 12});
@@ -5693,20 +5749,41 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
   function doorIn(q) { const d = doorById(q[0]); if (!d) return; const was = d.shut; d.shut = !!q[1]; d.locked = !!q[2]; d.broken = !!q[3]; d.hp = q[4]; d.wear = q[7]; if (was !== d.shut) { if (d.shut) { d.a = d.v = 0; d.rest = 0; } else if (Math.abs(d.a) < 0.1) { d.a = q[5]; d.rest = q[6]; d.v = 0; d.settled = true; } doors._tile(d, false); } }
   const doorsOut = () => ({d: doors.doors.filter(d => !d.D && !d.free).map(doorOut), g: doors.windows.filter(w => !w.glass).map(w => [w.tx, w.ty])}), doorsIn = q => { const was = NET.replay; NET.replay = true; for (const d of q.d) doorIn(d); for (const [x, y] of q.g) { const w = doors.paneAt(x, y); if (w && w.glass) doors.shatter(w); } NET.replay = was; };
   const skyState = () => sky.on.filter(w => !w.ending).map(w => [w.k, Math.round(w.want * 100) / 100, w.over && w.over.area ? w.over.area : 0]);
-  function setEnv(q) { if (q.light !== lightMode) setLightMode(q.light); const keep = new Set(q.sky.map(w => w[0])); for (const w of sky.on) if (!keep.has(w.k)) { w.want = 0; w.ending = true; } for (const [k, v, area] of q.sky) if (sky.kinds[k]) sky.add(k, v, area ? {area} : {}); syncToggles(); }
+  function setEnv(q) { if (q.z) [horde.active, horde.attacks, horde.behaviours, horde.avoidance, horde.sprinters, horde.lively, horde.separation, opts.ragdolls] = q.z.map(Boolean); if (q.light !== lightMode) setLightMode(q.light); const keep = new Set(q.sky.map(w => w[0])); for (const w of sky.on) if (!keep.has(w.k)) { w.want = 0; w.ending = true; } for (const [k, v, area] of q.sky) if (sky.kinds[k]) sky.add(k, v, area ? {area} : {}); syncToggles(); }
   const spawnSpot = () => { const L = placesAt(MAP.spawn[0] * TILE + 8, MAP.spawn[1] * TILE + 8, 24).slice(0, 14); return L.length ? L[(Math.random() * L.length) | 0] : [MAP.spawn[0] * TILE + 8, MAP.spawn[1] * TILE + 8]; };
   /** a shot, a blow somebody else gave whoever this is (pl): the ordinary code, with a bullet made up for it */
   function shotBy(q) { const b = bullets.max - 1, G = GN.DEFS[q[0]] || SPLINTER; bullets.gun[b] = G; bullets.by[b] = folk.find(w => w.nid === q[1]) || null; bullets.owner[b] = 1; bullets.dmg[b] = q[6]; bullets.z[b] = GUN_Z; bullets.dx[b] = q[4] / 1000; bullets.dy[b] = q[5] / 1000; bullets.knock[b] = G.knock || 60; bullets.low[b] = null; bulletHitsPlayer(b, q[2], q[3], q[4] / 1000, q[5] / 1000, q[6]); }
   function struckBy(q, by) { const v = pl, h = {kind: 'ent', ent: v, dx: q[1], dy: q[2], x: q[3], y: q[4], i: -1, box: {owner: {char: by || null}}}; as(by && by._ ? by : ME, () => personHit(v, h, q[5], true)); }
   let WORLD = null; const syncAll = () => NET.bind(WORLD = {ME, folk, horde, rag, items, get pl() { return pl; }, get gun() { return gun; }, get melee() { return melee; }, get prag() { return prag; }, M, Inv: window.Inv, seq: S.seq, as, addPerson, removePerson, gunOf, dress, mySteps, updateGun, aimRay, fireGun, roundReady, startReload, startShove, stepShove, startKick, startUse, findPlace, cancelUse, cancelGunAct, armNade, putBack, tossNade, doorById, doorAct, breakGlass, lampOn, removeItem: e => removeItem(e, true), updateRag: updatePlayerRagdoll,
-    ragdoll: ragdollPlayer, indexOf: uid => hb._index(uid), pane: (x, y) => doors.paneAt(x, y), strikeDoor: (d, o) => doors.strike(d, o), doorState: doorIn, useLooks(dt) { const u = pl.use; if ((u.fxT -= dt) <= 0) { u.fxT = 0.28; if (u.U.fx) emitUse(u.U, u.d); } },
+    ragdoll: ragdollPlayer, indexOf: uid => hb._index(uid), pane: (x, y) => doors.paneAt(x, y), strikeDoor(d, o) { if (o.by === 'zombie' && o.kind === 1) { const l = Math.hypot(o.dx, o.dy) || 1; slashes.push({kind: 'claw', x: o.x - o.dx / l * 13, y: o.y - o.dy / l * 11, a: Math.atan2(o.dy, o.dx), t: 0, life: 0.2, flip: o.dx < 0 ? -1 : 1}); } if (o.by === 'zombie' || o.by === 'kick') o.brace = bracing(d, Math.sign(o.dx * d.px + o.dy * d.py) || 1); return doors.strike(d, o); }, doorState: doorIn, useLooks: dt => { if (pl.use) useSounds(pl.use, dt); },
+    /** dust, skids and bloody footprints of somebody run elsewhere */
+    moveLooks(dt, player) {
+      const sp = Math.hypot(pl.vx, pl.vy), ux = sp ? pl.vx / sp : 0, uy = sp ? pl.vy / sp : 0, dust = (x, y) => groundDust(x, y) || undefined; if (pl.state === 'skid') {
+        if (!pl.skids) { pl.skids = true; pl.emitT = pl.markT = 0; Snd.play('scuff', {vol: 0.8}); } if ((pl.emitT -= dt) <= 0) { pl.emitT = 0.028; const [x, y] = feet(pl.x, pl.y, pl.face, Math.random() < .5 ? 0 : 1); fx.emit('skid', x + ux * 5, y, {dir: Math.atan2(uy, ux), colors: dust(x, y)}); }
+        if ((pl.markT -= dt) <= 0) { pl.markT = 0.022; for (const w of [0, 1]) { const [x, y] = feet(pl.x, pl.y, pl.face, w); fx.emit('skidmark', x, y); } }
+      } else {
+        if (pl.skids) { pl.skids = false; if (sp < 12) fx.emit('stop', pl.x, pl.y, {count: [4, 6], colors: dust(pl.x, pl.y)}); } const run = pl.anim === 'run';
+        if (sp > 3 && (run || pl.anim.startsWith('walk') || pl.anim === 'back')) { const col = pl.anim + pl.frame; if (col !== pl.lastCol && (pl.frame === 0 || pl.frame === (run ? 3 : 4))) { const [x, y] = feet(pl.x, pl.y, pl.face, pl.frame ? 1 : 0); fx.emit(run ? 'rundust' : 'dust', x, y, run ? {dir: Math.atan2(-pl.vy, -pl.vx), colors: dust(x, y)} : {colors: dust(x, y)}); if (run && Math.random() < .5) fx.emit('debris', x, y, {dir: Math.atan2(-pl.vy, -pl.vx)}); } pl.lastCol = col; }
+      }
+      if (player) updateFootprints(dt);
+    },
+    pump() { const it = pl.inv.hand, G = gunOf(it); if (!it || !G || G.feed !== 'tube') return; gun.raise = 1; gun.cycleT = 0; if (gun.act) cancelGunAct(); it.needPump = true; pumpAction(it, G); },
+    goOff(k, x, y) { const n = lives.findIndex(e => e.live.by === pl && e.live.kind === k); if (n >= 0) { const e = lives[n]; lives.splice(n, 1); removeItem(e, true); } later(0, () => NET.world(() => blast(x, y, BM.K[k], k))); },
     lob(q) { const K = BM.K[q[1]], e = spawnItem(window.Inv.make(q[0]), q[2], q[3], {z: 14, vx: q[4], vy: q[5], vz: q[6]}); e.live = {kind: q[1], K, t: 0, fuse: 0, by: pl, pvx: e.vx, pvy: e.vy, snd: 0, trail: true}; lives.push(e); const G = gunOf(pl.inv.hand); gun.flashSeed = (Math.random() * 1e9) | 0; gun.flashA = q[7] / 1000; gun.flashT = FLASH_T; gun.kick = 3; if (G) gunSnd(G.snd.fire); },
     said: (w, b, s, l) => { if (voice) voice.said(w, b, s, l); }, noise(w, loud) { const r = 70 + 620 * loud * loud; if (w.hid || w.lugged) return; const call = (x, y, k) => { if (horde.count) horde.call(w, x, y, k); for (const q of squads.values()) if (q.men.length) q.voice(w, x, y, k); }; call(w.x, w.y, roofIn && roofIn[Math.floor(w.y / TILE) * MW + Math.floor(w.x / TILE)] ? r * 0.65 : r); w.noiseT = performance.now() + 2500; if (w.inv.hand && w.inv.hand.key === 'walkie') airNoise(w); }, airNoise: w => airNoise(w), air: (w, b) => voice ? voice.air(w, b) : 0, workIds: n => { works.seq = n; }, worksOut: WK.out, worksIn: q => WK.into(q), work: (k, a) => { if (WK[k]) WK[k](...a); }, boxFind, boxesOut, boxesIn: L => { for (const [k, S] of L) { const p = boxFind(k); if (!p || !p.slots) continue; for (let i = 0; i < p.slots.length; i++) p.slots[i] = S[i] || null; } }, treated: (d, part) => treated(d, part), lug: w => pickUpBody(w, true), putDown: g => putDownBody(g), throwOff: (v, c) => { if (pl.lug) throwBody(pl.lug, c, v); }, eyeAt: () => fly || watching() ? [cam.x, cam.y] : null, jolt: id => { const w = folk.find(q => q.nid === id); if (w) joltOf(w, true); }, blastSoon: (k, x, y) => later(0, () => NET.world(() => blast(x, y, BM.K[k], k))),
-    quiet() { SND.muted = true; fx.emit = () => {}; for (const k of ['spray', 'mist', 'chunks', 'drip', 'pool', 'gib', 'drop']) gore[k] = () => {}; casings.spawn = () => {}; }, zombieHits: (k, h) => as(ME, () => zombieHitsPlayer(k, h)), eat: i => as(ME, () => eatPlayer(i)), sporeIn: () => sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05), shotBy, struckBy, bounce: q => bounceOff(pl, q[0], q[1], q[2]), fell: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b),
+    quiet() { SND.muted = true; fx.emit = () => {}; for (const k of ['spray', 'mist', 'chunks', 'drip', 'pool', 'gib', 'drop']) gore[k] = () => {}; casings.spawn = () => {}; }, sporeIn: () => sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05), shotBy, struckBy, bounce: q => bounceOff(pl, q[0], q[1], q[2]), fell: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b),
     woundLooks(i, hx, hy, p, part) { NET.replay = true; try { woundZombie(i, hx, hy, p, part || null); } finally { NET.replay = false; } }, severLooks(i, k) { const p = Object.keys(PBIT).find(q => PBIT[q] === k); if (p) { NET.replay = true; try { severZombie(i, p, horde.x[i], horde.y[i] - 4); } finally { NET.replay = false; } } }, deathLooks(a) { gore.pool(a[0], a[1], 0.8, 0.35); Snd.play('gore', {x: a[0], y: a[1], vol: 0.7, merge: 0.1}); },
-    fellLooks: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, 0), lieAt(uid, x, y, dt) { for (let r = 0; r < rag.count; r++) if (rag.tag[r] === uid) { const p = r * 8, dx = x - rag.x[p + 3], dy = y - rag.y[p + 3], d = Math.hypot(dx, dy); if (d < 1.5) return; const k = d > 160 ? 1 : 1 - Math.exp(-dt * 7); for (let q = p; q < p + 8; q++) { rag.x[q] += dx * k; rag.px[q] += dx * k; rag.y[q] += dy * k; rag.py[q] += dy * k; } return; } }, riseLooks(i) { const uid = horde.uid[i]; for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); horde.down[i] = 0; }, lie(uid) { for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); }, apart: (d, x, y, P) => inPieces([d], x, y, P),
-    attackLooks(i, k) { const x = horde.x[i], y = horde.y[i], F = [[0, 1], [-1, 0], [1, 0], [0, -1]][horde.face[i]] || [0, 1], a = Math.atan2(F[1], F[0]); if (k === 1) { Snd.play('clawmiss', {x, y, vol: 0.9}); slashes.push({kind: 'claw', x, y, a, t: 0, life: 0.2, flip: horde.face[i] === 1 ? -1 : 1}); } else if (k === 2) Snd.play('shove', {x, y, vol: 0.8, rate: 0.8}); },
-    kitOf: i => { const K = tikiArmour(i); return K && [K.set, K.hp]; }, kitIn: (uid, q) => tikiKit.set(uid, {set: q[0], hp: q[1], key: ''}), itemOut, itemIn, itemsOut: () => items.filter(e => !e.live).map(e => { if (e.nid === undefined) { e.nid = NET.itemId(); e.told = true; } return itemOut(e); }), itemsIn: L => { items.length = 0; for (const q of L) itemIn(q); }, doorOut, doorsOut, doorsIn, light: () => lightMode, skyState, setEnv, paused: () => aiOff,
+    fellLooks: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b || 0), lieAt(uid, x, y, dt) { for (let r = 0; r < rag.count; r++) if (rag.tag[r] === uid) { const p = r * 8, dx = x - rag.x[p + 3], dy = y - rag.y[p + 3], d = Math.hypot(dx, dy); if (d < 1.5) return; const k = d > 160 ? 1 : 1 - Math.exp(-dt * 7); for (let q = p; q < p + 8; q++) { rag.x[q] += dx * k; rag.px[q] += dx * k; rag.y[q] += dy * k; rag.py[q] += dy * k; } return; } }, riseLooks(i) { const uid = horde.uid[i]; for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); horde.down[i] = 0; const x = horde.x[i], y = horde.y[i]; fx.emit('stop', x, y, {count: [3, 5], colors: groundDust(x, y) || undefined}); Snd.play('scuff', {x, y, vol: 0.6}); }, lie(uid) { for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); }, apart: (d, x, y, P) => inPieces([d], x, y, P),
+    attackLooks(i, k, ang) { horde.atkX[i] = Math.cos(ang); horde.atkY[i] = Math.sin(ang); horde.onAttack(i, k, 'live', ang); }, bite: (uid, w, seed) => { const i = hb._index(uid); if (i >= 0 && w.down) as(w, () => eatPlayer(i, seed)); },
+    /** the wounds one already had when it came into view */
+    scarred(i, L) { const slot = zombieStain(i); if (slot < 0) return; for (const [dx, dy, p, part] of L) { const v = M.dirOf(dx, dy), [px, py] = partPixel(REF.zomb, part || 'torso', v); stains.woundEntity(slot, v, px, py, p, SIL.zomb && SIL.zomb[v]); } },
+    zedRules: () => [horde.active, horde.attacks, horde.behaviours, horde.avoidance, horde.sprinters, horde.lively, horde.separation, opts.ragdolls].map(v => v ? 1 : 0), slamLooks(i, nx, ny, into) { horde.slams.push([horde.uid[i], into, nx, ny, 'shove']); settleSlams(true); },
+    paint: paintOn, cleanSkin, leaveBody, bodySnd: ([k, vol, rate]) => Snd.play(k, {vol, rate}),
+    /** how somebody else bleeds and limps */
+    bodyLooks(dt, bl, art, limp) { pl.limpY = limp ? 1 : 0; const dead = pl.down && pl.down.dead; if (bl > 0 && !dead && Math.random() < dt * bl * 4) gore.drip(pl.x, pl.y, 6 + Math.random() * 14); if (art > 0 && (pl.artT = (pl.artT || 0) - dt) <= 0) { pl.artT = 60 / heartRate(pl) * 2; gore.spray(pl.x, pl.y, 6 + Math.random() * 8, Math.random() * 6.283, 0.55 + 0.4 * art, 0.7); } }, artOf: w => Math.max(...LIMBS.map(p => w.body[p].art || 0)), missOf: w => as(w, () => prag.count ? prag.miss[0] : 0), missIn(w, m) { as(w, () => { if (prag.count) prag.miss[0] |= m; }); },
+    /** somebody else is hit by a zombie: what you see and hear of it */
+    owLooks([ram, dir, z, how]) { dir /= 100; const x = pl.x, y = pl.y; if (how === 1) return; if (how === 2) { Snd.play('dropsoft', {vol: 1}); fx.emit('fibres', x - Math.cos(dir) * 4, y, {z, count: [3, 5]}); return; } Snd.play('bullethitbody', {vol: 1}); Snd.play('gore', {vol: ram ? 0.8 : 0.55, dur: 0.9}); if (ram) { Snd.play('maskbonk', {vol: 1}); fx.emit('splinter', x, y - 18); fx.emit('bump', x - Math.cos(dir) * 5, y - 16, {count: [5, 8]}); } gore.spray(x, y, z, dir, 0.5, 0.7); },
+    kitOf: i => { const K = tikiArmour(i); return K && [K.set, K.hp]; }, kitIn(uid, q) { const was = tikiKit.get(uid), i = hb._index(uid), K = {set: q[0], hp: q[1], key: ''}; if (was && i >= 0) for (const p of WORN) if (was.hp[p] && !K.hp[p]) tikiDrop(i, was, p); if (WORN.some(p => K.hp[p])) tikiKit.set(uid, K); else { tikiKit.delete(uid); if (i >= 0) horde.arm[i] = 0; } }, itemOut, itemIn, itemsOut: () => items.filter(e => !e.live).map(e => { if (e.nid === undefined) { e.nid = NET.itemId(); e.told = true; } return itemOut(e); }), itemsIn: L => { items.length = 0; for (const q of L) itemIn(q); }, doorOut, doorsOut, doorsIn, light: () => lightMode, skyState, setEnv, paused: () => aiOff,
     mapNow: () => ({kind: mapAsk[0], size: mapAsk[1], style: mapAsk[2], decor: mapAsk[3], seed: MAP.seed}), decor: n => { decorAmount = Number.isFinite(n) ? n : 100; }, goMap(q) { decorAmount = Number.isFinite(q.decor) ? q.decor : 100; loadMap(q.kind, q.size, q.seed, q.style); syncToggles(); }, spawnPoint: spawnSpot, lookAtMe() { cam.x = ME.x; cam.y = ME.y - 16; ME.vx = ME.vy = 0; pokeHud(); }, healTo(o) { ME.vit.hp = o.hp || 100; ME.vit.food = o.food; ME.vit.water = o.water; }, gunAim: () => gunOf(ME.inv.hand) ? gun.aim : mouse.inside ? [camLeft() + mouse.x, camTop() + mouse.y + 14] : [ME.x + ME.ax * 60, ME.y + ME.ay * 60],
     respawn(at) { if (gone()) as(ME, () => respawn(at)); }, conSay: t => { if (con && t) con.say(t); }, runHere: t => con.exec(t), aimed, isAbout: n => ABOUT.has(n), runFor: t => { const m = /^\s*(\S+)/.exec(t); return m && ABOUT.has(m[1].toLowerCase()) ? as(ME, () => con.exec(t)) : ''; }, get con() { return con; }, placesAt, home: () => { setFly(false); if (mm) mm.open(); }, zedsOut: () => { const L = []; for (let i = 0; i < horde.count; i++) if (horde.alive[i]) L.push([Math.round(horde.x[i]), Math.round(horde.y[i]), horde.variant[i], horde.arm[i] ? 1 : 0, horde.team[i]]); return L; }, zedsIn: L => { for (const q of L) { horde.newTeam = q[4] || 1; const i = horde.spawnAt(q[0], q[1]); if (i >= 0) { horde.variant[i] = q[2]; horde.arm[i] = q[3]; } } horde.newTeam = 1; }, anywhere: () => { for (let k = 0; k < 40; k++) { const tx = 2 + Math.floor(Math.random() * (MW - 4)), ty = 2 + Math.floor(Math.random() * (MH - 4)); if (!at(tx, ty) && Math.hypot(tx - MAP.spawn[0], ty - MAP.spawn[1]) > 28) return [tx * TILE + 8, ty * TILE + 8]; } return null; }, clearAll, toWorld: (x, y) => [x * TILE + 8, y * TILE + 8], dropFromInv(id) { const p = [...ME.inv.all()].find(q => q.id === id); if (p) { const at = as(ME, () => findPlace(p)); if (at) { ME.inv._put(at, null); ME.inv.ver++; } } }, clearLooks() { gore.clear(); fireOut(); boom.clear(); bullets.clear(); casings.clear(); hb.clear(); rag.clear(); lives.length = slashes.length = 0; }});
 
@@ -6134,7 +6211,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     let last = performance.now(), warmT = 0;
     /** the server's frame: everything that happens in the world, nothing to look at or listen to */
     worldFrame = dt => {
-      updateDoors(dt); sky.update(dt, camSeen[0], camSeen[1]); windStep(dt); fx.clear(); if (horde.count) { horde.update(dt, chased()); horde.events.length = 0; settleSlams(); } else if (folk.length > 1 && (warmT -= dt) <= 0) { warmT = 0.4; horde.warm(chased()); }
+      updateDoors(dt); sky.update(dt, camSeen[0], camSeen[1]); windStep(dt); fx.clear(); NET.follow(dt); if (horde.count) { NET.zed(() => { horde.update(dt, chased()); settleSlams(); }); horde.events.length = 0; } else if (folk.length > 1 && (warmT -= dt) <= 0) { warmT = 0.4; horde.warm(chased()); }
       works.update(dt); hb.update(dt); slashes.length = 0; rag.update(dt); updateDowned(dt); runLater(dt); updateBullets(dt); updateItems(dt); updateNades(dt); updateOthers(dt); holdBodies(dt); newThings(); NET.step(dt);
     };
     function loop(now) {
@@ -6144,25 +6221,11 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       while (dt > 0) { const h = Math.min(dt, 1 / 120); if (!pl.down) updatePlayer(h); fx.update(h); updateCamera(h); dt -= h; }
       const guest = NET.role === 'client', theirs = f => guest ? NET.world(f) : f();          // (somewhere else decides what the world does: here it's only shown)
       theirs(() => windStep(frameDt)); lap('doors'); theirs(() => updateDoors(frameDt));
-      if (guest) { lap('zombies'); NET.follow(frameDt); const [bx, by] = horde.count && !(melee.m.act && melee.m.act.ghost && melee.m.act.t < melee.m.act.live + 0.05) ? horde.collideBody(pl, 6) : [0, 0]; if (bx || by) move(pl, bx, by); }
+      if (guest) { lap('zombies'); NET.follow(frameDt); if (horde.count) NET.zed(() => { horde.update(frameDt, chased()); settleSlams(); }); else if ((warmT -= frameDt) <= 0) { warmT = 0.4; horde.warm(chased()); } zombieDust(); const [bx, by] = horde.count && !(melee.m.act && melee.m.act.ghost && melee.m.act.t < melee.m.act.live + 0.05) ? horde.collideBody(pl, 6) : [0, 0]; if (bx || by) move(pl, bx, by); }
       else if (!horde.count && mode !== 'horde' && (warmT -= frameDt) <= 0) { warmT = 0.4; horde.warm(chased()); }          // (the first zombie to turn up knows the way already)
       if (!guest && (mode === 'horde' || horde.count)) {
         lap('zombies'); horde.update(frameDt, chased());
-        const ev = horde.events, cl = cam.x - VW / 2 - 30, cr = cam.x + VW / 2 + 30, ct = cam.y - VH / 2 - 30, cb = cam.y + VH / 2 + 50;
-        for (let k = 0; k < ev.length; k++) {
-          const [type, ex, ey, dx, dy] = ev[k];
-          if (ex < cl || ex > cr || ey < ct || ey > cb) continue;
-          const col = groundDust(ex, ey) || undefined;
-          if (type === 'slide' || type === 'heels') {                        // shoved, heels dug in: dust thrown up ahead, two dark lines behind
-            fx.emit('skid', ex + dx * 4, ey, {count: type === 'heels' ? [5, 8] : [1, 3], dir: Math.atan2(dy, dx), colors: col});
-            for (const w of [-2.5, 2.5]) fx.emit('skidmark', ex + w - dx * 2, ey - dy);
-            if (type === 'heels') Snd.play('scuff', {x: ex, y: ey, vol: 1, merge: 0.05});
-          }
-          else if (type === 'knock') { fx.emit('bump', ex, ey - 12, {count: [2, 4]}); Snd.play('shovehit', {x: ex, y: ey, vol: 0.55, rate: 1.15, merge: 0.04}); }
-          else if (type === 'brake') fx.emit('skid', ex, ey, {count: [3, 5], dir: Math.atan2(dy, dx), colors: col});
-          else fx.emit('pushoff', ex, ey, {count: [3, 5], dir: Math.atan2(-dy, -dx), colors: col});
-        }
-        ev.length = 0;
+        zombieDust();
         settleSlams();
         const [bx, by] = melee.m.act && melee.m.act.ghost && melee.m.act.t < melee.m.act.live + 0.05 ? [0, 0] : horde.collideBody(pl, 6);
         if (bx || by) move(pl, bx, by);

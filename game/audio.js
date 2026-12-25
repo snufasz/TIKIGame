@@ -297,7 +297,7 @@
       if (!s) return key;
       if (s.length === 1) return s[0];
       let k;
-      do k = s[Math.floor(Math.random() * s.length)]; while (k === this.lastPick[key]);
+      let n = 0; do k = s[Math.floor(Math.random() * s.length)]; while (k === this.lastPick[key] && ++n < 9);
       return (this.lastPick[key] = k);
     }
     has(key) { return !!(this.buf[key] || this.sets[key]); }

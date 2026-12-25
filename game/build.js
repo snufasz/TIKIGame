@@ -224,7 +224,7 @@
   /** things some traps do without anybody on them */
   Works.prototype._run = {
     decoy(p, dt) { const C = this.C; if (p.st !== 'on') return; p.left -= dt; if ((p.sT = (p.sT || 0) - dt) <= 0) { p.sT = rnd(0.9, 1.5); C.snd('static', {x: p.x, y: p.y, vol: 1, rate: rnd(0.8, 1.3)}); if (R() < 0.4) C.snd('beep', {x: p.x, y: p.y, vol: 0.5, rate: rnd(0.7, 1.2), delay: 0.3}); } if (p.left <= 0) { p.st = 'flat'; C.snd('lampclick', {x: p.x, y: p.y, vol: 0.8}); }
-      if ((p.hitT = (p.hitT || 0) - dt) <= 0) { p.hitT = 0.3; const H = C.horde; this.feet(p.x - 24, p.y - 20, p.x + 24, p.y + 18, v => { if (v.uid && !(C.guest && C.guest()) && H.attacks && !H.dAtk[v.i] && H.dCd[v.i] <= 0 && !H.atk[v.i] && !(H.stunT[v.i] > 0)) H._startDoor(v.i, p); }); } },
+      if ((p.hitT = (p.hitT || 0) - dt) <= 0) { p.hitT = 0.3; const H = C.horde; this.feet(p.x - 24, p.y - 20, p.x + 24, p.y + 18, v => { if (v.uid && (!C.mine || C.mine(v)) && H.attacks && !H.dAtk[v.i] && H.dCd[v.i] <= 0 && !H.atk[v.i] && !(H.stunT[v.i] > 0)) H._startDoor(v.i, p); }); } },
     shelltrap(p) {
       if (p.st !== 'set' || (p.look = (p.look || 0) + 1) % 2) return; const C = this.C, c = Math.cos(p.dir), s = Math.sin(p.dir), L = 78, ax = p.x + c * 12, ay = p.y + s * 8, bx = p.x + c * L, by = p.y + s * L; let hit = null;
       this.feet(Math.min(ax, bx) - 6, Math.min(ay, by) - 5, Math.max(ax, bx) + 6, Math.max(ay, by) + 5, v => { const d = (v.x - p.x) * c + (v.y - p.y) * s; if (d > 8 && (!hit || d < hit.d) && (!C.mine || C.mine(v)) && !(v.w && v.w.wary && v.w.wary.has(p.id)) && C.open(p.x + c * 9, p.y + s * 9, v.x, v.y)) hit = {d, v}; }); if (hit) this.trip(p, hit.v);

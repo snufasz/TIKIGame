@@ -483,8 +483,8 @@
           if (loose > 0) acts.push(['LOAD ROUNDS', '', () => { const n = I.loadMag(it); snd(n ? 'rounds' : 'uideny'); }]);
           acts.push(['UNLOAD', '', () => { const had = it.rounds; if (had) snd('rounds'); const rest = I.unloadMag(it); if (rest) api.drop(rest); }]);
         }
-        if (d.cell && it.cell) acts.push(['TAKE OUT BATTERY', '', () => { const c = it.cell; it.cell = null; it.lit = false; I.ver++; if (I.add(c)) api.drop(c); }]);
-        if (d.cell && !it.cell) { const bp = I.find(x => Inv.DEFS[x.key].battery && x.charge > 0); if (bp) acts.push(['PUT IN BATTERY', '', () => { it.cell = I.take(bp); I.ver++; }]); }
+        if (d.cell && it.cell) acts.push(['TAKE OUT BATTERY', '', () => { const c = it.cell; it.cell = null; it.lit = false; I.ver++; if (I.add(c)) api.drop(c); if (Inv.onCell) Inv.onCell(); }]);
+        if (d.cell && !it.cell) { const bp = I.find(x => Inv.DEFS[x.key].battery && x.charge > 0); if (bp) acts.push(['PUT IN BATTERY', '', () => { it.cell = I.take(bp); I.ver++; if (Inv.onCell) Inv.onCell(); }]); }
         if (d.gun && it.mag) acts.push(['TAKE OUT MAG', '', () => { const m = it.mag; it.mag = null; I.ver++; if (I.add(m)) api.drop(m); }]);
         if (d.shell && p.k !== 'hand' && I.hand && I.hand.tubes) acts.unshift(['LOAD INTO THE LAUNCHER', '', () => { if (I.move(p, {k: 'hand'})) snd('uideny'); }]);
         if (d.att && p.k !== 'hand' && I.hand && !AC.why(I.hand, it.key)) acts.unshift(['PUT ON THE GUN', '', () => { const r = I.move(p, {k: 'hand'}); if (r) snd('uideny'); else snd('uiplace', it); }]);

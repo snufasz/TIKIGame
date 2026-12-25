@@ -47,6 +47,8 @@
   };
   // being shoved: thrown (feet off the ground), then heels in, braking against the slide, then a moment to recover
   const SHOVE_AIR = 0.11, SHOVE_BRAKE = 430, SHOVE_REC = 0.32, SLAM_SPEED = 72, SLAM_SHOW = 0.3;
+  /** sliding to a stop at a rate of k a second: how far that is in dt, whatever the frame rate (so a push goes equally far on every computer), as a share of v * dt at the end of it */
+  const slid = (k, dt) => { const q = Math.pow(k, dt); return dt > 1e-6 ? (1 - q) / (-Math.log(k) * dt * q) : 1; };
   const ROLE = {CHASER: 0, FLANKER: 1, CUTTER: 2, PREDICTOR: 3, LUNGER: 4};
   const ROLE_NAMES = ['chaser', 'flanker', 'cutter', 'predictor', 'lunger'];
   const ROLE_MIX = [0.42, 0.2, 0.12, 0.14, 0.12];
@@ -110,6 +112,7 @@
       this.slams = [];                                    // [uid, speed, nx, ny, how] bodies that hit a wall this step
       this.armBits = 0;                                   // (set by the game) both arms gone = no claw swipe
       this.nAtk = [0, 0, 0, 0];
+      this.own = new Uint8Array(n).fill(1);               // 0: another computer does its thinking (sync.js): it's moved from outside, and in the way like any other
       // at a door: which attack (1 claws, 2 running into it), its clock, which door, the wait before the next, the way it faces
       this.dAtk = new Uint8Array(n); this.dT = F32(); this.dId = new Int16Array(n); this.dCd = F32(); this.dX = F32(); this.dY = F32();
       this.mireT = F32(); this.mireK = F32();                // wading through wire, or with a bad leg: seconds left, and how fast it still goes (0..1)
@@ -401,7 +404,15 @@
         this.react[i] = role === ROLE.CHASER ? 0 : 0.08 + Math.random() * 0.32;
         this.wobPh[i] = Math.random() * Math.PI * 2; this.wobF[i] = 1.1 + Math.random() * 1.8; this.wobA[i] = 0.1 + Math.random() * 0.26;
         { const a = Math.random() * Math.PI * 2; this.hX[i] = Math.cos(a); this.hY[i] = Math.sin(a); } this.fX[i] = 0; this.fY[i] = 1; this.gait[i] = 0.86 + Math.random() * 0.28;
+        this.own[i] = 1; this.nature(i);
       }
+    }
+    /** what kind of one it is, for good: comes from its number, so it's the same one on every computer */
+    nature(i) {
+      let s = (this.uid[i] * 2654435761) >>> 0; const r = () => { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, pick1 = L => { let q = r(); for (const [v, w] of L) if ((q -= w) <= 0) return v; return L[L.length - 1][0]; };
+      r(); this.spd[i] = pick1(SPEED_MODS); let q = r(), role = 0; for (let k = 0; k < ROLE_MIX.length; k++) if ((q -= ROLE_MIX[k]) <= 0) { role = k; break; }
+      this.role[i] = role; this.slot[i] = r() * Math.PI * 2; this.side[i] = r() < .5 ? -1 : 1; this.sprinter[i] = r() < SPRINTER_SHARE ? 1 : 0; this.spRange[i] = 180 + r() * 340; this.spStart[i] = 0.45 + r() * 0.5; this.spRate[i] = 0.7 + r() * 0.6;
+      this.react[i] = role === ROLE.CHASER ? 0 : 0.08 + r() * 0.32; this.wobPh[i] = r() * Math.PI * 2; this.wobF[i] = 1.1 + r() * 1.8; this.wobA[i] = 0.1 + r() * 0.26; this.gait[i] = 0.86 + r() * 0.28;
     }
 
     _remove(i) {            // swap-remove: keep live agents packed
@@ -415,7 +426,7 @@
         this.stamina, this.slowT, this.reroute, this.sprinter, this.sprinting, this.braking, this.stX, this.stY, this.qf,
         this.react, this.wobPh, this.wobF, this.wobA, this.hX, this.hY, this.gait, this.fX, this.fY,
         this.spRange, this.spStart, this.spStop, this.spRate, this.urgeT, this.miss, this.bleed, this.spurt, this.hp, this.stunT, this.stunCd,
-        this.gasT, this.madT, this.mad0, this.madCd, this.home, this.uid, this.team, this.zf, this.zfU, this.vsZ, this.dAtk, this.dT, this.dId, this.dCd, this.dX, this.dY, this.atk, this.atkT, this.atkCd, this.atkX, this.atkY, this.atkLive, this.mireT, this.mireK, this.shv, this.shvT, this.slamT, this.full, this.wanA, this.wanT, this.down, this.downCd, this.jolt]) a[i] = a[j];
+        this.gasT, this.madT, this.mad0, this.madCd, this.home, this.uid, this.team, this.zf, this.zfU, this.vsZ, this.dAtk, this.dT, this.dId, this.dCd, this.dX, this.dY, this.atk, this.atkT, this.atkCd, this.atkX, this.atkY, this.atkLive, this.mireT, this.mireK, this.shv, this.shvT, this.slamT, this.full, this.wanA, this.wanT, this.down, this.downCd, this.jolt, this.own, this.callT]) a[i] = a[j];
     }
 
     _rebuildHash() {
@@ -549,7 +560,7 @@
       const {vx, vy, x, y} = this;
       this.shvT[i] += dt; this.animT[i] += dt;
       if (this.slamT[i] > 0) this.slamT[i] -= dt;
-      let v = Math.hypot(vx[i], vy[i]); const ux = v ? vx[i] / v : 0, uy = v ? vy[i] / v : 0, st = this.shv[i];
+      let v = Math.hypot(vx[i], vy[i]); const v0 = v, ux = v ? vx[i] / v : 0, uy = v ? vy[i] / v : 0, st = this.shv[i];
       if (st === 1) { v = Math.max(0, v - 60 * dt); if (this.shvT[i] > SHOVE_AIR) { this.shv[i] = 2; this.events.push(['heels', x[i], y[i], ux, uy]); } }
       else if (st === 2) {
         v = Math.max(0, v - SHOVE_BRAKE * dt);
@@ -558,7 +569,7 @@
       } else { v = 0; if (this.shvT[i] > SHOVE_REC) { this.shv[i] = 0; this.anim[i] = this.stunT[i] > 0 ? A.STUN : A.IDLE; this.animT[i] = 0; return; } }
       vx[i] = ux * v; vy[i] = uy * v;
       if (!v) return;
-      x[i] += vx[i] * dt; y[i] += vy[i] * dt;
+      x[i] += ux * (v + v0) / 2 * dt; y[i] += uy * (v + v0) / 2 * dt;
       if (this._slammed(i, 'shove')) return;
       // into the ones behind it: they go too, a bit slower, and take some of its speed
       if (v > 66) {
@@ -575,6 +586,17 @@
           }
         }
       }
+    }
+    /** the part of a zombie's life that needs no thinking: shoved, slammed, dazed, knocked back. On a player's own screen, where the server does the thinking,
+     *  what he does to one is played out with this at once, by exactly the rules the server goes by. False: nothing (more) of the kind */
+    coast(i, dt) {
+      const {vx, vy, x, y} = this; if (this.shv[i]) { this._shoveStep(i, dt); return true; }
+      if (this.stunT[i] > 0) {
+        this.stunT[i] -= dt; this.animT[i] += dt; const k = Math.pow(0.004, dt), d = dt * slid(0.004, dt); vx[i] *= k; vy[i] *= k; x[i] += vx[i] * d; y[i] += vy[i] * d; this._walls(i);
+        if (this.stunT[i] <= 0) { this.stunT[i] = 0; this.anim[i] = A.IDLE; this.animT[i] = 0; } else if (this.slamT[i] > 0) { this.slamT[i] -= dt; this.anim[i] = A.SLAM; if (this.slamT[i] <= 0) this.animT[i] = 0; } else this.anim[i] = A.STUN; return true;
+      }
+      if (this.anim[i] === A.HIT) { this.animT[i] += dt; const k = Math.pow(0.03, dt); vx[i] *= k; vy[i] *= k; const v = Math.hypot(vx[i], vy[i]); if (v > 170) { vx[i] *= 170 / v; vy[i] *= 170 / v; } const d = dt * slid(0.03, dt); x[i] += vx[i] * d; y[i] += vy[i] * d; this._walls(i); if (this.animT[i] < 0.28) return true; this.anim[i] = A.IDLE; this.animT[i] = 0; }
+      vx[i] = vy[i] = 0; return false;
     }
     /** walls for a body moving fast: pushes it out, and if it went in hard, that's a slam (reported in `slams`) */
     _slammed(i, how) {
@@ -720,6 +742,7 @@
           x[i] += vx[i] * dt; y[i] += vy[i] * dt;
           continue;
         }
+        if (!this.own[i]) { if (this.jolt[i] > 0) this.jolt[i] -= dt; continue; }
         roles[this.role[i]]++;
         if (this.gasT[i] > 0) this.gasT[i] = Math.max(0, this.gasT[i] - dt * 0.2); if (this.madCd[i] > 0) this.madCd[i] -= dt; if (this.madT[i] > 0 && (this.madT[i] -= dt) <= 0) this._sober(i);
         if (this.jolt[i] > 0) this.jolt[i] -= dt;
@@ -729,8 +752,8 @@
         if (!this.active) { if (this.atk[i]) this._dropAttack(i); if (this.stunT[i] <= 0) { this.anim[i] = A.IDLE; continue; } }
         if (this.stunT[i] > 0) {                 // dazed: no steering, no attacking; just slides to a stop from the hit
           this.stunT[i] -= dt; this.animT[i] += dt;
-          const kk = Math.pow(0.004, dt); vx[i] *= kk; vy[i] *= kk;
-          x[i] += vx[i] * dt; y[i] += vy[i] * dt; this._walls(i);
+          const kk = Math.pow(0.004, dt), ds = dt * slid(0.004, dt); vx[i] *= kk; vy[i] *= kk;
+          x[i] += vx[i] * ds; y[i] += vy[i] * ds; this._walls(i);
           this.lungeT[i] = 0; this.sprinting[i] = 0; this.braking[i] = 0; this.slowT[i] = 0;
           if (this.stunT[i] <= 0) { this.stunT[i] = 0; this.stunCd[i] = STUN_IMMUNE; this.anim[i] = A.IDLE; this.animT[i] = 0; }
           else if (this.slamT[i] > 0) { this.slamT[i] -= dt; this.anim[i] = A.SLAM; if (this.slamT[i] <= 0) this.animT[i] = 0; }
@@ -961,7 +984,7 @@
           const dl = Math.hypot(dvx, dvy), mx = (has ? (fast ? M.accelRun : M.accelWalk) : (vs0 > M.walk + 8 ? M.runFriction : M.friction)) * step;
           if (dl > mx) { dvx *= mx / dl; dvy *= mx / dl; }
           vx[i] += dvx; vy[i] += dvy;
-        } else { const k = Math.pow(0.03, step); vx[i] *= k; vy[i] *= k; }
+        } else { const k = Math.pow(0.03, step), q = slid(0.03, step) - 1; vx[i] *= k; vy[i] *= k; x[i] += vx[i] * step * q; y[i] += vy[i] * step * q; }
         if (this.mireT[i] > 0) { this.mireT[i] -= step; const m = Math.hypot(vx[i], vy[i]), cap = base * this.mireK[i]; if (m > cap) { vx[i] *= cap / m; vy[i] *= cap / m; } if (this.sprinting[i]) this.sprinting[i] = 0; }
         const vs = Math.hypot(vx[i], vy[i]);
         if (vs > 170) { vx[i] *= 170 / vs; vy[i] *= 170 / vs; }
