@@ -7,7 +7,7 @@
  */
 (function (global) {
   'use strict';
-  const FIRST = {name: 'Tiki server', max: 12, place: 'city', size: 'small', decor: 100, router: false, seed: '', time: 'day', sky: 'clear', zombies: 40, foes: 0, port: 27115};
+  const FIRST = {name: 'Tiki server', max: 12, place: 'city', size: 'small', decor: 100, router: false, seed: '', time: 'day', sky: 'clear', zombies: 40, foes: 0, port: 27115, admins: null};
   function create(A) {
     const G = A.world, N = A.NET, H = {log: [], on: false, code: '', status: '', conf: {...FIRST}, people: {}, players: N.players, changed: () => {}, FIRST}; let link = null, timer = 0, last = 0, saveT = 0, owe = 0;
     const note = t => { H.log.push([Date.now(), t]); if (H.log.length > 400) H.log.shift(); if (H.logged) H.logged(t); }, who = key => H.people[key] || (H.people[key] = {name: '', admin: false, ban: false, at: null}); H.note = note;
@@ -25,7 +25,7 @@
     function scatter(n) { const L = []; for (let k = 0; k < n * 6 && L.length < n; k++) { const p = G.anywhere(); if (p) L.push([p[0], p[1], Math.random() * 4 | 0, 0, 1]); } G.zedsIn(L); }
     H.start = async (fresh, o = {}) => {
       if (H.on) return; await keepConf(); const C = H.conf; H.status = 'Making the world'; H.changed(); await new Promise(r => setTimeout(r, 30));
-      N.serve({v: A.version(), id: () => C.id, max: Math.max(2, Math.min(12, +C.max || 12)), name: C.name, log: note, changed: () => { H.changed(); keepPeople(); }, isAdmin: k => !!(H.people[k] && H.people[k].admin), banned: k => !!(H.people[k] && H.people[k].ban), saved: k => H.people[k] && H.people[k].at || null, keep: (k, d) => { const p = who(k); p.name = d.name; p.at = d; }, run: command});
+      N.serve({v: A.version(), id: () => C.id, max: Math.max(2, Math.min(12, +C.max || 12)), name: C.name, log: note, changed: () => { H.changed(); keepPeople(); roster(); }, ran: (P, id, t) => { const q = asked.get(id); if (!q) return; const s = P.name + ': ' + (t || 'done'); if (q.P) N.toOne(q.P, ['con', s]); else note(s); }, isAdmin, banned: k => !!(H.people[k] && H.people[k].ban), saved: k => H.people[k] && H.people[k].at || null, keep: (k, d) => { const p = who(k); p.name = d.name; p.at = d; }, run: command});
       await world(fresh); if (!C.id) { C.id = global.Net.newCode().toLowerCase() + global.Net.newCode().toLowerCase(); } if (!C.code) C.code = global.Net.newCode(); await keepConf(); C.running = true; await keepConf(); H.on = true; H.has = true; last = performance.now(); timer = setInterval(turn, 8); saveT = 60;
       link = global.Net.host({code: C.code, info: () => ({v: A.version(), name: C.name, id: C.id, n: H.players.size, max: +C.max}), direct: () => H.direct || '', on: {open: c => N.arrive(c), status: t => { H.status = t; H.changed(); }}}); H.code = link.code; if (A.listen) try { H.direct = await A.listen(+C.port || 27115, c => N.arrive(c), note, !!C.router); } catch (e) { note('Nobody can join by address: ' + e.message); } H.changed(); note('Join code ' + H.code);
     };
@@ -37,19 +37,30 @@
     // ================================================================ commands: typed here, or by an admin in the game (P)
     const find = t => { t = String(t || '').trim().toLowerCase(); const L = [...H.players.values()].filter(p => p.in), one = L.find(p => p.name.toLowerCase() === t), some = L.filter(p => p.name.toLowerCase().startsWith(t)); return one ? {p: one} : !t ? {no: 'Who?'} : some.length === 1 ? {p: some[0]} : {no: some.length ? 'Which one: ' + some.map(p => p.name).join(', ') : `Nobody here called ${t}.`}; };
     const known = t => { t = String(t || '').trim().toLowerCase(); return Object.keys(H.people).filter(k => H.people[k].name.toLowerCase() === t); };
+    /** the names given admin before they were ever here: the first one who comes in with it is it, and from then on his computer is what counts */
+    const waits = () => H.conf.admins || (H.conf.admins = []); function isAdmin(k, name) { const p = H.people[k]; if (p && p.admin) return true; const i = waits().findIndex(n => n.toLowerCase() === String(name).toLowerCase()); if (i < 0 || p && p.ban) return false; waits().splice(i, 1); const q = who(k); q.admin = true; q.name = name; keepConf(); keepPeople(); return true; }
+    /** everybody who is admin: here, away, or still to come */
+    H.admins = () => { const L = Object.keys(H.people).filter(k => H.people[k].admin).map(k => { const p = [...H.players.values()].find(q => q.in && q.key === k); return {name: p ? p.name : H.people[k].name || 'Player', here: !!p, key: k}; }); return L.concat(waits().map(n => ({name: n, here: false, waits: true}))); };
+    /** the admins in the game see who is on, too */
+    const roster = () => { const L = [...H.players.values()].filter(p => p.in).map(p => [p.name, p.admin ? 1 : 0]); for (const p of H.players.values()) if (p.in && p.admin) N.toOne(p, ['ros', L]); }; const asked = new Map(); let askN = 0;
+    /** something about a player that his own computer does */
+    function askFor(line, L, P) { const id = ++askN; asked.set(id, {P}); if (asked.size > 40) asked.delete(asked.keys().next().value); for (const p of L) N.toOne(p, ['run', line, id]); return ''; }
+    const warpTo = (p, w) => { const at = G.placesAt(w.x, w.y, 6), q = at[1 + Math.floor(Math.random() * Math.max(1, at.length - 1))] || at[0] || [w.x, w.y]; N.toOne(p, ['warp', Math.round(q[0]), Math.round(q[1])]); };
     const OWN = {
+      bring(t, P) { if (!P) return 'Only from inside the game: it brings them to you.'; const L = /^all$/i.test(t) ? [...H.players.values()].filter(p => p.in && p !== P) : null, f = L ? null : find(t); if (f && f.no) return f.no; for (const p of L || [f.p]) warpTo(p, P.w); return (L || [f.p]).map(p => p.name).join(', ') || 'Nobody else is here.'; },
+      goto(t, P) { if (!P) return 'Only from inside the game.'; const f = find(t); if (f.no) return f.no; warpTo(P, f.p.w); return f.p.name; },
       respawn(t, P) { const raise = p => { if (!(p.w.down && p.w.down.dead)) return false; N.toOne(p, ['rs', G.spawnPoint()]); return true; }; if (/^all$/i.test(t)) { const n = [...H.players.values()].filter(p => p.in && raise(p)).length; return n ? n + (n > 1 ? ' players' : ' player') + ' back' : 'Nobody is dead.'; } if ((!t || /^me$/i.test(t)) && P) return raise(P) ? 'Back again' : 'You are not dead.'; const f = find(t); return f.no || (raise(f.p) ? f.p.name + ' is back' : f.p.name + ' is not dead.'); },
       kick(t) { const f = find(t); if (f.no) return f.no; f.p.conn.close('sent away'); return f.p.name + ' was sent away'; },
       ban(t) { const f = find(t); if (f.no) return f.no; const q = who(f.p.key); q.ban = true; q.name = f.p.name; q.admin = false; f.p.conn.close('sent away for good'); keepPeople(); return f.p.name + ' is not let in any more'; },
       unban(t) { const L = known(t).filter(k => H.people[k].ban); if (!L.length) return `${t || 'Nobody'} is not banned.`; for (const k of L) H.people[k].ban = false; keepPeople(); return t + ' is let in again'; },
-      admin(t) { const f = find(t); if (f.no) return f.no; who(f.p.key).admin = f.p.admin = true; who(f.p.key).name = f.p.name; N.toOne(f.p, ['adm', 1]); keepPeople(); H.changed(); return f.p.name + ' is an admin now'; },
-      unadmin(t) { const L = known(t); for (const k of L) H.people[k].admin = false; const f = find(t); if (f.p) { who(f.p.key).admin = f.p.admin = false; N.toOne(f.p, ['adm', 0]); } keepPeople(); H.changed(); return f.p || L.length ? (f.p ? f.p.name : t) + ' is not an admin any more' : f.no; },
+      admin(t) { const f = find(t); if (f.no) { const n = String(t || '').trim().slice(0, 16), k = known(n)[0]; if (!n) return f.no; if (k) { H.people[k].admin = true; keepPeople(); H.changed(); return H.people[k].name + ' is an admin now'; } if (!waits().some(q => q.toLowerCase() === n.toLowerCase())) waits().push(n); keepConf(); H.changed(); return n + ' will be an admin when he joins'; } who(f.p.key).admin = f.p.admin = true; who(f.p.key).name = f.p.name; N.toOne(f.p, ['adm', 1]); keepPeople(); H.changed(); roster(); return f.p.name + ' is an admin now'; },
+      unadmin(t) { const n0 = String(t || '').trim().toLowerCase(), w = waits().findIndex(n => n.toLowerCase() === n0); if (w >= 0) { const n = waits().splice(w, 1)[0]; keepConf(); H.changed(); return n + ' will not be an admin'; } const L = known(t); for (const k of L) H.people[k].admin = false; const f = find(t); if (f.p) { who(f.p.key).admin = f.p.admin = false; N.toOne(f.p, ['adm', 0]); } keepPeople(); H.changed(); roster(); return f.p || L.length ? (f.p ? f.p.name : t) + ' is not an admin any more' : f.no; },
       players: () => [...H.players.values()].filter(p => p.in).map(p => p.name + (p.admin ? ' (admin)' : '') + (p.w.down && p.w.down.dead ? ', dead' : '')).join('\n') || 'Nobody is here.',
     };
     /** one line, or several with ; between them. P: the player who typed it (nobody: whoever sits at the server) */
     function command(text, P) {
       const out = []; for (const line of String(text).split(';')) {
-        const m = /^\s*(\S+)\s*(.*?)\s*$/.exec(line); if (!m) continue; const n = m[1].toLowerCase(); if (n === 'give' && !P) { out.push('Give is for players: use spawn.'); continue; } if (OWN[n]) { out.push(OWN[n](m[2], P)); continue; }
+        const m = /^\s*(\S+)\s*(.*?)\s*$/.exec(line); if (!m) continue; const n = m[1].toLowerCase(); const aim = G.aimed(line.trim()); if (aim && aim.bad) { out.push(aim.bad); continue; } if (aim) { const L = [...H.players.values()].filter(p => p.in && (aim.who.includes(p.w) || aim.me && P && p === P || aim.all)); out.push(L.length ? askFor(aim.line, L, P) : 'Nobody is here.'); continue; } if (G.isAbout(n) && !P) { out.push(`Whom? For example: ${n === 'give' ? 'give ak47 to Bob' : n + (n === 'hurt' ? ' burn' : '') + ' to Bob'}, or to all.`); continue; } if (OWN[n]) { out.push(OWN[n](m[2], P)); continue; }
         const near = P ? P.w : [...H.players.values()].map(p => p.w).find(w => w && !(w.down && w.down.dead)) || G.ME; out.push(N.world(() => G.as(near, () => run(line)))); if (/^(clear|remove)$/.test(n)) N.itemsAgain(n === 'clear' || /zomb/i.test(m[2])); H.changed();
       } return out.filter(Boolean).join('\n');
     }

@@ -35,14 +35,16 @@
       const s = inp.value, last = s.slice(s.lastIndexOf(';') + 1).replace(/^\s+/, ''), W = last.split(/\s+/), cur = W[W.length - 1]; L = [];
       const like = (A, t) => { t = plain(t); const a = [], b = []; for (const q of A) { const [v, n] = Array.isArray(q) ? q : [q, '']; const x = plain(v), y = plain(n); if (x.startsWith(t) || y.startsWith(t)) a.push([v, n]); else if (t && (x.includes(t) || y.includes(t))) b.push([v, n]); } return a.concat(b); };
       if (W.length <= 1) { if (cur) { const t = plain(cur), A = [...CMD.values()]; L = A.filter(c => plain(c.name).startsWith(t)).concat(A.filter(c => plain(c.name).indexOf(t) > 0)).map(c => [c.name, c.help]); } }
-      else { const c = CMD.get(W[0].toLowerCase()), a = c && c.args && c.args[c.whole ? 0 : W.length - 2]; if (a) L = like(typeof a === 'function' ? a(W) : a, c.whole ? W.slice(1).join(' ') : cur); }
+      else { const c = CMD.get(W[0].toLowerCase()), who = c && api.about && api.about(c.name) && toWhom(last), a0 = c && c.args && c.args.length, a = who ? api.names() : c && !a0 && api.about && api.about(c.name) ? api.names() :  c && c.args && c.args[c.whole ? 0 : W.length - 2]; if (a) L = like(typeof a === 'function' ? a(W) : a, who ? who[1] : c.whole ? W.slice(1).join(' ') : cur); }
       pick = Math.min(pick, Math.max(0, L.length - 1)); sug.replaceChildren(); const from = Math.max(0, Math.min(pick - 3, L.length - show));
       L.slice(from, from + show).forEach(([v, n], k) => { const b = el('button', k + from === pick ? 'hot' : ''); b.type = 'button'; b.tabIndex = -1; b.append(el('b', '', v), el('span', '', n)); b.addEventListener('click', () => { pick = k + from; fill(); inp.focus(); }); sug.append(b); }); if (L.length > show) sug.append(el('i', '', `${L.length} in all`)); preview();
     }
     /** the rest of the word in grey, behind the cursor: what Tab would put there */
     function preview() { const s = inp.value; ghost.replaceChildren(); if (!L.length || !s) return; const v = L[pick][0], k = wordAt(s), cur = s.slice(k); ghost.append(el('span', '', s), el('i', '', v.toLowerCase().startsWith(cur.toLowerCase()) ? v.slice(cur.length) : '  ' + v)); }
+    /** 'give ak47 to B': the name being typed after to */
+    const toWhom = s => /^\S+\s+(?:.*\s)?to\s+(.*)$/i.exec(s);
     /** where the word being typed begins */
-    function wordAt(s) { const from = s.lastIndexOf(';') + 1, W = s.slice(from).replace(/^\s+/, '').split(/\s+/), c = W.length > 1 && CMD.get(W[0].toLowerCase()); return c && c.whole ? s.indexOf(W[0], from) + W[0].length + 1 : Math.max(s.lastIndexOf(' '), from - 1) + 1; }
+    function wordAt(s) { const from = s.lastIndexOf(';') + 1, t0 = s.slice(from), w0 = toWhom(t0), c0 = CMD.get(t0.trim().split(/\s+/)[0].toLowerCase()); if (w0 && c0 && api.about && api.about(c0.name)) return s.length - w0[1].length; if (c0 && api.about && api.about(c0.name) && !(c0.args && c0.args.length) && /\S\s/.test(t0)) return from + t0.length - t0.replace(/^\s*\S+\s+/, '').length; const W = s.slice(from).replace(/^\s+/, '').split(/\s+/), c = W.length > 1 && CMD.get(W[0].toLowerCase()); return c && c.whole ? s.indexOf(W[0], from) + W[0].length + 1 : Math.max(s.lastIndexOf(' '), from - 1) + 1; }
     function fill() { if (!L.length) return; const s = inp.value, k = wordAt(s); inp.value = s.slice(0, k) + L[pick][0] + ' '; pick = 0; fits(); }
     function one(line) {
       const W = line.trim().split(/\s+/); if (!W[0]) return; const n = W.shift().toLowerCase(); let c = CMD.get(n); if (!c) { const f = find([...CMD.keys()], n); if (f.many) { say('Which one: ' + f.many.join(', '), 'bad'); return; } c = f.hit && CMD.get(f.hit); }
@@ -54,7 +56,7 @@
     row.addEventListener('submit', e => e.preventDefault());
     inp.addEventListener('input', () => { if (log.classList.contains('tall')) { log.classList.remove('tall'); log.scrollTop = 1e9; } pick = 0; fits(); });
     box.addEventListener('keydown', e => {
-      e.stopPropagation(); const k = e.key; if (e.code === 'Backquote' && !e.shiftKey || k === 'F2' || k === 'Escape') { e.preventDefault(); close(); return; }
+      e.stopPropagation(); const k = e.key, id = global.Keys ? global.Keys.id(e) : ''; if ((global.Keys ? global.Keys.at(id) === 'con' && id.length > 1 && id !== 'space' : e.code === 'Backquote') && !e.shiftKey || k === 'F2' || k === 'Escape') { e.preventDefault(); close(); return; }
       if (k === 'Tab') { e.preventDefault(); if (e.shiftKey) { if (L.length) { pick = (pick + 1) % L.length; fits(); } } else fill(); return; }
       if (k === 'Enter') { e.preventDefault(); const s = inp.value.trim(); inp.value = ''; if (s) { if (past[past.length - 1] !== s) past.push(s); at = past.length; say('> ' + s, 'me'); const top = log.lastChild; run(s); show1(top); } pick = 0; fits(); return; }
       if (k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); if (!past.length) return; at = Math.max(0, Math.min(past.length, at + (k === 'ArrowUp' ? -1 : 1))); inp.value = past[at] || ''; pick = 0; fits(); }

@@ -42,7 +42,7 @@
     const bx = global.BuildUI && api.build ? global.BuildUI.create(Object.assign({ui, inv: () => api.inv(), snd}, api.build)) : null;
     for (const e of [wheel, dim, panel, ...(gx ? [gx.panel] : []), ...(bx ? [bx.panel] : []), grave]) { e.hidden = true; space.append(e); }
 const F = api.figure;
-    panel.innerHTML = `<div class="hp-body"><canvas class="hp-fig" width="${F.w}" height="${F.h}" aria-label="The body"></canvas><div class="hp-name"></div><button class="hp-search" data-search hidden>SEARCH (F)</button></div><div class="hp-right"><h2>VITALS</h2><div class="hp-heart"><canvas width="150" height="20" aria-hidden="true"></canvas><span></span></div><div class="hp-bars"></div><h2>INJURIES</h2><div class="hp-list"></div><h2>EFFECTS</h2><div class="hp-eff"></div><div class="hp-meds"></div></div>`;
+    panel.innerHTML = `<div class="hp-body"><canvas class="hp-fig" width="${F.w}" height="${F.h}" aria-label="The body"></canvas><div class="hp-name"></div><button class="hp-search" data-search hidden>SEARCH</button></div><div class="hp-right"><h2>VITALS</h2><div class="hp-heart"><canvas width="150" height="20" aria-hidden="true"></canvas><span></span></div><div class="hp-bars"></div><h2>INJURIES</h2><div class="hp-list"></div><h2>EFFECTS</h2><div class="hp-eff"></div><div class="hp-meds"></div></div>`;
     const nameEl = panel.querySelector('.hp-name'), searchEl = panel.querySelector('.hp-search'), medsEl = panel.querySelector('.hp-meds');
     const fg = panel.querySelector('canvas').getContext('2d'), bars = panel.querySelector('.hp-bars'), list = panel.querySelector('.hp-list'), eff = panel.querySelector('.hp-eff');
     const eg = panel.querySelector('.hp-heart canvas').getContext('2d'), rate = panel.querySelector('.hp-heart span'), trace = new Float32Array(150);
@@ -155,7 +155,7 @@ const F = api.figure;
       alive() { st.dead = null; grave.hidden = true; },
       deadFor: () => st.dead ? st.dead.t : 0, canRespawn: () => false,
       /** what you're looking at while you're dead: somebody (his name), yourself (null), or nothing in particular ('': flying about) */
-      lookingOn(name, fly, n) { if (!st.dead) return; const t = name === null ? n ? '' : 'F: FREE CAMERA' : fly ? 'F: BACK' : name.toUpperCase() + (n > 1 ? '   CLICK: SOMEBODY ELSE' : '') + '   F: FREE CAMERA', p = grave.lastChild; if (p.textContent !== t) p.textContent = t; grave.classList.toggle('on', !!fly || name !== null); },
+      lookingOn(name, fly, n) { if (!st.dead) return; const F1 = window.Keys ? window.Keys.text('F') : 'F', t = name === null ? n ? '' : F1 + ': FREE CAMERA' : fly ? F1 + ': BACK' : name.toUpperCase() + (n > 1 ? '   CLICK: SOMEBODY ELSE' : '') + '   ' + F1 + ': FREE CAMERA', p = grave.lastChild; if (p.textContent !== t) p.textContent = t; grave.classList.toggle('on', !!fly || name !== null); },
       update(dt) {
         st.t += dt;
         if (st.dead) { st.dead.t += dt; if (st.dead.t > 1.6) grave.classList.add('ready'); }

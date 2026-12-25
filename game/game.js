@@ -435,7 +435,7 @@
   }
   horde.onStainFree = slot => { stains.freeEntity(slot); stainOwner[slot] = -1; };
   horde.onStainMove = (slot, i) => { stainOwner[slot] = i; };
-  const rag = new window.Ragdolls({tile: TILE, isSolid: (tx, ty) => !!at(tx, ty), onBake: bakeRagdoll});
+  const rag = new window.Ragdolls({tile: TILE, top: 270, isSolid: (tx, ty) => !!at(tx, ty), onBake: bakeRagdoll});
   const partBuf = Array.from({length: NPARTS}, () => [0, 0, 0, 0]);
   /** a body that has lain still long enough is painted into the ground canvas: free to draw from then on */
   function bakeRagdoll(r, i) {
@@ -2217,8 +2217,8 @@
   }
   /** knock zombie i down, thrown along (dx, dy). bowl = how many others it can take with it. False if it can't fall now */
   function fellZombie(i, dx, dy, power = 1, bowl = 0) {
-    if (!NET.may() && !NET.replay) return false; if (i < 0 || !horde.alive[i] || horde.down[i] || horde.downCd[i] > 0 || !opts.ragdolls || downed.size >= 60) return false;
-    if (horde.arm[i]) { if (tikiSoak(i, 'torso') && Math.random() < 0.5) return false; tikiStrip(i); }        // plates keep it on its feet, half the time
+    if (!NET.may() && !NET.replay) return false; if (i < 0 || !horde.alive[i] || horde.down[i] || horde.downCd[i] > 0 && !NET.replay || !opts.ragdolls || downed.size >= (NET.replay ? 400 : 60)) return false;
+    if (horde.arm[i]) { if (!NET.replay && tikiSoak(i, 'torso') && Math.random() < 0.5) return false; tikiStrip(i); }        // plates keep it on its feet, half the time
     const x = horde.x[i], y = horde.y[i], uid = horde.uid[i];
     horde._dropAttack(i); horde.shv[i] = 0; horde.slamT[i] = 0; horde.down[i] = 1;
     if (NET.role && !NET.replay) NET.fell(i, dx, dy, power, bowl); NET.felling = true;
@@ -2227,7 +2227,11 @@
     return true;
   }
   horde.onDownHit = (i, vx, vy) => { const uid = horde.uid[i]; for (let r = 0; r < rag.count; r++) if (rag.tag[r] === uid) { jerk(r, vx, vy, Math.min(150, 45 + Math.hypot(vx, vy) * 0.45)); break; } };
+  let lostT = 0; const tagged = new Set();
+  /** nobody lies there without a body: whoever's body was cleared away is on its feet again (somebody else's server puts it down again by itself) */
+  function lostBodies(dt) { if ((lostT -= dt) > 0 || !horde.count) return; lostT = 0.5; tagged.clear(); for (let r = 0; r < rag.count; r++) if (rag.tag[r]) tagged.add(rag.tag[r]); for (let i = 0; i < horde.count; i++) if (horde.down[i] && !tagged.has(horde.uid[i])) { downed.delete(horde.uid[i]); horde.down[i] = 0; horde.anim[i] = window.Horde.ANIM.IDLE; horde.animT[i] = 0; } for (const u of downed.keys()) if (!tagged.has(u)) downed.delete(u); }
   function updateDowned(dt) {
+    lostBodies(dt);
     for (let r = rag.count - 1; r >= 0; r--) {
       const uid = rag.tag[r]; if (!uid) continue;
       const i = hb._index(uid), D = downed.get(uid); if (i < 0 || !D) { rag.tag[r] = 0; downed.delete(uid); continue; }       // dead (or cleared): the body stays
@@ -5089,6 +5093,7 @@
           }
         }
       } else if (pl.down && pPartsCanvas) {
+        if (!prag.count) prag.spawn(pl.x, pl.y, 0, 0, pl.face, 0, pl.x - 1, pl.y, 0.15);          // (never a shadow or a name with nobody under it)
         // you, as a ragdoll: your own parts sheet, one cell per part and angle
         const [bx, by] = mine ? [0, AT.ppY] : partsSlot(); if (by < 0) return;
         const P = prag.parts(0, partBuf);
@@ -5099,7 +5104,7 @@
         }
       }
       };
-      person(); for (const w of folk) if (w !== ME) { if (w.x > camX - 40 && w.x < camX + CW + 40 && w.y > camY - 20 && w.y < camY + CH + 60) as(w, person); else w._.lgs = null; }
+      person(); for (const w of folk) if (w !== ME) { if (w.x > camX - 40 && w.x < camX + CW + 40 && w.y > camY - 20 && w.y < camY + CH + 60) try { as(w, person); } catch (e) { NET.lastError = 'drawing ' + w.name + ': ' + (e && e.stack || e); } else w._.lgs = null; }
       plDraw.x = prx; plDraw.y = pry + pl.limpY;
       const gb = S.items.gbox;
       for (const e of items) {
@@ -5614,13 +5619,15 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
   NET.onLost = why => { joinPage.said = WHY[why] || 'The connection to the server was lost.'; setFly(false); if (ui.open) ui.close(); if (con && con.on) con.close(); ME.down = null; prag.clear(); if (mm) { mm.leave(); mm.go('play'); } }; window.addEventListener('beforeunload', () => { if (NET.role === 'client') NET.leave('left'); });
   const joinPage = {said: '', go: joinServer, name: () => pref.name, setName: v => { pref.name = v; savePref(); }, where: () => pref.where, setWhere: v => { pref.where = v; savePref(); }, known: servers};
   function mainMenu() {
-    if (!window.MainMenu || !con) return; const set = (k, f) => ({get: () => pref[k], set: v => { pref[k] = v; savePref(); usePrefs(); if (f) f(v); }}), ONOFF = [[true, 'On'], [false, 'Off']], full = () => EXE ? exeFull : !!document.fullscreenElement; let exeFull = false; if (EXE) { exeFull = pref.full; EXE.info().then(i => { if (!i) return; exeV = i; if (mm) { mm.sign(); if (mm.first && mm.on && !mm.page) mm.go(''); } if (pref.full && !i.full) EXE.full(true); }); let t = 0; setTimeout(() => addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => EXE.info().then(i => { if (i && i.full !== exeFull) { exeFull = pref.full = i.full; savePref(); if (mm && mm.on && mm.page === 'video') mm.go('video'); } }), 500); }), 3000); }          // the whole screen, unless you've switched it off (here, F11 or Alt+Enter)
+    if (!window.MainMenu || !con) return; const set = (k, f) => ({get: () => pref[k], set: v => { pref[k] = v; savePref(); usePrefs(); if (f) f(v); }}), ONOFF = [[true, 'On'], [false, 'Off']], full = () => EXE ? exeFull : !!document.fullscreenElement; let exeFull = false; if (EXE) { exeFull = pref.full; EXE.info().then(i => { if (!i) return; exeV = i; if (mm) { mm.sign(); if (mm.first && mm.on && !mm.page) mm.go(''); } if (pref.full && !i.full) EXE.full(true); }); let t = 0; setTimeout(() => addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => EXE.info().then(i => { if (!i) return; const was = exeV && exeV.size, other = i.full !== exeFull, sized = !i.full && was && i.size && (was[0] !== i.size[0] || was[1] !== i.size[1]); exeV = i; if (other) { exeFull = pref.full = i.full; savePref(); } if ((other || sized) && mm && mm.on && mm.page === 'video') mm.go('video'); }), 500); }), 3000); }          // the whole screen, unless you've switched it off (here, F11 or Alt+Enter)
+    /** the sizes that fit on this screen, and the one it has now if you pulled it to one of your own */
+    const winSizes = () => { const [aw, ah] = exeV.area || [1920, 1080], L = [[960, 540], [1280, 720], [1366, 768], [1600, 900], [1920, 1080], [2560, 1440], [3200, 1800], [3840, 2160]].filter(([a, b]) => a < aw && b < ah), now = exeV.size; if (!L.some(q => q[0] === now[0] && q[1] === now[1])) L.push(now); return L.sort((p, q) => p[0] - q[0] || p[1] - q[1]).map(q => [q.join(' x '), q.join(' x ')]); };
     const cards = [...document.querySelectorAll('#arenaTips > div, #hordeTips > div')], cap = t => t[0].toUpperCase() + t.slice(1);
     mm = window.MainMenu.create(screenEl, {
       snd: k => Snd.play({tick: 'uitick', click: 'uipick', open: 'uiopen', close: 'uiclose', deny: 'uideny'}[k] || k, {vol: 0.7}), busy: () => !!(con && con.on), opened: () => { letGo(); if (ui.open) ui.close(); if (menu && menu.open) menu.close(); }, left: () => { if (voiceBox && voiceBox.home) voiceBox.home(); }, closed: () => { keys.clear(); if (voiceBox && voiceBox.home) voiceBox.home(); screenEl.focus(); },
       art: window.Title ? window.Title.create({sprites: S, props: window.PROPS, zombies: ZOMB, propImg: img(window.PROPS.img), you: () => plSheet || SURV}) : null, view: () => [VW, VH, scale],
       /** back to the first screen: whatever was going on is over */
-      join: joinPage, linked: () => NET.role === 'client', alone: () => !EXE || !!exeV && exeV.channel === 'test', online: () => !!EXE || !window.claude,
+      join: joinPage, linked: () => NET.role === 'client', admin: () => NET.role === 'client' && !!NET.admin, roster: () => NET.roster || [], command: t => con.run(t), alone: () => !EXE || !!exeV && exeV.channel === 'test', online: () => !!EXE || !window.claude,
       leave() { if (NET.role) NET.leave('left'); con.exec('clear'); pl.down = null; prag.clear(); reborn(); con.exec('remove built'); con.exec('weather clear'); con.exec('light day'); },
       quit: EXE ? () => EXE.quit() : null, foot: () => exeV ? `${exeV.name}, version ${exeV.version}` : '', start: newGame,
       play: () => [
@@ -5631,13 +5638,14 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       drawLook(g, dir, t, bare) { const L = composeLook(bare ? {wear: {}} : ME.inv, pref); g.clearRect(0, 0, 40, 50); if (!L) return; const q = S.seq[Math.floor(t / 4) % 2 ? 'walk' : 'idle'], f = Math.floor(t * (q[1] > 4 ? 9 : 2.2)) % q[1]; g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(12, 41, 16, 3); g.fillRect(14, 40, 12, 5); g.drawImage(L.c, (q[0] + f) * S.w, dir * S.h, S.w, S.h, 4, 5, S.w, S.h); },
       tabs: {
         game: () => [{t: 'Enemy survivors', ...set('foeSkill'), of: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]}, {t: 'Hit marks', ...set('marks'), of: ONOFF}, {t: 'Keys along the bottom', ...set('hints'), of: ONOFF}],
-        video: () => [{t: 'Fullscreen', get: full, set: v => { if (EXE) { exeFull = pref.full = v; savePref(); EXE.full(v); } else try { if (v) screenEl.parentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); } catch (e) { /* not allowed here */ } }, of: ONOFF},
+        video: () => [{t: 'Display', get: full, set: v => { if (EXE) { exeFull = pref.full = v; savePref(); EXE.full(v); setTimeout(() => { if (mm.on && mm.page === 'video') EXE.info().then(i => { exeV = i || exeV; mm.go('video'); }); }, 350); } else try { if (v) screenEl.parentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); } catch (e) { /* not allowed here */ } }, of: [[true, 'Fullscreen'], [false, 'Window']]},
+          ...(EXE && EXE.size && !exeFull && exeV && exeV.size ? [{t: 'Window size', get: () => exeV.size.join(' x '), set: v => { const s = v.split(' x ').map(Number); exeV.size = s; EXE.size(...s); }, of: winSizes()}] : []),
         ...(glr ? [{t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
         sound: () => [{t: 'Sound', get: () => !sndUserMuted, set: v => { if (v === sndUserMuted) $('soundBtn').click(); }, of: ONOFF}, {t: 'Volume', get: () => SND.level, set: v => { Snd.unlock(); setVolume(v); if (sndUserMuted && v > 0) $('soundBtn').click(); }, bar: [0, 100, 5]},
           ...(Snd.KINDS || []).map(([k, t, key, o]) => ({t, get: () => Snd.kind(k), set: v => { Snd.unlock(); Snd.setKind(k, v); pref.mix[k] = Snd.kind(k); savePref(); }, bar: [0, 100, 5], try: key ? () => Snd.play(key, {vol: 0.8, merge: 0.12, ...o}) : null}))],
       }, music: window.Music || null, intro: window.Title && window.Title.intro ? window.Title.intro : null,
       voice: voice ? b => { voiceBox.home = () => { screenEl.append(voiceBox.el); voiceBox.toggle(false); voiceBox.home = null; }; b.append(voiceBox.el); voiceBox.toggle(true); } : null,
-      keys: () => [['WASD', 'Move'], ['Shift', 'Run'], ['Mouse', 'Aim and look ahead'], ['Left button', 'Shoot, swing, throw'], ['Right button', 'Sights, block'], ['R', 'Reload (hold: check the magazine)'], ['V', 'Fire select'], ['H', 'Laser or lamp on the gun'], ['Q', 'Shove'], ['E', 'Pick up, doors (hold: more)'], ['F', 'Search somebody'], ['C', 'Carry somebody'], ['T', 'Drop (hold: throw)'], ['X', 'Switch what is on your face'], ['G', 'The gun: attachments'], ['Tab', 'Health and inventory'], ['M', 'Map'], ['B', 'Talk or mute'], ['U', 'Sound on or off'], ['Left of 1, or F2', 'Console'], ...(EXE ? [['F11', 'Fullscreen'], ['F5', 'Start again with the newest version']] : [])],
+      keys: window.Keys, fixed: () => [['Mouse', 'Aim and look ahead'], ['Esc', 'Menu, close'], ['F2', 'Console too'], ...(EXE ? [['F11', 'Fullscreen or window'], ['F5', 'Start again with the newest version']] : [])],
       guide: () => [['Console', () => { const d = $('conHelp').cloneNode(true); d.className = ''; d.removeAttribute('id'); const h = d.querySelector('h2'); if (h) h.remove(); return d; }], ...cards.map(c => [c.querySelector('h2').textContent, () => { const d = document.createElement('div'); for (const p of c.querySelectorAll('p')) d.append(p.cloneNode(true)); return d; }]), ...(window.PropView && $('propShelf') ? [['All furniture', () => { const p = $('propShelf'); p.open = true; return p; }]] : [])],
     });
     usePrefs(); setLook({}); if (!navigator.webdriver) { mm.open(); mm.startIntro(); } else mm.first = false;          // (a browser run by a test goes straight into the game)
@@ -5696,11 +5704,11 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     said: (w, b, s, l) => { if (voice) voice.said(w, b, s, l); }, noise(w, loud) { const r = 70 + 620 * loud * loud; if (w.hid || w.lugged) return; const call = (x, y, k) => { if (horde.count) horde.call(w, x, y, k); for (const q of squads.values()) if (q.men.length) q.voice(w, x, y, k); }; call(w.x, w.y, roofIn && roofIn[Math.floor(w.y / TILE) * MW + Math.floor(w.x / TILE)] ? r * 0.65 : r); w.noiseT = performance.now() + 2500; if (w.inv.hand && w.inv.hand.key === 'walkie') airNoise(w); }, airNoise: w => airNoise(w), air: (w, b) => voice ? voice.air(w, b) : 0, workIds: n => { works.seq = n; }, worksOut: WK.out, worksIn: q => WK.into(q), work: (k, a) => { if (WK[k]) WK[k](...a); }, boxFind, boxesOut, boxesIn: L => { for (const [k, S] of L) { const p = boxFind(k); if (!p || !p.slots) continue; for (let i = 0; i < p.slots.length; i++) p.slots[i] = S[i] || null; } }, treated: (d, part) => treated(d, part), lug: w => pickUpBody(w, true), putDown: g => putDownBody(g), throwOff: (v, c) => { if (pl.lug) throwBody(pl.lug, c, v); }, eyeAt: () => fly || watching() ? [cam.x, cam.y] : null, jolt: id => { const w = folk.find(q => q.nid === id); if (w) joltOf(w, true); }, blastSoon: (k, x, y) => later(0, () => NET.world(() => blast(x, y, BM.K[k], k))),
     quiet() { SND.muted = true; fx.emit = () => {}; for (const k of ['spray', 'mist', 'chunks', 'drip', 'pool', 'gib', 'drop']) gore[k] = () => {}; casings.spawn = () => {}; }, zombieHits: (k, h) => as(ME, () => zombieHitsPlayer(k, h)), eat: i => as(ME, () => eatPlayer(i)), sporeIn: () => sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05), shotBy, struckBy, bounce: q => bounceOff(pl, q[0], q[1], q[2]), fell: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b),
     woundLooks(i, hx, hy, p, part) { NET.replay = true; try { woundZombie(i, hx, hy, p, part || null); } finally { NET.replay = false; } }, severLooks(i, k) { const p = Object.keys(PBIT).find(q => PBIT[q] === k); if (p) { NET.replay = true; try { severZombie(i, p, horde.x[i], horde.y[i] - 4); } finally { NET.replay = false; } } }, deathLooks(a) { gore.pool(a[0], a[1], 0.8, 0.35); Snd.play('gore', {x: a[0], y: a[1], vol: 0.7, merge: 0.1}); },
-    fellLooks: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, 0), riseLooks(i) { const uid = horde.uid[i]; for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); horde.down[i] = 0; }, lie(uid) { for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); }, apart: (d, x, y, P) => inPieces([d], x, y, P),
+    fellLooks: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, 0), lieAt(uid, x, y, dt) { for (let r = 0; r < rag.count; r++) if (rag.tag[r] === uid) { const p = r * 8, dx = x - rag.x[p + 3], dy = y - rag.y[p + 3], d = Math.hypot(dx, dy); if (d < 1.5) return; const k = d > 160 ? 1 : 1 - Math.exp(-dt * 7); for (let q = p; q < p + 8; q++) { rag.x[q] += dx * k; rag.px[q] += dx * k; rag.y[q] += dy * k; rag.py[q] += dy * k; } return; } }, riseLooks(i) { const uid = horde.uid[i]; for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); horde.down[i] = 0; }, lie(uid) { for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); }, apart: (d, x, y, P) => inPieces([d], x, y, P),
     attackLooks(i, k) { const x = horde.x[i], y = horde.y[i], F = [[0, 1], [-1, 0], [1, 0], [0, -1]][horde.face[i]] || [0, 1], a = Math.atan2(F[1], F[0]); if (k === 1) { Snd.play('clawmiss', {x, y, vol: 0.9}); slashes.push({kind: 'claw', x, y, a, t: 0, life: 0.2, flip: horde.face[i] === 1 ? -1 : 1}); } else if (k === 2) Snd.play('shove', {x, y, vol: 0.8, rate: 0.8}); },
     kitOf: i => { const K = tikiArmour(i); return K && [K.set, K.hp]; }, kitIn: (uid, q) => tikiKit.set(uid, {set: q[0], hp: q[1], key: ''}), itemOut, itemIn, itemsOut: () => items.filter(e => !e.live).map(e => { if (e.nid === undefined) { e.nid = NET.itemId(); e.told = true; } return itemOut(e); }), itemsIn: L => { items.length = 0; for (const q of L) itemIn(q); }, doorOut, doorsOut, doorsIn, light: () => lightMode, skyState, setEnv, paused: () => aiOff,
     mapNow: () => ({kind: mapAsk[0], size: mapAsk[1], style: mapAsk[2], decor: mapAsk[3], seed: MAP.seed}), decor: n => { decorAmount = Number.isFinite(n) ? n : 100; }, goMap(q) { decorAmount = Number.isFinite(q.decor) ? q.decor : 100; loadMap(q.kind, q.size, q.seed, q.style); syncToggles(); }, spawnPoint: spawnSpot, lookAtMe() { cam.x = ME.x; cam.y = ME.y - 16; ME.vx = ME.vy = 0; pokeHud(); }, healTo(o) { ME.vit.hp = o.hp || 100; ME.vit.food = o.food; ME.vit.water = o.water; }, gunAim: () => gunOf(ME.inv.hand) ? gun.aim : mouse.inside ? [camLeft() + mouse.x, camTop() + mouse.y + 14] : [ME.x + ME.ax * 60, ME.y + ME.ay * 60],
-    respawn(at) { if (gone()) as(ME, () => respawn(at)); }, conSay: t => { if (con && t) con.say(t); }, runHere: t => con.exec(t), get con() { return con; }, placesAt, home: () => { setFly(false); if (mm) mm.open(); }, zedsOut: () => { const L = []; for (let i = 0; i < horde.count; i++) if (horde.alive[i]) L.push([Math.round(horde.x[i]), Math.round(horde.y[i]), horde.variant[i], horde.arm[i] ? 1 : 0, horde.team[i]]); return L; }, zedsIn: L => { for (const q of L) { horde.newTeam = q[4] || 1; const i = horde.spawnAt(q[0], q[1]); if (i >= 0) { horde.variant[i] = q[2]; horde.arm[i] = q[3]; } } horde.newTeam = 1; }, anywhere: () => { for (let k = 0; k < 40; k++) { const tx = 2 + Math.floor(Math.random() * (MW - 4)), ty = 2 + Math.floor(Math.random() * (MH - 4)); if (!at(tx, ty) && Math.hypot(tx - MAP.spawn[0], ty - MAP.spawn[1]) > 28) return [tx * TILE + 8, ty * TILE + 8]; } return null; }, clearAll, toWorld: (x, y) => [x * TILE + 8, y * TILE + 8], dropFromInv(id) { const p = [...ME.inv.all()].find(q => q.id === id); if (p) { const at = as(ME, () => findPlace(p)); if (at) { ME.inv._put(at, null); ME.inv.ver++; } } }, clearLooks() { gore.clear(); fireOut(); boom.clear(); bullets.clear(); casings.clear(); hb.clear(); rag.clear(); lives.length = slashes.length = 0; }});
+    respawn(at) { if (gone()) as(ME, () => respawn(at)); }, conSay: t => { if (con && t) con.say(t); }, runHere: t => con.exec(t), aimed, isAbout: n => ABOUT.has(n), runFor: t => { const m = /^\s*(\S+)/.exec(t); return m && ABOUT.has(m[1].toLowerCase()) ? as(ME, () => con.exec(t)) : ''; }, get con() { return con; }, placesAt, home: () => { setFly(false); if (mm) mm.open(); }, zedsOut: () => { const L = []; for (let i = 0; i < horde.count; i++) if (horde.alive[i]) L.push([Math.round(horde.x[i]), Math.round(horde.y[i]), horde.variant[i], horde.arm[i] ? 1 : 0, horde.team[i]]); return L; }, zedsIn: L => { for (const q of L) { horde.newTeam = q[4] || 1; const i = horde.spawnAt(q[0], q[1]); if (i >= 0) { horde.variant[i] = q[2]; horde.arm[i] = q[3]; } } horde.newTeam = 1; }, anywhere: () => { for (let k = 0; k < 40; k++) { const tx = 2 + Math.floor(Math.random() * (MW - 4)), ty = 2 + Math.floor(Math.random() * (MH - 4)); if (!at(tx, ty) && Math.hypot(tx - MAP.spawn[0], ty - MAP.spawn[1]) > 28) return [tx * TILE + 8, ty * TILE + 8]; } return null; }, clearAll, toWorld: (x, y) => [x * TILE + 8, y * TILE + 8], dropFromInv(id) { const p = [...ME.inv.all()].find(q => q.id === id); if (p) { const at = as(ME, () => findPlace(p)); if (at) { ME.inv._put(at, null); ME.inv.ver++; } } }, clearLooks() { gore.clear(); fireOut(); boom.clear(); bullets.clear(); casings.clear(); hb.clear(); rag.clear(); lives.length = slashes.length = 0; }});
 
   // ---------------------------------------------------------------- the console's commands (console.js is the console itself)
   // Everything there is to try things out with. Keys can be bound to any of them (bind); C and N are to begin with.
@@ -5790,6 +5798,7 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     add('respawn', 'You', '[me|all|player]', 'Brings somebody back who died: you, one player, or everybody', [WHOM], () => { if (!gone()) return {bad: 'You are not dead.'}; respawn(); return 'Back again'; });
     add('players', 'Others', '', 'Who is on this server', [], () => { if (!NET.role) return 'Nobody but you.'; return folk.filter(w => w.nid && !w.brain).map(w => w.name + (w === ME ? ' (you)' : '')).join('\n') || 'Nobody.'; });
     for (const [n, what] of [['kick', 'Sends a player away'], ['ban', 'Sends a player away for good'], ['unban', 'Lets a player in again'], ['admin', 'Lets a player use commands'], ['unadmin', 'Takes the commands from a player']]) add(n, 'Server', '<player>', what, [WHOM], () => ({bad: 'Only on a server.'}));
+    add('bring', 'Server', '<player|all>', 'Puts a player beside you', [() => mates().map(w => [w.name, '']).concat([['all', 'Everybody']])], (a, all) => { const L = /^all$/i.test(all) ? mates() : mates().filter(w => w.name.toLowerCase() === all.toLowerCase()); if (!L.length) return {bad: 'Whom?'}; for (const w of L) { w.x = pl.x + 14; w.y = pl.y; } return L.map(w => w.name).join(', '); }); add('goto', 'Server', '<player>', 'Puts you beside a player', [() => mates().map(w => [w.name, ''])], (a, all) => { const w = mates().find(q => q.name.toLowerCase() === all.toLowerCase()); if (!w) return {bad: 'To whom?'}; pl.x = w.x + 14; pl.y = w.y; WORLD.lookAtMe(); return w.name; });
     const HURT = {wound: ['A bleeding wound', () => woundPlayer(['head', 'torso', 'armL', 'armR', 'legL', 'legR'][(Math.random() * 6) | 0])], ankle: ['Sprained ankle'], wrist: ['Sprained wrist'], head: ['A knock to the head'], artery: ['A cut artery'], bone: ['A broken bone', 'break'], joint: ['A dislocated joint'], shrapnel: ['Splinters', 'shrap'], burn: ['A burn'], dirt: ['Filthy'], infection: ['The start of an infection', 'infect'], severe: ['A severe infection'], spores: ['Spores'], badly: ['Nearly dead', 'low'], hungry: ['Starving'], thirsty: ['Parched']};
     add('hurt', 'You', '<how>', 'Gives you an injury', [Object.keys(HURT).map(k => [k, HURT[k][0]])], a => { const f = pickOf(Object.keys(HURT).map(k => [k, HURT[k][0]]), a[0], 'injury'); if (f.bad) return f; const q = HURT[f.hit][1]; if (typeof q === 'function') { if (!pl.down || !pl.down.dead) q(); } else bodyTest(q || f.hit); return HURT[f.hit][0]; });
     add('fall', 'You', '', 'Knocks you down', [], () => { const a = Math.random() * 6.283; ragdollPlayer(pl.x + Math.cos(a) * 10, pl.y + Math.sin(a) * 10 - 8, 1.1); }); add('blast', 'You', '', 'Blows you off your feet', [], () => { blastMe(); });
@@ -5821,9 +5830,20 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     add('unbind', 'Console', '<key|all>', 'Takes a command off a key; all goes back to C and N', [() => Object.keys(binds).map(k => [k, binds[k]]).concat([['all', '']])], a => { const k = (a[0] || '').toLowerCase(); if (k === 'all') binds = Object.assign({}, BINDS0); else if (binds[k]) delete binds[k]; else return {bad: 'Nothing on that key.'}; saveBinds(); });
   }
   // On a server, commands that change the world go to it (its owner and the admins may); those about yourself run here, but only for them; the rest is anybody's
-  const ON_SERVER = new Set(['spawn', 'pause', 'clear', 'remove', 'weather', 'zombies', 'enemies', 'light', 'map', 'furniture', 'respawn', 'kick', 'ban', 'unban', 'admin', 'unadmin']), FREE = new Set(['help', 'wipe', 'bind', 'unbind', 'players', 'renderer', 'detail', 'perf', 'volume', 'voice', 'sound', 'show']), NOT_HERE = new Set(['player2', 'team']);
+  /** the ones that are about somebody: you, or whoever you name at the end (give ak47 to Bob, heal Bob, hurt burn to all) */
+  const ABOUT = new Set(['give', 'face', 'armour', 'attach', 'meds', 'kit', 'heal', 'hurt', 'fall', 'blast', 'shots', 'shoot', 'die', 'start', 'hide', 'fence', 'traps', 'chest']), mates = () => folk.filter(w => w !== ME && w.name && !w.brain && (w.nid || !NET.role));
+  /** a line with somebody's name at its end: {line: without it, who: [people], me: you too}, or {bad}; null if nobody is named */
+  function aimed(line) {
+    const m = /^\s*(\S+)\s*(.*?)\s*$/.exec(line), c = m && con.get(m[1].toLowerCase()); if (!c || !ABOUT.has(c.name)) return null; const rest = m[2], needs = c.args && c.args.length && c.name !== 'hide' && c.name !== 'attach', L = mates(), low = t => t.toLowerCase(), meToo = ME.name && NET.role === 'client' ? [NET.name, 'me'] : ['me'];
+    const to = /^(.*?)(?:^|\s+)(?:to|for)\s+(.+)$/i.exec(rest); let left = rest, typed = null; if (to) { left = to[1]; typed = to[2]; } else { const all = [...L.map(w => w.name), ...meToo, ...(needs ? [] : ['all', 'everybody'])].sort((a, b) => b.length - a.length), hit = all.find(n => n && (low(rest) === low(n) && !needs || low(rest).endsWith(' ' + low(n)) && rest.length > n.length + 1)); if (hit) { typed = hit; left = rest.slice(0, rest.length - hit.length).trim(); } }
+    if (!typed) return null; line = (c.name + ' ' + left).trim(); if (/^(all|everybody)$/i.test(typed)) return {line, who: L, me: true, all: true}; if (meToo.some(n => n && low(n) === low(typed))) return {line, who: [], me: true};
+    const one = L.find(w => low(w.name) === low(typed)), some = L.filter(w => low(w.name).startsWith(low(typed))); if (one || some.length === 1) return {line, who: [one || some[0]]}; return to ? {bad: some.length ? 'Which one: ' + some.map(w => w.name).join(', ') : `Nobody here called ${typed}.`} : null;
+  }
+  const ON_SERVER = new Set(['bring', 'goto', 'spawn', 'pause', 'clear', 'remove', 'weather', 'zombies', 'enemies', 'light', 'map', 'furniture', 'respawn', 'kick', 'ban', 'unban', 'admin', 'unadmin']), FREE = new Set(['help', 'wipe', 'bind', 'unbind', 'players', 'renderer', 'detail', 'perf', 'volume', 'voice', 'sound', 'show']), NOT_HERE = new Set(['player2', 'team']);
+  const near2 = line => line.replace(/\snear\s+(.+)$/i, (m, n) => { const w = folk.find(q => q.name && !q.brain && q.name.toLowerCase() === n.trim().toLowerCase()) || (/^me$/i.test(n.trim()) ? ME : null); return w ? ` at ${tileText(w.x)} ${tileText(w.y)}` : m; });
   function conGate(n, line) {
-    if (HOST) return HOST.on ? HOST.run(line) || '' : {bad: 'Start the server first.'}; if (NET.role !== 'client' || FREE.has(n)) return undefined; if (n === 'freecam' && gone()) return undefined; if (!NET.admin) return {bad: 'Only the owner and admins can use that.'}; if (NOT_HERE.has(n)) return {bad: 'Not on a server.'}; if (!ON_SERVER.has(n)) return undefined;
+    if (HOST) return HOST.on ? HOST.run(near2(line)) || '' : {bad: 'Start the server first.'}; if (n === 'spawn' && / near /i.test(line)) { const l = near2(line); if (l === line) return {bad: 'Near whom?'}; if (NET.role !== 'client') { con.run(l); return ''; } line = l; }
+    const aim = aimed(line); if (aim && aim.bad) return aim; if (NET.role !== 'client') { if (!aim) return undefined; const out = []; for (const w of [...(aim.me ? [ME] : []), ...aim.who]) { const t = as(w, () => con.exec(aim.line)); out.push((w === ME ? 'You' : w.name) + ': ' + (t || 'done')); } return out.join('\n'); } if (FREE.has(n)) return undefined; if (n === 'freecam' && gone()) return undefined; if (!NET.admin) return {bad: 'Only the owner and admins can use that.'}; if (NOT_HERE.has(n)) return {bad: 'Not on a server.'}; if (aim && !(aim.me && !aim.who.length && !aim.all)) { NET.command(line); return ''; } if (aim) { con.say(con.exec(aim.line) || 'Done'); return ''; } if (!ON_SERVER.has(n)) return undefined;
     if (n === 'respawn' && /^respawn\s*(me)?\s*$/i.test(line)) line = 'respawn ' + NET.name; if (/\bmouse\b/.test(line)) { const [x, y] = underMouse(); line = line.replace(/\bmouse\b/, `at ${tileText(x)} ${tileText(y)}`); } NET.command(line); return '';
   }
   /** the ground under the mouse, in world pixels */
@@ -5974,11 +5994,12 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
     document.querySelectorAll('[data-click]').forEach(b => b.addEventListener('click', () => { opts.click = b.dataset.click; document.querySelectorAll('[data-click]').forEach(x => x.setAttribute('aria-pressed', x === b)); screenEl.focus(); }));
     $('resetBtn').addEventListener('click', toStart);
 
-    addEventListener('keydown', e => {
-      const k = e.key.toLowerCase();
+    const KB = window.Keys, onKey = e => {
+      const k = e.act || KB.press(e), own = e.act ? '' : KB.id(e), key0 = !k || k === own ? own : '';          // k: what the key is there for (keys.js), key0: the key itself if it has nothing to do in the game: the console's own binds
       const inGame = document.activeElement === screenEl || document.fullscreenElement || !!(menu && menu.dead) && document.activeElement === document.body;
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (con && (e.code === 'Backquote' || k === 'f2') && !(e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) { e.preventDefault(); if (!e.repeat) con.toggle(); return; }
+      if (e.ctrlKey && !KB.uses('control') || e.metaKey || e.altKey && !KB.uses('alt')) return; if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) && !screenEl.contains(e.target)) { if (k !== 'f2') return; }
+      if ((e.ctrlKey || e.altKey) && inGame && !(e.target && e.target.tagName === 'INPUT')) e.preventDefault();
+      if (con && (k === 'con' || k === 'f2') && !(e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) { e.preventDefault(); if (!e.repeat) con.toggle(); return; }
       if (k === 'tab' && fly) { e.preventDefault(); return; }
       if (k === 'tab' && (inGame || ui.open)) {
         e.preventDefault();
@@ -5989,11 +6010,11 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       if (fly && menu.dead && inGame && k === 'f') { if (!e.repeat) setFly(false); return; }
       if (fly && inGame) {                                 // flying about: the body stays where it is
         if (k === 'escape') { setFly(false); return; } if (/^arrow| /.test(k)) e.preventDefault(); if (['w', 'a', 's', 'd', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) keys.add(k);
-        else if (binds[k] && BINDABLE.includes(k) && !e.repeat) con.run(binds[k]); else if (k === 'u' && !e.repeat) $('soundBtn').click(); return;
+        else if (key0 && binds[key0] && BINDABLE.includes(key0) && !e.repeat) con.run(binds[key0]); else if (k === 'u' && !e.repeat) $('soundBtn').click(); return;
       }
       if (menu.dead) { if (inGame && (k === ' ' || k === 'enter')) { e.preventDefault(); if (!e.repeat) watchNext(1); return; } if (inGame && k === 'f') { if (!e.repeat) setFly(!fly); return; } if (inGame && !['escape', 'u', 'm', 'b'].includes(k)) return; }
       if (k === 'escape' && ui.open) { ui.escape(); return; }
-      if (ui.open && ui.key(k, e)) return;
+      if (ui.open && ui.key(ui.map && ui.map.on && !e.act ? k === 'm' ? k : own !== 'm' && /^[a-z0-9]$/.test(own) ? own : k : k, e)) return;
       if (doorUI.on && /^[1-4]$/.test(k)) { doorUI.number(+k); return; }
       if (doorUI.on && k === 'escape') { doorUI.close(); return; }
       if (k === 'c' && inGame && !e.repeat) { if (pl.lug) { putDownBody(); return; } const w = hovered(); if (w && helpless(w)) { pickUpBody(w); return; } }
@@ -6004,7 +6025,8 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       if (k === 'i' && inGame && !e.repeat) { ui.openPanel(); pokeHud(); return; }
       if (k === 'm' && inGame) { if (!e.repeat && !fly) { if (pl.throwT >= 0) pl.throwT = -1; atlas.open(); } return; }
       if (k === 't' && inGame) { if (!e.repeat) startThrow(); return; }
-      if (inGame && con && binds[k] && BINDABLE.includes(k)) { if (!e.repeat) con.run(binds[k]); return; }
+      if (inGame && con && key0 && binds[key0] && BINDABLE.includes(key0)) { if (!e.repeat) con.run(binds[key0]); return; }
+      if ((k === 'lmb' || k === 'rmb') && inGame) { if (!e.repeat) { KB.hold(k, true); pointDown({pointerType: 'mouse', target: screenEl, clientX: lastPt[0], clientY: lastPt[1], button: k === 'lmb' ? 0 : 2, buttons: KB.buttons(lastBtn), preventDefault() {}}); } e.preventDefault(); return; }
       if (k === 'b' && inGame && voice && (voice.set.mode === 'hold' || voice.state === 'on')) { if (voice.set.mode === 'hold') voice.press(true); else if (!e.repeat) voice.mute(); return; }
       if (k === 'x' && inGame && faceOf(pl) && faceOf(pl).toggle) { if (!e.repeat) toggleFace(); return; }
       if (k === 'r' && inGame && plan && (hammerIn(pl.inv.hand) || BD.DEFS[plan.key].prop)) { turnPlan(); return; }
@@ -6018,43 +6040,50 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
       if (k === 'escape' && mm && !e.repeat && !(con && con.on)) { mm.open(); return; }
       if (k.startsWith('arrow') || k === ' ') { if (!inGame && !ui.open) return; e.preventDefault(); }
       if (['w', 'a', 's', 'd', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) keys.add(k);
-    });
-    addEventListener('keyup', e => {
-      const k = e.key.toLowerCase(); keys.delete(k); if (k === 'b' && voice) voice.press(false); if (k === 'e') doorKeyUp(); if (k === 't') releaseThrow(); if (k === 'tab') menu.tabUp();
+    }; let lastPt = [0, 0], lastBtn = 0, pointDown = () => {}, pointUp = () => {}; addEventListener('keydown', onKey);
+    const offKey = e => {
+      const k = e.act || KB.lift(e); keys.delete(k); if (k === 'lmb' || k === 'rmb') { KB.hold(k, false); pointUp({pointerType: 'mouse', button: k === 'lmb' ? 0 : 2, buttons: KB.buttons(lastBtn)}); } if (k === 'b' && voice) voice.press(false); if (k === 'e') doorKeyUp(); if (k === 't') releaseThrow(); if (k === 'tab') menu.tabUp();
       if (k === 'f' && gun.fDown) { gun.fDown = false; if (!gun.rDown && gun.act && gun.act.kind === 'check') endCheck(); }
       if (k === 'r' && gun.rDown) {                 // R: a tap reloads, a hold checks the magazine (let go to stop)
         gun.rDown = false;
         if (gun.act && gun.act.kind === 'check') { if (!gun.fDown) endCheck(); }
         else if (gun.rT < (gunOf(pl.inv.hand) || {checkHold: 0.25}).checkHold) startReload();
       }
-    });
-    letGo = () => { keys.clear(); eHold = null; doorUI.close(); pl.throwT = -1; lmbDown = false; cancelUse(); if (pl.nade) putBack(); bombPress = rmbDown = false; meleePress = mL = mR = false; melee.m.L = melee.m.R = false; gun.trig = false; gun.ads = false; gun.rDown = false; gun.fDown = false; endCheck(); };                 // nothing held down any more
+    }; addEventListener('keyup', offKey);
+    // a mouse button that has a key's work to do
+    const btnAct = e => { const a = KB.at('mouse' + e.button); return a && a !== 'lmb' && a !== 'rmb' && (e.button > 2 || screenEl.contains(e.target) && !(ui && ui.owns(e.target))) ? a : ''; }, btnKey = (e, act) => ({act, key: '', code: '', repeat: false, target: screenEl, preventDefault: () => e.preventDefault()}), btnDown = new Map();
+    const btnStep = e => {          // (what changed since the last time: a second button held with the first only shows up as a move)
+      if (e.pointerType !== 'mouse') return; const was = lastBtn, is = lastBtn = e.buttons; if (was === is) return;
+      for (const [bit, button] of [[1, 0], [4, 1], [2, 2], [8, 3], [16, 4]]) { if (!((was ^ is) & bit)) continue; const q = {button, target: e.target, preventDefault: () => e.preventDefault()};
+        if (is & bit) { const a = btnAct(q); if (!a || mm && mm.on || con && con.on || !screenEl.contains(e.target)) continue; screenEl.focus(); Snd.unlock(); btnDown.set(button, a); onKey(btnKey(q, a)); } else { const a = btnDown.get(button); if (a) { btnDown.delete(button); offKey(btnKey(q, a)); } } }
+    }; for (const t of ['pointerdown', 'pointermove', 'pointerup']) addEventListener(t, btnStep, true); for (const t of ['mousedown', 'mouseup']) addEventListener(t, e => { if (e.button > 2 && screenEl.contains(e.target)) e.preventDefault(); });
+    letGo = () => { keys.clear(); KB.release(); btnDown.clear(); eHold = null; doorUI.close(); pl.throwT = -1; lmbDown = false; cancelUse(); if (pl.nade) putBack(); bombPress = rmbDown = false; meleePress = mL = mR = false; melee.m.L = melee.m.R = false; gun.trig = false; gun.ads = false; gun.rDown = false; gun.fDown = false; endCheck(); };                 // nothing held down any more
     addEventListener('blur', letGo);
     // Pressing on text or a picture that happens to be selected makes the browser drag it: Windows then shows its "not here" cursor and the game gets nothing from the mouse until you let go. Nothing here is for dragging out or selecting
     const field = t => !!(t && t.closest && t.closest('input, textarea, .con-log')); document.addEventListener('dragstart', e => e.preventDefault(), true); document.addEventListener('drop', e => e.preventDefault(), true); document.addEventListener('dragover', e => e.preventDefault(), true); document.addEventListener('selectstart', e => { if (!field(e.target.nodeType === 3 ? e.target.parentElement : e.target)) e.preventDefault(); }, true);
     document.addEventListener('mousedown', e => { if (screenEl.contains(e.target) && !field(e.target) && e.target.tagName !== 'SELECT') { const s = window.getSelection && window.getSelection(); if (s && s.rangeCount && !s.isCollapsed) s.removeAllRanges(); if (e.button === 1) e.preventDefault(); } }, true);
-    if (window.Console && window.Console.create) { con = window.Console.create(screenEl, {first: HOSTING ? 'Type help for the list of commands. Tab fills in.' : '', opened: letGo, closed: () => { if (HOSTING) setTimeout(() => con.open(), 0); else screenEl.focus(); }, gate: (n, line) => conGate(n, line)}); consoleCommands(con); } if (window.Sync) syncAll(); if (HOSTING && window.Host) hostWindow(); else mainMenu();
+    if (window.Console && window.Console.create) { con = window.Console.create(screenEl, {first: HOSTING ? 'Type help for the list of commands. Tab fills in.' : '', opened: letGo, closed: () => { if (HOSTING) setTimeout(() => con.open(), 0); else screenEl.focus(); }, gate: (n, line) => conGate(n, line), names: () => [...mates().map(w => [w.name, w.down && w.down.dead ? 'dead' : '']), ...(HOSTING ? [] : [['me', 'You']]), ['all', 'Everybody']], about: n => ABOUT.has(n)}); consoleCommands(con); } if (window.Sync) syncAll(); if (HOSTING && window.Host) hostWindow(); else mainMenu();
     $('conBtn').addEventListener('click', () => { if (con) con.toggle(); });
     addEventListener('keydown', () => Snd.unlock(), {capture: true});
     screenEl.addEventListener('contextmenu', e => { if (!(ui && ui.owns(e.target))) e.preventDefault(); });
     const toView = e => { const r = screenEl.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
     screenEl.addEventListener('pointermove', e => {
       if (ui && ui.open && ui.owns(e.target)) { mouse.inside = false; return; }
-      const [x, y] = toView(e); mouse.x = x; mouse.y = y; mouse.inside = e.pointerType === 'mouse' && !fly;
+      const [x, y] = toView(e); lastPt = [e.clientX, e.clientY]; mouse.x = x; mouse.y = y; mouse.inside = e.pointerType === 'mouse' && !fly;
       if (touchVec && e.pointerType !== 'mouse') {
         const dx = x - (pl.x - camLeft()), dy = y - (pl.y - 16 - camTop()), d = Math.hypot(dx, dy);
         touchVec = d > 6 ? [dx / d, dy / d, d > 70] : [0, 0, false];
       }
     });
     screenEl.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') mouse.inside = false; });
-    screenEl.addEventListener('pointerdown', e => {
-      if (con && con.on) { con.close(); e.preventDefault(); return; }
-      if (gone() && !(ui && ui.owns(e.target))) { screenEl.focus(); Snd.unlock(); if (!fly) watchNext(e.button === 2 ? -1 : 1); e.preventDefault(); return; }
+    screenEl.addEventListener('pointerdown', e => pointDown(e)); pointDown = e0 => {
+      let e = e0; if (con && con.on) { con.close(); e.preventDefault(); return; }
+      const keyed = !(e0 instanceof Event); if (gone() && !(ui && ui.owns(e.target))) { screenEl.focus(); Snd.unlock(); if (!fly) watchNext(e.button === 2 ? -1 : 1); e.preventDefault(); return; }
       if (fly) { screenEl.focus(); e.preventDefault(); return; }
       if (pl.lug && !(ui && ui.owns(e.target))) { screenEl.focus(); Snd.unlock(); e.preventDefault(); return; }                 // (hands full)
       if (ui && ui.owns(e.target)) { Snd.unlock(); return; }
       screenEl.focus();
-      Snd.unlock();
+      Snd.unlock(); if (!keyed) { e = KB.ptr(e0); if (e.button < 0) { e.preventDefault(); return; } }
       if (plan && BD.DEFS[plan.key].prop && !(ui && ui.open)) { if (e.button === 0) buildNow(); else if (e.button === 2) plan = null; e.preventDefault(); return; }
       if (doorUI.on) { if (e.button === 0) doorUI.choose(); else doorUI.close(); eHold = null; e.preventDefault(); return; }
       if (e.pointerType !== 'mouse') { touchVec = [0, 0, false]; screenEl.setPointerCapture(e.pointerId); return; }
@@ -6085,14 +6114,13 @@ AT.lookRows = Math.max(8, Math.min(44, Math.floor(((glr && glr.maxSize || 4096) 
         if (n) fx.emit('splinter', wx, wy);
         shake(n ? 0.12 : 0.05);
       }
-    });
-    addEventListener('pointerup', e => {
+    }; addEventListener('pointerup', e => pointUp(KB.ptr(e))); pointUp = e => {
       touchVec = null; if (e.button === 0 && lmbDown) { lmbDown = false; if (pl.use) cancelUse(); }
       if (e.button === 2) rmbDown = false;
       gunButtons(e); meleeButtons(e); boomButtons(e);
-    });
+    };
     // a second button pressed or let go while another is held only shows up as a pointermove (no pointerdown/up)
-    addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && (gun.trig || gun.ads || e.buttons)) gunButtons(e); if (e.pointerType === 'mouse') { meleeButtons(e); boomButtons(e); if (!(e.buttons & 2)) rmbDown = false; } });
+    addEventListener('pointermove', e0 => { const e = e0.pointerType === 'mouse' ? KB.ptr(e0) : e0; if (e.pointerType === 'mouse' && (gun.trig || gun.ads || e.buttons)) gunButtons(e); if (e.pointerType === 'mouse') { meleeButtons(e); boomButtons(e); if (!(e.buttons & 2)) rmbDown = false; } });
 
     const hot = window.claude && window.claude.hot;
     const apply = d => {

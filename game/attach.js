@@ -105,7 +105,7 @@
   }
 
   // ---------------------------------------------------------------- the gun as it is
-  const made = new Map();
+  const made = new Map(), known = new WeakMap();          // (kept beside the item and not in it: what's in it goes over the network and into the save)
   /** the pieces on it, with the bigger magazine if one is in: the order they're drawn in */
   function listOf(it) { const L = []; if (it.mag && MAGS[it.mag.key]) L.push(it.mag.key); if (it.att) for (const s of ['extra', 'under', 'rail', 'sight', 'muzzle']) if (it.att[s]) L.push(it.att[s].key); return L; }
   function build(gun, list) {
@@ -118,8 +118,8 @@
   }
   function of(it) {
     if (!it) return null; const gun = gunKey(it); if (!gun) return null; if (!it.att && !(it.mag && MAGS[it.mag.key])) return GN.DEFS[gun];
-    const mag = it.mag && MAGS[it.mag.key] ? it.mag.key : ''; if (it._g && it._ga === it.att && it._gm === mag) return it._g;
-    const L = listOf(it); it._ga = it.att; it._gm = mag; return (it._g = L.length ? build(gun, L) : GN.DEFS[gun]);
+    const mag = it.mag && MAGS[it.mag.key] ? it.mag.key : '', was = known.get(it); if (was && was.att === it.att && was.mag === mag) return was.G;
+    const L = listOf(it), G = L.length ? build(gun, L) : GN.DEFS[gun]; known.set(it, {att: it.att, mag, G}); return G;
   }
 
   // ---------------------------------------------------------------- putting them on and taking them off

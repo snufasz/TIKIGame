@@ -63,8 +63,8 @@
       }
       const word = over ? 'NO RHYTHM' : saidT > 0 ? said : ''; if (word) { g.fillStyle = '#0b140e'; g.fillRect(32, 19, 83, 21); g.fillStyle = '#8cff9a'; g.font = '16px Silkscreen'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(word, 73.5, 30, 80); }
     }
-    addEventListener('keydown', e => { if (!O) return; const c = e.key.toLowerCase(); if (/^f\d+$/.test(c) || e.ctrlKey || e.metaKey) return; if (c === '`' || e.code === 'Backquote') { close(); return; } e.preventDefault(); e.stopImmediatePropagation(); if (c === 'c') charge(true); else if (c === ' ') { if (!e.repeat) shock(); } else if (!e.repeat && ['escape', 'w', 'a', 's', 'd', 'e', 'q', 'tab', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(c)) close(); }, true);
-    addEventListener('keyup', e => { if (O && e.key.toLowerCase() === 'c') charge(false); }, true);
+    addEventListener('keydown', e => { if (!O) return; const kid = global.Keys ? global.Keys.id(e) : e.key.toLowerCase(), c = kid === 'space' ? ' ' : kid; if (/^f\d+$/.test(c) || e.ctrlKey || e.metaKey) return; if (c === '`' || e.code === 'Backquote' || global.Keys && global.Keys.at(kid) === 'con') { close(); return; } e.preventDefault(); e.stopImmediatePropagation(); if (c === 'c') charge(true); else if (c === ' ') { if (!e.repeat) shock(); } else if (!e.repeat && ['escape', 'w', 'a', 's', 'd', 'e', 'q', 'tab', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(c)) close(); }, true);
+    addEventListener('keyup', e => { if (O && (global.Keys ? global.Keys.id(e) : e.key.toLowerCase()) === 'c') charge(false); }, true);
     return {el: root, open, close, frame, get on() { return !!O; }, _: {M, k, need, have, off, tol, win, get want() { return [wantLead, wantPol]; }, set(i, v) { k[i] = v; K[i].draw(); }, lead: v => { lead = v; show(); }, pol: v => { pol = v; show(); }, charge, shock, get cap() { return cap; }, get gap() { return gap; }}};
   }
   /** the knob places that would be right for these values (tests) */

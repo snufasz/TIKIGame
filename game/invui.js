@@ -9,6 +9,7 @@
  */
 (function (global) {
   'use strict';
+  const KN = global.Keys || {ver: 0, text: s => s, html: s => s};
   const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; return e; };
   const UP = s => String(s).toUpperCase();
@@ -241,8 +242,8 @@
           <div class="iv-tag" aria-live="polite"></div>
         </div>
         <div class="iv-foot">
-          <span><span class="iv-key">TAB</span>CLOSE</span><span><span class="iv-key">DRAG</span>MOVE / WEAR</span><span><span class="iv-key">RMB</span>OPTIONS</span>
-          <span><span class="iv-key">Q</span>USE</span><span><span class="iv-key">T</span>DROP</span><span><span class="iv-key">E</span>PICK UP</span><span><span class="iv-key">SHIFT</span>+CLICK QUICK MOVE</span>
+          <span><span class="iv-key">${esc(KN.text('TAB'))}</span>CLOSE</span><span><span class="iv-key">DRAG</span>MOVE / WEAR</span><span><span class="iv-key">RMB</span>OPTIONS</span>
+          ${KN.html('<span><span class="iv-key">Q</span>USE</span><span><span class="iv-key">T</span>DROP</span><span><span class="iv-key">E</span>PICK UP</span>')}<span><span class="iv-key">SHIFT</span>+CLICK QUICK MOVE</span>
         </div>`;
       doll = panel.querySelector('.iv-doll > canvas');
       gaugeEls = [...panel.querySelectorAll('[data-g]')].map(e => [e.dataset.g, e.querySelector('canvas')]);
@@ -493,7 +494,7 @@
         acts.push(['THROW', 'HOLD T', () => { const t = I.take(p); if (t) api.throwOne(t); }]);
       }
       pop = el('div', 'iv-pop');
-      pop.innerHTML = `<span class="t"><span>${esc(UP(d.name))}</span>${count(it) > 1 || it.left !== undefined ? `<b>×${count(it)}</b>` : ''}</span>` + acts.map((a, k) => `<button data-a="${k}"><span>${a[0]}</span><span>${a[1]}</span></button>`).join('');
+      pop.innerHTML = `<span class="t"><span>${esc(UP(d.name))}</span>${count(it) > 1 || it.left !== undefined ? `<b>×${count(it)}</b>` : ''}</span>` + acts.map((a, k) => `<button data-a="${k}"><span>${a[0]}</span><span>${esc(KN.text(a[1]))}</span></button>`).join('');
       pop.addEventListener('click', ev => { const b = ev.target.closest('[data-a]'); if (!b) return; [st.px, st.py] = toSpace(ev); api.poke(); closePop(); snd('uipick'); acts[+b.dataset.a][2](); st.sig = ''; });
       pop.addEventListener('contextmenu', ev => ev.preventDefault());
       space.appendChild(pop);
@@ -619,9 +620,10 @@
       const t = api.target(), gunIn = h && D(h).gun, GD = gunIn && window.Guns ? AC.of(h) : null, rail = GD && (GD.laser ? 'LASER' : GD.lamp ? 'LIGHT' : '');
       const gmode = GD ? GD.modes[Math.min(GD.modes.length - 1, h.mode || 0)] : '';
       const lug = !!(api.lugging && api.lugging()), eye = api.eyewear && api.eyewear(), hs = (lug ? 'L' : '') + (eye ? 'v' + eye : '') + (t ? 'e' : '') + (h ? 't' : '') + (h && D(h).use ? 'q' : '') + (h && D(h).melee ? 'm' : '') + (h && D(h).build ? 'c' + (api.planning && api.planning() ? 1 : 0) : '') + (h && D(h).boom ? 'b' + D(h).boom : '') + (gunIn ? 'g' + gmode + (GD && GD.feed) + (h.needPump ? 'p' : '') + rail + (h.tubes ? h.at + (h.tubes[h.at] ? h.tubes[h.at].key : '') : '') : '');
+      if (KN.ver !== st.keyVer) { st.keyVer = KN.ver; st.hintSig = st.promptSig = st.sig = ''; hud.shove.querySelector('.iv-key > span').textContent = KN.text('Q'); hud.parry.querySelector('.iv-key > span').textContent = KN.text('RMB'); }
       if (hs !== st.hintSig) {
         st.hintSig = hs;
-        hud.hints.innerHTML = lug ? `<span><span class="iv-key">TAB</span>MENU</span><span><span class="iv-key">T</span>PUT DOWN</span><span><span class="iv-key">HOLD T</span>THROW</span>` : `<span><span class="iv-key">TAB</span>MENU</span>` + `<span><span class="iv-key">Q</span>SHOVE</span>` + (t ? `<span><span class="iv-key">E</span>PICK UP</span>` : '') + (eye ? `<span><span class="iv-key">X</span>${eye}</span>` : '') +
+        hud.hints.innerHTML = KN.html(lug ? `<span><span class="iv-key">TAB</span>MENU</span><span><span class="iv-key">T</span>PUT DOWN</span><span><span class="iv-key">HOLD T</span>THROW</span>` : `<span><span class="iv-key">TAB</span>MENU</span>` + `<span><span class="iv-key">Q</span>SHOVE</span>` + (t ? `<span><span class="iv-key">E</span>PICK UP</span>` : '') + (eye ? `<span><span class="iv-key">X</span>${eye}</span>` : '') +
           (h && D(h).use ? `<span><span class="iv-key">HOLD LMB</span>${UP(useVerb(h))}</span>` : '') +
           (h && h.key === 'bottle' ? `<span><span class="iv-key">RMB</span>POUR OVER YOURSELF</span>` : '') +
           (h && D(h).boom ? `<span><span class="iv-key">HOLD LMB</span>${D(h).boom === 'dynamite' ? 'LIGHT, LET GO TO THROW' : 'AIM, LET GO TO THROW'}</span><span><span class="iv-key">RMB</span>${D(h).boom === 'dynamite' ? 'PUT IT OUT' : 'PIN BACK IN'}</span>` : '') +
@@ -629,7 +631,7 @@
           (gunIn ? `<span><span class="iv-key">LMB</span>${h.needPump ? 'PUMP' : 'FIRE'}</span><span><span class="iv-key">RMB</span>AIM</span><span><span class="iv-key">R</span>${GD && (GD.feed === 'tube' || GD.feed === 'internal' || GD.feed === 'shells') ? 'LOAD' : 'RELOAD'}</span><span><span class="iv-key">HOLD R / F</span>${GD && GD.feed !== 'mag' && GD.feed !== 'clip' ? 'CHECK AMMO' : 'CHECK MAG'}</span>` +
             (h.tubes ? `<span><span class="iv-key">V</span>${h.tubes[h.at] ? UP(D(h.tubes[h.at]).name) : 'EMPTY'}</span>` : GD ? (GD.modes.length > 1 ? `<span><span class="iv-key">V</span>${window.Guns.MODE_NAME[gmode]}</span>` : `<span>${window.Guns.MODE_NAME[gmode]}</span>`) : '') + (rail ? `<span><span class="iv-key">H</span>${rail}</span>` : '') : '') +
           (h && D(h).build ? `<span><span class="iv-key">RMB</span>BUILD LIST</span>${api.planning && api.planning() ? '<span><span class="iv-key">LMB</span>BUILD</span><span><span class="iv-key">R</span>TURN</span>' : ''}` : '') +
-          (h && !gunIn ? `<span><span class="iv-key">T</span>DROP</span><span><span class="iv-key">HOLD T</span>THROW</span>` : '');
+          (h && !gunIn ? `<span><span class="iv-key">T</span>DROP</span><span><span class="iv-key">HOLD T</span>THROW</span>` : ''));
       }
       // the magazine check follows you, above your head
       if (!hud.mag.hidden) {
@@ -650,7 +652,7 @@
           st.promptSig = s2;
           hud.pbox.innerHTML = `<div class="t"><b>${esc(UP(d.name))}</b>${count(t.it) > 1 || t.it.left !== undefined ? `<span class="x">×${count(t.it)}</span>` : ''}</div>
             <span class="c">${esc(UP(d.cat))} / ${Inv.itemWeight(t.it).toFixed(1)} KG</span>
-            <p>${esc(d.desc)}</p>` + (room ? `<div class="act"><span class="iv-key fill">E</span>PICK UP</div>` : `<div class="act no">NO ROOM: DROP SOMETHING FIRST</div>`);
+            <p>${esc(d.desc)}</p>` + (room ? `<div class="act"><span class="iv-key fill">${esc(KN.text('E'))}</span>PICK UP</div>` : `<div class="act no">NO ROOM: DROP SOMETHING FIRST</div>`);
         }
         const [sx, sy] = api.toScreen(t.x, t.y), r = rootBox();
         let x = (sx - r.left) / st.k + 22, y = (sy - r.top) / st.k - 46;

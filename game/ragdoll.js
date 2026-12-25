@@ -60,6 +60,7 @@
       this.onBake = opts.onBake || null;
       this.frozenLife = opts.frozenLife || 4;      // seconds a frozen body stays a sprite before it is baked
       this.maxFrozen = opts.maxFrozen || 140;
+      this.top = (opts.top || 1e9) * STEP;         // how fast anything may go up: a body that leaves the picture leaves only its shadow behind
       const n = this.max * NP, F = () => new Float32Array(n);
       this.x = F(); this.y = F(); this.z = F(); this.px = F(); this.py = F(); this.pz = F();
       this.variant = new Uint8Array(this.max);
@@ -165,7 +166,7 @@
         // integrate
         for (let k = 0; k < NP; k++) {
           const j = o + k;
-          let vx = (x[j] - px[j]) * DAMP, vy = (y[j] - py[j]) * DAMP, vz = (z[j] - pz[j]) * DAMP;
+          let vx = (x[j] - px[j]) * DAMP, vy = (y[j] - py[j]) * DAMP, vz = (z[j] - pz[j]) * DAMP; if (vz > this.top) vz = this.top;
           if (z[j] <= 0.05) { vx *= GROUND_FRIC; vy *= GROUND_FRIC; }
           px[j] = x[j]; py[j] = y[j]; pz[j] = z[j];
           x[j] += vx; y[j] += vy; z[j] += vz - g;
