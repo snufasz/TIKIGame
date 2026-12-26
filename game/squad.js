@@ -437,7 +437,7 @@
     function lookOut(b) {
       const L = C.works.list; if (!L.length || now < (b.trapT || 0)) return; b.trapT = now + 0.35; const w = b.w; if (!w.wary) { w.wary = new Set(); b.missed = new Set(); }
       for (const p of L) {
-        if (!p.D.trap || p.k === 'decoy' || w.wary.has(p.id) || b.missed.has(p.id)) continue; const d = Math.hypot(p.x - w.x, p.y - w.y); if (d > 74 || !C.open(w.x, w.y, p.x, p.y)) continue; const hid = p.k === 'pit' ? 0.35 : p.k === 'landmine' ? 0.7 : p.D.wire ? 0.75 : 1;
+        if (!p.D.trap || p.k === 'decoy' || w.wary.has(p.id) || b.missed.has(p.id)) continue; const d = Math.hypot(p.x - w.x, p.y - w.y); if (d > 74 || !C.open(w.x, w.y, p.x, p.y)) continue; const hid = p.veil || p.k === 'pit' || p.k === 'looseboards' ? 0.35 : p.k === 'landmine' ? 0.7 : p.D.wire ? 0.75 : 1;
         if (R() > (0.18 + 0.62 * b.skill) * (0.6 + 0.5 * Lv().wit) * hid * (C.lit(p.x, p.y) < 0.2 ? 0.4 : 1)) { b.missed.add(p.id); continue; } w.wary.add(p.id); for (const m of men) if (m !== b && !out(m.w) && dist(m.w, w) < 110) (m.w.wary || (m.missed = new Set(), m.w.wary = new Set())).add(p.id);
       }
     }

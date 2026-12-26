@@ -32,7 +32,7 @@
   // ink and paper
   const PAPER = [188, 170, 128], C = {grass: [217, 210, 163], dirt: [203, 182, 136], road: [142, 135, 123], walk: [196, 187, 164], lot: [168, 161, 146], slab: [203, 193, 168], wall: [70, 54, 40], glass: [126, 156, 174], door: [150, 98, 46], tree: [142, 160, 104], thing: [178, 164, 130], fence: [130, 108, 78]};
   const KIND = [[222, 188, 140], [218, 158, 92], [190, 128, 130], [158, 168, 178], [134, 158, 190], [178, 158, 194], [200, 160, 118]];          // homes, shops, services, work, the great warehouse, public, farms
-  const CAT = k => /^(depot|mall|manor|highschool|factory|headquarters|grandhotel)$/.test(k) ? 4 : /bungalow|barracks/.test(k) ? 0 : /depotarmy|ops$/.test(k) ? 3 : /house|apartments|hotel/.test(k) ? 0 : /police|hospital|clinic|fire|bank|pharmacy/.test(k) ? 2 : /warehouse|garage|workshop|lockup|offices/.test(k) ? 3 : /school|church|library/.test(k) ? 5 : /barn|shed/.test(k) ? 6 : 1;
+  const CAT = k => /^(depo_\w+|depot|mall|manor|highschool|factory|headquarters|grandhotel)$/.test(k) ? 4 : /bungalow|barracks/.test(k) ? 0 : /depotarmy|ops$/.test(k) ? 3 : /house|apartments|hotel/.test(k) ? 0 : /police|hospital|clinic|fire|bank|pharmacy/.test(k) ? 2 : /warehouse|garage|workshop|lockup|offices/.test(k) ? 3 : /school|church|library/.test(k) ? 5 : /barn|shed/.test(k) ? 6 : 1;
   const COLS = ['#1f1a16', '#b3261e', '#1f5fa8', '#2c7a3a', '#c06a00', '#7a3a9a'], WIDTHS = [['Thin', 1.6], ['Thick', 4.5]];
   const SIGNS = {
     flag: '011000000011111000011111110011111110011111000011000000011000000011000000011000000', cross: '110000011111000111011101110001111100000111000001111100011101110111000111110000011',

@@ -494,7 +494,7 @@
     if (MAP.kind === 'city') { items.length = 0; for (const q of MAP.loot) if (window.Inv.DEFS[q.k]) spawnItem(window.Inv.make(q.k, Math.min(q.n, window.Inv.DEFS[q.k].stack || 1)), q.x, q.y); } else scatterLoot();
     NAV = window.Nav ? window.Nav.build({mw: MW, mh: MH, nb: horde.nb, solid}) : null; makeRoof(); if (brains && brains.houses) brains.houses(); sky.moved(); lightsForMap(); gore.clear(); prag.clear(); if (menu && menu.dead) reborn(); pl.down = null; hb.clear(); pl.shove = null; ghosts.length = 0; slashes.length = 0; bullets.clear(); casings.clear(); fireOut(); boom.clear(); lives.length = 0; pl.nade = null; clearFolk(); gunLights.length = 0; tracerLights.length = 0; laterQ.length = 0;
     miniBase = null; if (atlas) { MAP.doorSet = new Set((MAP.doors || []).map(d => d.y * MW + d.x)); if (ui) ui.map = atlas; atlas.setMap(MAP); }
-    if (NET.role === 'server') NET.mapAfter();
+    setTraps(); if (NET.role === 'server') NET.mapAfter();
   }
   let atlas = null;
 
@@ -563,7 +563,11 @@
   }
   /** a cupboard, a fridge, a crate: something with room in it, as a thing you can open */
   function stuffBox(e) { return e.C || (e.C = {stuff: true, e, plain: !e.box, x: e.x, y: e.y - 3, cx: e.x, cy: e.y - 3, shut: undefined, D: {n: e.p.n}, get slots() { return e.box ? e.slots || stock(e) : null; }}); }
-  function stock(e) { const I = window.Inv, L = (CT.LOOT[e.box.kind] || CT.LOOT.any).slice(), n = Math.max(4, Math.min(18, e.box.n)), S = e.slots = Array(n).fill(null); if (NET.role === 'client') return S; let k = Math.random() < 0.22 ? 0 : 1 + (Math.random() * Math.min(4, n / 3) | 0); while (k-- > 0 && L.length) { const [key, m] = L.splice(Math.random() * L.length | 0, 1)[0].split(' '), D = I.DEFS[key]; if (!D) continue; S[Math.random() * n | 0] = I.make(key, Math.min(D.stack || 1, m ? Math.max(1, Math.round(m * (0.4 + Math.random() * 0.6))) : 1)); } return S; }
+  /** the depo that spot is in, if any */
+  const depoAt = (x, y) => { const L = MAP.depos; if (L) for (const d of L) if (x > d.x * TILE && x < (d.x + d.w) * TILE && y > d.y * TILE && y < (d.y + d.h) * TILE) return d; return null; };
+  /** the traps that come with the map (the depos). Whoever runs the world sets them out; everybody else hears of them */
+  function setTraps() { if (NET.role === 'client' || !MAP.traps || !MAP.traps.length) return; WK.hush(() => { for (const q of MAP.traps) { if (!BD.DEFS[q.k]) continue; const s = works.can(q.k, q.x, q.y, !!q.up, {x: q.x, y: q.y}, true, q.a || 0); if (s.no) continue; const p = works.place(q.k, {...s, a: q.a || 0, map: true, veil: q.veil}, null); if (q.bomb) { p.bomb = window.Inv.make(q.bomb); p.st = 'set'; } } }); }
+  function stock(e) { const I = window.Inv, L = (CT.LOOT[e.box.kind] || CT.LOOT.any).slice(), n = Math.max(4, Math.min(18, e.box.n)), S = e.slots = Array(n).fill(null); if (NET.role === 'client') return S; const hoard = depoAt(e.x, e.y); let k = hoard ? Math.ceil(n * (0.45 + Math.random() * 0.4)) : Math.random() < 0.09 ? 0 : 1 + (Math.random() * Math.min(6, n / 2.2) | 0); if (hoard) L.splice(0, L.length, ...CT.LOOT['depo_' + hoard.kind]); while (k-- > 0 && L.length) { const [key, m] = L.splice(Math.random() * L.length | 0, 1)[0].split(' '), D = I.DEFS[key]; if (!D) continue; S[Math.random() * n | 0] = I.make(key, Math.min(D.stack || 1, m ? Math.max(1, Math.round(m * (0.4 + Math.random() * 0.6))) : 1)); } return S; }
 
   // ---------------------------------------------------------------- collision (box at the feet)
   const HW = 5, HH = 3;
@@ -2578,7 +2582,7 @@
   /** somebody with a shoulder to it on the side it would fly to: who, or null */
   const bracing = (d, way) => { if (!d.shut) return null; for (const w of folk) if (Math.abs(w.x - d.cx) < 20 && Math.abs(w.y - d.cy) < 20 && leans(w, d, way)) return w; return null; };
   /** now and then something of a dead one is worth picking up: a bone, a piece of its mask */
-  horde.onDeath = (x, y) => { if (NET.role === 'client' || items.length > 300 || Math.random() > 0.09) return; const a = Math.random() * 6.283; NET.world(() => spawnItem(window.Inv.make(Math.random() < 0.55 ? 'bones' : 'maskshard', 1 + (Math.random() < 0.3 ? 1 : 0)), x, y, {z: 12, vx: Math.cos(a) * 45, vy: Math.sin(a) * 30, vz: 70, va: (Math.random() - 0.5) * 9})); };
+  horde.onDeath = (x, y) => { if (NET.role === 'client' || items.length > 300 + (MAP.loot ? MAP.loot.length : 0) || Math.random() > 0.09) return; const a = Math.random() * 6.283; NET.world(() => spawnItem(window.Inv.make(Math.random() < 0.55 ? 'bones' : 'maskshard', 1 + (Math.random() < 0.3 ? 1 : 0)), x, y, {z: 12, vx: Math.cos(a) * 45, vy: Math.sin(a) * 30, vz: 70, va: (Math.random() - 0.5) * 9})); };
   horde.onDoorHit = (i, d, kind, dx, dy) => {
     if (d.D) { if (kind === 1) slashes.push({kind: 'claw', x: horde.x[i], y: horde.y[i], a: Math.atan2(dy, dx), t: 0, life: 0.2, flip: horde.face[i] === 1 ? -1 : 1}); const uid = horde.uid[i]; doors.strike(d, {by: 'zombie', kind, dmg: kind === 2 ? 26 : 10, dx, dy, x: Math.max(d.B[0], Math.min(d.B[2], horde.x[i])), y: Math.max(d.B[1], Math.min(d.B[3], horde.y[i])), power: 0.4}); if (d.k === 'stakes') { const j = hb._index(uid); if (j >= 0) { woundZombie(j, d.cx, d.cy, 0.5); hurtZombie(j, kind === 2 ? 22 : 7, -dx, -dy, 40); } } return; }
     const s = doors.side(d, horde.x[i], horde.y[i]), way = -s, x = d.cx + (d.across ? Math.max(-6, Math.min(6, horde.x[i] - d.cx)) : s * d.px * 2), y = d.cy + (d.across ? s * d.py * 2 : Math.max(-6, Math.min(6, horde.y[i] - d.cy)));
@@ -2596,7 +2600,7 @@
     }
     // and what you've built: a little nearer than a door, since it's smaller
     const inside = hammerIn(pl.inv.hand); for (const p of works.list) {
-      if (p.D.liquid && p.k !== 'pit' || p.k === 'pit' && p.st === 'set' || !inside && (p.low || p.on || p.D.lit && !p.D.kit)) continue; const e = (p.B ? Math.hypot(Math.max(p.B[0] - pl.x, 0, pl.x - p.B[2]), Math.max(p.B[1] - pl.y, 0, pl.y - p.B[3])) + 5 : Math.hypot(p.x - pl.x, p.y - pl.y)) - (p.low ? 0 : 3), aimed = p.D.kit && p.B && camLeft() + mouse.x > p.B[0] - 2 && camLeft() + mouse.x < p.B[2] + 2 && camTop() + mouse.y > p.B[1] - 26 && camTop() + mouse.y < p.B[3] + 3; if (e >= 24 || e - (aimed ? 18 : 0) >= bd) continue;
+      if (p.D.liquid && p.k !== 'pit' && !p.D.feed || (p.k === 'pit' || p.k === 'looseboards') && p.st === 'set' || p.veil && !p.spotted || !inside && (p.low || p.on || p.D.lit && !p.D.kit)) continue; const e = (p.B ? Math.hypot(Math.max(p.B[0] - pl.x, 0, pl.x - p.B[2]), Math.max(p.B[1] - pl.y, 0, pl.y - p.B[3])) + 5 : Math.hypot(p.x - pl.x, p.y - pl.y)) - (p.low ? 0 : 3), aimed = p.D.kit && p.B && camLeft() + mouse.x > p.B[0] - 2 && camLeft() + mouse.x < p.B[2] + 2 && camTop() + mouse.y > p.B[1] - 26 && camTop() + mouse.y < p.B[3] + 3; if (e >= 24 || e - (aimed ? 18 : 0) >= bd) continue;
       bd = e - (aimed ? 18 : 0); best = p;          // (a station you point at comes before the door beside it)
     }
     if (MAP.thing) { const tool = handy(pl.inv.hand), tx = Math.floor(pl.x / TILE), ty = Math.floor(pl.y / TILE), seen = new Set(); for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const e = tx + i >= 0 && ty + j >= 0 && tx + i < MW && ty + j < MH && decorAt(tx + i, ty + j); if (!e || seen.has(e) || !e.box && !(tool && madeOf(e))) continue; seen.add(e); const far = Math.hypot(Math.max(e.B[0] - pl.x, 0, pl.x - e.B[2]), Math.max(e.B[1] - pl.y, 0, pl.y - e.B[3])) + 6, d = far - (tool && Math.abs(camLeft() + mouse.x - e.x) < e.p.w / 2 + 1 && camTop() + mouse.y < e.B[3] + 2 && camTop() + mouse.y > e.y - e.p.h ? 16 : 0); if (far >= 22 || d >= bd) continue;          /* (with a tool in your hand: what you point at first) */ const l = Math.hypot(e.x - pl.x, e.y - 6 - pl.y) || 1; if (GN.castWall(pl.x, pl.y, (e.x - pl.x) / l, (e.y - 6 - pl.y) / l, l, TILE, wallAt)) continue; bd = d; best = stuffBox(e); } }
@@ -2719,7 +2723,7 @@
 
   // ---------------------------------------------------------------- building (build.js): the hammer, the plan that follows your mouse, and what traps do to people and to the dead
   const BD = window.Build; let lastBuilt = null; const hammerIn = it => !!it && !!window.Inv.def(it).build; let plan = null;      // plan: {key, up, a, turned}: what you're about to put down
-  const uid2i = uid => hb._index(uid);
+  const uid2i = uid => hb._index(uid), DART = Object.assign({}, GN.DEFS.nailgun, {key: 'dart', name: 'Dart', damage: 13, range: 130, falloff: [90, 0.7], loud: 60, quiet: true});
   const works = new BD.Works({
     at, doors, get folk() { return folk; }, open: open2, get me() { return pl; }, get mw() { return MW; }, get horde() { return horde; }, light: {add: o => light.add(o), remove: id => light.remove(id)}, index: uid2i, make: k => window.Inv.make(k), hammer: w => w.brain || hammerIn(w.inv.hand),
     changed: q => doors.hooks.changed(q), snd: (k, o) => Snd.play(k, o), fx: (n, x, y, o) => fx.emit(n, x, y, o), burning: (x, y) => boom.fires.length > 0 && !!boom.burning(x, y),
@@ -2743,12 +2747,18 @@
     slow: (v, t, k) => { if (!works.C.mine(v)) return; if (v.w) { const w = v.w; if (!(w.mireT > t) || w.mireK > k) { w.mireT = Math.max(w.mireT || 0, t); w.mireK = k; } } else { const i = uid2i(v.uid); if (i >= 0) { horde.mireT[i] = Math.max(horde.mireT[i], t); horde.mireK[i] = k; } } },
     fell: (v, dx, dy, p) => { if (!works.C.mine(v)) return; if (v.w) as(v.w, () => { pl.downCd = 0; knockDown(dx, dy, p); }); else { const i = uid2i(v.uid); if (i >= 0) { horde.downCd[i] = 0; if (!fellZombie(i, dx, dy, p)) { horde.stunCd[i] = 0; horde.stun(i, 1.4); } } } },
     stun: (v, t) => { if (!works.C.mine(v)) return; if (v.w) as(v.w, () => { pl.stagger = Math.max(pl.stagger, t); pl.downCd = 0; knockDown(0, 1, 0.5); if (gun.trig) gun.trig = false; }); else { const i = uid2i(v.uid); if (i >= 0) { horde.stunCd[i] = 0; horde.stun(i, t); horde.vx[i] = horde.vy[i] = 0; } } },
+    /** a noise out there: the dead come and look */
+    noise: (p, x, y, r) => { if (horde.count) horde.call(p, x, y, r); },
+    /** darts: quiet, and they don't go far */
+    dart: (x, y, dir, n, by) => { for (let k = 0; k < n; k++) bullets.fire({x, y, z: 6 + Math.random() * 5, dir: dir + (Math.random() - 0.5) * 0.1, owner: 1, gun: DART}); fx.emit('impactdust', x, y, {z: 7, dir, count: [2, 4]}); void by; },
+    /** the floor burns there, a little */
+    fire: (x, y, r, secs) => { if (at(Math.floor(x / TILE), Math.floor(y / TILE))) return; later(0, () => NET.world(() => { const F = boom.light(x, y, r, secs, {burn: 5}); if (F) fireStart(F); })); },
     /** an alarm went off: whoever put it there looks that way */
     rang: (p, v) => { if (brains && brains.rang) brains.rang(p, v); },
   });
   // ---- with others in the world: whoever puts something up, breaks it or steps into it does so at once, and the others are told the same (sync.js). What it holds comes out on the server
-  const workState = p => ({h: Math.round(p.hp * 10) / 10, s: p.st, f: p.left, b: p.bomb || 0, e: p.bombEnd || 0, z: p.wait > 0 ? Math.round(p.wait * 10) / 10 : 0, q: p.lit > 0 ? p.lit : 0}), workOut = p => ({i: p.id, k: p.k, x: p.x, y: p.y, u: p.up ? 1 : 0, tx: p.tx, ty: p.ty, a: p.a, l: p.lift, w: p.win ? [p.win.tx, p.win.ty] : 0, d: p.door ? doorKey(p.door) : 0, sd: p.side || 0, ...workState(p)});
-  function workSet(p, q) { p.hp = q.h; p.st = q.s; if (q.f !== undefined) p.left = q.f; p.bomb = q.b || null; p.bombEnd = q.e; p.wait = q.z; if (q.q && !(p.lit > 0)) works._boomNow(p, q.q); if (q.s === 'set') works.letGo(p); works.ver++; }
+  const workState = p => ({h: Math.round(p.hp * 10) / 10, s: p.st, f: p.left, b: p.bomb || 0, e: p.bombEnd || 0, z: p.wait > 0 ? Math.round(p.wait * 10) / 10 : 0, q: p.lit > 0 ? p.lit : 0, ...(p.veil !== undefined ? {v: p.veil} : 0), ...(p.st === 'on' && p.howl ? {o: Math.round(p.howl)} : 0)}), workOut = p => ({i: p.id, k: p.k, x: p.x, y: p.y, u: p.up ? 1 : 0, tx: p.tx, ty: p.ty, a: p.a, l: p.lift, w: p.win ? [p.win.tx, p.win.ty] : 0, d: p.door ? doorKey(p.door) : 0, sd: p.side || 0, ...(p.map ? {m: 1} : 0), ...workState(p)});
+  function workSet(p, q) { p.hp = q.h; p.st = q.s; if (q.f !== undefined) p.left = q.f; p.bomb = q.b || null; if (q.v !== undefined) p.veil = q.v; if (q.o) p.howl = q.o; p.bombEnd = q.e; p.wait = q.z; if (q.q && !(p.lit > 0)) works._boomNow(p, q.q); if (q.s === 'set') works.letGo(p); works.ver++; }
   const WK = {quiet: false}; { const W0 = {}; for (const k of ['place', 'hurt', 'trip', 'done', 'undo', '_ignite']) W0[k] = works[k].bind(works); const alone = () => !NET.role || NET.replay || WK.quiet, r2 = v => Math.round(v * 100) / 100;
     const hush = f => { const was = WK.quiet; WK.quiet = true; try { return f(); } finally { WK.quiet = was; } }; WK.hush = hush;
     works.place = (k, s, by) => { const p = W0.place(k, s, by); if (BD.DEFS[k].isDoor) p.mk = {k, u: s.up ? 1 : 0, tx: s.tx, ty: s.ty, x: s.x, y: s.y, bx: by ? r2(by.x) : s.x, by: by ? r2(by.y) : s.y + 9}; if (!alone() && NET.may()) { if (p.mk) NET.tell('wb', p.mk); else { if (NET.role === 'client') p.nets = true; NET.tell('w+', workOut(p)); } } return p; };
@@ -2758,7 +2768,7 @@
     works.undo = p => { if (!alone() && NET.may()) NET.tell('wa', p.id, 0); W0.undo(p); }; works._ignite = p => { if (!alone()) { if (NET.role === 'client') return; NET.tell('wi', p.id); } W0._ignite(p); };
     /** the same, told by somebody else */
     Object.assign(WK, {
-      'w+': q => { if (works.byId(q.i)) return; const s = {x: q.x, y: q.y, tx: q.tx, ty: q.ty, up: !!q.u, a: q.a, lift: q.l}; if (q.w) { s.win = doors.paneAt(q.w[0], q.w[1]); if (!s.win) return; } if (q.d) { s.door = doorById(q.d); if (!s.door) return; } const was = works.seq; works.seq = q.i - 1; const p = W0.place(q.k.startsWith('prop:') ? BD.propDef(q.k.slice(5)).k : q.k, s, null); works.seq = Math.max(was, 1000); if (q.sd) p.side = q.sd; workSet(p, q); p.joltT = 0; p.jolt = 1; Snd.play('thud', {x: p.x, y: p.y, vol: 0.5, rate: 1.2}); return p; },
+      'w+': q => { if (works.byId(q.i)) return; const s = {x: q.x, y: q.y, tx: q.tx, ty: q.ty, up: !!q.u, a: q.a, lift: q.l, map: !!q.m}; if (q.w) { s.win = doors.paneAt(q.w[0], q.w[1]); if (!s.win) return; } if (q.d) { s.door = doorById(q.d); if (!s.door) return; } const was = works.seq; works.seq = q.i - 1; const p = W0.place(q.k.startsWith('prop:') ? BD.propDef(q.k.slice(5)).k : q.k, s, null); works.seq = Math.max(was, 1000); if (q.sd) p.side = q.sd; workSet(p, q); p.joltT = 0; p.jolt = 1; Snd.play('thud', {x: p.x, y: p.y, vol: 0.5, rate: 1.2}); return p; },
       wb: q => { if (doors.at(q.tx, q.ty)) return; const d = W0.place(q.k, {tx: q.tx, ty: q.ty, up: !!q.u, x: q.x, y: q.y}, {x: q.bx, y: q.by}); d.mk = q; Snd.play('thud', {x: q.x, y: q.y, vol: 0.5, rate: 1.2}); }, wx: k => { const d = doorById(k); if (d && d.built) { doors.remove(d); fx.emit('chips', d.cx, d.cy, {z: 8, dir: 1, colors: d.m.chips, count: [4, 7]}); } },
       wh: (id, dmg, o, n) => { const p = works.byId(id); if (p) hush(() => BD.seeded(n, () => W0.hurt(p, dmg, o))); }, ws: (id, q) => { const p = works.byId(id); if (p) workSet(p, q); }, wi: id => { const p = works.byId(id); if (p) W0._ignite(p); },
       wa: (id, spill) => { const p = works.byId(id); if (!p) return; if (spill && NET.role === 'server') works._spill(p); works._gone(p); fx.emit('chips', p.x, p.y, {z: 6, dir: Math.random() * 6.283, colors: p.D.mat.chips, count: [4, 7]}); },
@@ -2859,7 +2869,12 @@
     for (let j = -3; j <= 3; j++) for (let i = -4; i <= 4; i++) { const h = Math.abs(j) === 3, v = Math.abs(i) === 4; if (!h && !v) continue; const s = works.can('plankfence', (tx + i) * TILE + 8, (ty + j) * TILE + 8, v && !h, {x: (tx + i) * TILE + 8, y: (ty + j) * TILE + 8}, true); if (s.no) continue; if (j === 3 && i === 0) { gate = s; continue; } works.place(kinds[(k++ / 5 | 0) % 6], s, pl); }
     if (gate) { const d = works.can('door', gate.x, gate.y, false, gate, true); if (!d.no) works.place('door', d, pl); }
   }
-  function everyTrap() { const L = Object.keys(BD.DEFS).filter(k => BD.DEFS[k].trap); L.forEach((k, n) => { for (let q = 0; q < 24; q++) { const x = pl.x - 100 + (n % 5) * 50 + q * 3, y = pl.y + 34 + ((n / 5) | 0) * 34 + (q % 3) * 4, s = works.can(k, x, y, false, {x, y}, true); if (s.no) continue; const p = works.place(k, s, pl); if (p.D.bomb) { p.bomb = window.Inv.make('grenade'); p.st = 'set'; } break; } }); }
+  /** what somebody hid under a tarp or some leaves: stand still beside it for a moment and you see that it's no ordinary heap */
+  let noticeT = 0; function notice(dt) {
+    if ((noticeT -= dt) > 0) return; noticeT = 0.1; const slow = !ME.down && Math.hypot(ME.vx, ME.vy) < 8;
+    for (const p of works.list) if (p.veil && !p.spotted) { const d = Math.abs(p.x - ME.x) + Math.abs(p.y - ME.y); if (!slow || d > 84 || !open2(ME.x, ME.y, p.x, p.y)) { if (p.spotT) p.spotT = Math.max(0, p.spotT - 0.05); continue; } if ((p.spotT = (p.spotT || 0) + 0.1) >= 0.7) p.spotted = true; }
+  }
+  function everyTrap() { const L = Object.keys(BD.DEFS).filter(k => BD.DEFS[k].trap); L.forEach((k, n) => { for (let q = 0; q < 24; q++) { const x = pl.x - 110 + (n % 6) * 46 + q * 3, y = pl.y + 40 + ((n / 6) | 0) * 40 + (q % 3) * 4, s = works.can(k, x, y, false, {x, y}, true); if (s.no) continue; const p = works.place(k, s, pl); if (p.D.bomb) { p.bomb = window.Inv.make('grenade'); p.st = 'set'; } break; } }); }
   function putChest() { const L = ['chest', 'shelf', 'cache', 'rack', 'box', 'net', 'stash'], k = L[works.list.filter(p => p.slots).length % L.length]; for (let q = 0; q < 40; q++) { const a = Math.atan2(pl.ay, pl.ax) + q * 0.6, x = pl.x + Math.cos(a) * 30, y = pl.y + Math.sin(a) * 26, s = works.can(k, x, y, false, {x, y}, true); if (s.no) continue; const p = works.place(k, s, pl); for (const [i, n] of [['planks', 6], ['nails', 30], ['beans', 1]]) p.slots[p.slots.indexOf(null)] = window.Inv.make(i, n); return p; } return null; }
   const kitIn = it => it && window.Inv.def(it).kit || null;
   function updatePlan() { const kit = kitIn(ME.inv.hand); if (kit) { if ((!plan || plan.key !== kit) && !ME.down) plan = {key: kit, up: false, a: 0, turned: false}; } else if (plan && (BD.DEFS[plan.key].kit || !hammerIn(ME.inv.hand) && !BD.DEFS[plan.key].prop)) plan = null; if (ME.inv.box && (!ui.open || ME.inv.box.p.dead || Math.hypot(ME.inv.box.p.x - ME.x, ME.inv.box.p.y - ME.y) > (ME.inv.box.p.D.kit ? 66 : 44))) { ME.inv.box = null; ME.inv.ver++; } }
@@ -2879,12 +2894,15 @@
     const D = p.D, A = workArt().at, J = p.joltT < 0.35 ? Math.round(p.jolt * Math.exp(-9 * p.joltT) * Math.cos(p.joltT * 70)) : 0;
     const one = (k, x, y, foot, mid) => { const w = k + (workWear(p)), q = A[w] ? w : k, a = A[q]; if (a) cb(q, Math.round(x - a[2] / 2) + J, Math.round(mid ? y - a[3] / 2 : y - a[3]), foot, D.faces && !p.up && p.a === 1); };
     if (D.wire) { const [x0, y0, x1, y1] = p.ends; one('tripwire-stake', x0, y0 + 1, y0); one('tripwire-stake', x1, y1 + 1, y1); if (p.bomb) cb('*' + p.bomb.key, x0 + (p.up ? 3 : 2), y0 - 7, y0 + 0.5, false); return; }
+    if (p.veil) { const q = PROPK()[p.veil]; if (q) cb('&' + p.veil, Math.round(p.x - q.w / 2), Math.round(p.y - q.h / 2), 0, false); if (!p.spotted) return; }
     if (p.on) { if (p.win) one(p.up ? 'window-boards-side' : 'window-boards', p.up ? p.x + p.side * 2 : p.x, p.up ? p.y + 8 : p.y + 2, p.up ? p.y + 8.2 : p.y + 8.4); else if (p.up) one('window-boards-side', p.x + p.side * 3, p.y + 8, p.y + 8.4); else one('door-planks', p.x, p.y + 0.5, p.ty * TILE + TILE + 0.3); return; }      // (as far forward as the door itself: whoever stands in front of it is in front of the boards)
     const k = BD.keyOf(p); if (D.prop) { const q = PROPK()[k.slice(1)], deep = p.B ? p.B[3] - p.B[1] : 0; cb(k, Math.round(p.x - q.w / 2) + J, Math.round(D.flat && !D.stands ? p.y - q.h / 2 : p.y - (p.lift || 0) - q.h + 2), D.flat && !D.stands ? 0 : deep > 16 ? p.B[1] + 13 : p.y + 0.5, false); return; } if (D.flat) { one(k, p.x, p.y, 0, true); return; }
     // (running up and down it's thin, and whoever stands beside it is never behind it: sorted by its far end, and where it goes on further up, by a tile more)
     if (p.low) { const nb = p.up && works.lowAt(p.tx, p.ty - 1); one(k, p.x, p.up ? p.ty * TILE + TILE : p.ty * TILE + 15, p.up ? Math.max(1, p.ty * TILE - (nb && nb.up ? 15 : 0)) : p.B[3]); return; }
     one(k, p.x, p.y + 2, p.B && p.B[3] - p.B[1] > 16 ? p.B[1] + 13 : p.y + 0.5);
   }
+  /** the chain, from the winch to whoever it's in */
+  function chainPixels(p, cb) { const h = p.reel, x0 = p.x + Math.cos(p.dir) * 14, y0 = p.y - 6 + Math.sin(p.dir) * 12, x1 = h.x, y1 = h.y - 7, n = Math.max(2, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 2)); for (let k = 0; k <= n; k++) cb(Math.round(x0 + (x1 - x0) * k / n), Math.round(y0 + (y1 - y0) * k / n), k % 2); }
   const workSeen = (p, camX, camY) => p.x > camX - 50 && p.x < camX + VW + 52 && p.y > camY - 40 && p.y < camY + VH + 60;
   /** the wire itself: a pixel line, sagging a little: cb(x, y) */
   function wirePixels(p, cb) { const [x0, y0, x1, y1] = p.ends, n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let k = 1; k < n; k++) { const t = k / n; cb(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t - 5 + (p.up ? 0 : Math.sin(t * Math.PI) * 1.6)), k); } }
@@ -2897,6 +2915,7 @@
         const a = A[k]; if (flip && AT.workFlip[k]) { const f = AT.workFlip[k]; r.sprite(x - cxf, y - cyf, a[2], a[3], f[0], f[1], d, null, L); } else r.sprite(x - cxf, y - cyf, a[2], a[3], AT.work[0] + a[0], AT.work[1] + a[1], d, null, L);
       });
       if (p.D.wire) { const c = p.D.bomb ? [168, 172, 176] : [196, 176, 126], l = L || [1, 1, 1], q = [c[0] * l[0], c[1] * l[1], c[2] * l[2]]; wirePixels(p, (x, y) => r.rect(x - cxf, y - cyf, 1, 1, dep(p.up ? y + 5 - cyf : p.y - cyf), q)); }
+      if (p.reel) { const l = L || [1, 1, 1]; chainPixels(p, (x, y, o) => { const c = o ? 120 : 196; r.rect(x - cxf, y - cyf, o ? 1 : 2, 1, dep(Math.max(p.y, p.reel.y) + 1 - cyf), [c * l[0], c * l[1], (c + 8) * l[2]]); }); }
     }
   }
   function drawWorkCell(g, p, camX, camY) {
@@ -2904,6 +2923,7 @@
       if (k[0] === '*') { const row = ITEM_ROW[k.slice(1)]; if (ITEMG.complete) g.drawImage(ITEMG, 0, row * GC, GC, GC, Math.round(x - camX - GC / 2), Math.round(y - camY - GC / 2), GC, GC); return; } if (k[0] === '&') { const q = PROPK()[k.slice(1)]; g.drawImage(PROPG, q.x, q.y, q.w, q.h, x - camX, y - camY, q.w, q.h); return; }
       const a = W.at[k], X = x - camX, Y = y - camY; if (flip) { g.save(); g.translate(X + a[2], Y); g.scale(-1, 1); g.drawImage(W.canvas, a[0], a[1], a[2], a[3], 0, 0, a[2], a[3]); g.restore(); } else g.drawImage(W.canvas, a[0], a[1], a[2], a[3], X, Y, a[2], a[3]);
     }); if (p.D.wire) { g.fillStyle = p.D.bomb ? '#a8acb0' : '#c4b07e'; wirePixels(p, (x, y) => g.fillRect(x - camX, y - camY, 1, 1)); }
+    if (p.reel) chainPixels(p, (x, y, o) => { g.fillStyle = o ? '#787880' : '#c4c4cc'; g.fillRect(x - camX, y - camY, o ? 1 : 2, 1); });
   }
   // ---------------------------------------------------------------- looking through what's on your face (optics.js)
   let optic = null, fogUp = 0, amb0 = null; const FACE_SECS = 480;
@@ -2960,7 +2980,7 @@
     else { const p = {D, k: plan.key, x: s.x, y: s.y, up: s.up, a: s.a, lift: s.lift || D.lift || 0, tx: s.tx, ty: s.ty, st: D.bomb ? 'bare' : 'set', hp: 1, max: 1, joltT: 9, low: D.snap === 'tile', on: !!(s.win || s.door), win: s.win, door: s.door, side: 1}; if (D.snap && !p.on && !p.low) { g.globalAlpha = 1; return; } if ((D.snap === 'window' || D.snap === 'door') && !p.on) { const X = Math.round(s.x - camX), Y = Math.round(s.y - camY); g.globalAlpha = 1; bracket(g, X - 9, Y - 9, X + 8, Y + 8, '#ff6a52'); return; }
       if (p.low) p.B = works._box(p); if (D.wire) p.ends = p.up ? [p.x, p.y - D.wire / 2, p.x, p.y + D.wire / 2] : [p.x - D.wire / 2, p.y, p.x + D.wire / 2, p.y]; drawWorkCell(g, p, camX, camY); workParts(p, (k, x, y) => { const q = k[0] === '&' && PROPK()[k.slice(1)], a = q ? [0, 0, q.w, q.h] : WART.at[k]; if (!a) return; x0 = Math.min(x0, x - camX); y0 = Math.min(y0, y - camY); x1 = Math.max(x1, x + a[2] - camX); y1 = Math.max(y1, y + a[3] - camY); }); }
     g.globalAlpha = 1; if (x1 > x0) bracket(g, Math.round(x0) - 2, Math.round(y0) - 2, Math.round(x1) + 1, Math.round(y1) + 1, ok ? '#ffffff' : '#ff6a52');
-    if (D.faces && ok) { const a = plan.up ? (plan.a ? -Math.PI / 2 : Math.PI / 2) : plan.a ? Math.PI : 0; for (let q = 20; q < (plan.key === 'shelltrap' ? 78 : 40); q += 5) { g.fillStyle = '#fff'; g.fillRect(Math.round(s.x + Math.cos(a) * q - camX), Math.round(s.y - 3 + Math.sin(a) * q - camY), 2, 1); } }
+    if (D.faces && ok) { const a = plan.up ? (plan.a ? -Math.PI / 2 : Math.PI / 2) : plan.a ? Math.PI : 0; for (let q = 20; q < (plan.key === 'shelltrap' ? 78 : D.look || 40); q += 5) { g.fillStyle = '#fff'; g.fillRect(Math.round(s.x + Math.cos(a) * q - camX), Math.round(s.y - 3 + Math.sin(a) * q - camY), 2, 1); } }
   }
   /** distance goggles: how far away the mouse is */
   function drawRange(g) { if (!optic || optic.mode !== 'far' || !mouse.inside || pl.down || ui && ui.open || doorUI.on) return; const d = Math.round(Math.hypot(camLeft() + mouse.x - pl.x, camTop() + mouse.y - pl.y) / TILE); tiny(g, d + 'm', Math.round(mouse.x) + 8, Math.round(mouse.y) + 7, '#ffffff'); }
@@ -5746,7 +5766,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     const g = c.getContext('2d');
     { let k = 0; AT.door = {}; for (const m of Object.keys(DOOR_ART)) { AT.door[m] = k * 17; for (const a of DOOR_ART[m]) g.drawImage(a, k++ * 17, AT.doorY); } }
     if (AT.props) { g.drawImage(PROPG, ...AT.props); g.drawImage(SIGNS.canvas, ...AT.signs); for (let k = 4; k < WALLS.top.length; k++) { const y = wallV(k >> 2); g.drawImage(WALLS.top[k], (k & 3) * TILE, y); g.drawImage(WALLS.front[k], 64 + (k & 3) * TILE, y); } }
-    if (AT.work) { g.drawImage(WART.canvas, ...AT.work); AT.workFlip = {}; let fx0 = WART.canvas.width + 4, fy0 = AT.work[1]; for (const [k, a] of Object.entries(WART.at)) if (/^(shell-trap|log-swing)/.test(k)) { AT.workFlip[k] = [fx0, fy0]; g.save(); g.translate(fx0 + a[2], fy0); g.scale(-1, 1); g.drawImage(WART.canvas, a[0], a[1], a[2], a[3], 0, 0, a[2], a[3]); g.restore(); fx0 += a[2] + 2; } }
+    if (AT.work) { g.drawImage(WART.canvas, ...AT.work); AT.workFlip = {}; let fx0 = WART.canvas.width + 4, fy0 = AT.work[1]; for (const [k, a] of Object.entries(WART.at)) if (/^(shell-trap|log-swing|swinging-blade|dart-tubes|flame-jet|scrap-blaster|chain-hook)/.test(k) && !/up-and-down|hanging/.test(k)) { AT.workFlip[k] = [fx0, fy0]; g.save(); g.translate(fx0 + a[2], fy0); g.scale(-1, 1); g.drawImage(WART.canvas, a[0], a[1], a[2], a[3], 0, 0, a[2], a[3]); g.restore(); fx0 += a[2] + 2; } }
     g.drawImage(SURV, 0, 0);
     g.drawImage(plSheet || SURV, 0, AT.plY);
     AT.zombieY = S.zombies.map((z, v) => { const yy = zy0 + SH4 * v; g.drawImage(ZOMB[v], 0, yy); return yy; });
@@ -6145,7 +6165,11 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     add('stations', 'Things', '', 'Puts every crafting station around you', [], () => { let n = 0; for (const k of ['st_bench', 'st_forge', 'st_gunbench', 'st_press', 'st_stove', 'st_sewing', 'st_lab', 'st_map']) for (let q = 0; q < 90; q++) { const a = n * 0.9 + q * 0.35, r = 44 + q * 1.6, x = ME.x + Math.cos(a) * r, y = ME.y + Math.sin(a) * r * 0.85, s = works.can(k, x, y, false, {x, y}, true, 0); if (s.no || !open2(ME.x, ME.y, x, y)) continue; works.place(k, s, ME); n++; break; } return n + ' stations'; });
     add('kit', 'Things', '', 'The construction hammer and plenty to build with', [], () => { buildKit(); });
     // building
-    add('fence', 'Building', '', 'Fences you in', [], () => { fenceIn(); }); add('traps', 'Building', '', 'Sets out one of every trap around you', [], () => { everyTrap(); }); add('place', 'Building', '<furniture or decoration>', 'Any piece of furniture or decoration there is: R turns it, click puts it down, right click stops', [() => window.PROPS ? window.PROPS.list.filter(p => !p.side).map(p => [p.k, p.n]) : []], (a, all) => {
+    add('fence', 'Building', '', 'Fences you in', [], () => { fenceIn(); }); add('traps', 'Building', '', 'Sets out one of every trap around you', [], () => { everyTrap(); });
+    add('depo', 'World', '[weapons|medical|food|armour]', 'Takes you to the gate of the nearest depo, or the nearest of that kind', [[['weapons', 'Guns and ammunition'], ['medical', 'Medicine'], ['food', 'Food and supplies'], ['armour', 'Armour and gear']]], a => { const k = String(a[0] || '');
+      const L = MAP.depos || []; if (!L.length) return {bad: 'There is no depo on this map'}; const kind = {weapons: 'arms', medical: 'med', food: 'food', armour: 'gear'}[Object.keys({weapons: 1, medical: 1, food: 1, armour: 1}).find(q => k && q.startsWith(k.toLowerCase()))]; if (k && !kind) return {bad: 'Weapons, medical, food or armour?'};
+      const at = d => [(d.gate[0] + 0.5) * TILE, (d.gate[1] + 1) * TILE], far = d => { const [x, y] = at(d), e = Math.hypot(x - pl.x, y - pl.y); return e < 60 ? 1e9 : e; }, C = L.filter(d => !kind || d.kind === kind).sort((a, b) => far(a) - far(b)); if (!C.length) return {bad: 'There is none of that kind on this map'}; [pl.x, pl.y] = at(C[0]); pl.vx = pl.vy = 0; if (pl === ME) { cam.x = pl.x; cam.y = pl.y - 16; } return C[0].name;
+    }); add('place', 'Building', '<furniture or decoration>', 'Any piece of furniture or decoration there is: R turns it, click puts it down, right click stops', [() => window.PROPS ? window.PROPS.list.filter(p => !p.side).map(p => [p.k, p.n]) : []], (a, all) => {
       const L = window.PROPS ? window.PROPS.list.filter(p => !p.side).map(p => [p.k, p.n]) : []; if (!all) return {bad: 'Place what? Start typing and pick from the list.'}; const f = C.find(L, all); if (f.hit === undefined) return {bad: f.many ? 'Which one: ' + f.many.slice(0, 14).join(', ') + (f.many.length > 14 ? '…' : '') : 'Nothing called ' + all}; const D = BD.propDef(f.hit); plan = {key: D.k, up: false, a: 0, turned: true}; return D.n + ': R turns it, click puts it down, right click stops';
     }, {whole: true}); add('chest', 'Building', '', 'Puts a chest or a shelf next to you', [], () => { putChest(); });
     // others
@@ -6573,7 +6597,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
         const [bx, by] = melee.m.act && melee.m.act.ghost && melee.m.act.t < melee.m.act.live + 0.05 ? [0, 0] : horde.collideBody(pl, 6);
         if (bx || by) move(pl, bx, by);
       }
-      lap('building'); theirs(() => works.update(frameDt)); updatePlan(); updateCraft(); horde.tellOpened(frameDt); lap('hits'); hb.update(frameDt); updateSlashes(frameDt); updateGhosts(frameDt);
+      lap('building'); theirs(() => works.update(frameDt)); notice(frameDt); updatePlan(); updateCraft(); horde.tellOpened(frameDt); lap('hits'); hb.update(frameDt); updateSlashes(frameDt); updateGhosts(frameDt);
       lap('ragdolls'); rag.update(frameDt); theirs(() => updateDowned(frameDt));
       if (pl.throwT >= 0) { if (pl.inv.hand || pl.lug) pl.throwT += frameDt; else pl.throwT = -1; }
       updateUse(frameDt); updateVitals(frameDt);

@@ -2,6 +2,15 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 34, date: '26 December 2026', list: [
+      'Depos: big stores out in the country with a fence, wire, barriers and sandbags round them. There are four kinds: weapons, medicine, food and supplies, armour and gear. Every shelf in them is full of what the sign says',
+      'They are full of traps too. Many lie hidden under leaves, tarpaulins and boxes: stand still beside a heap for a moment and you notice if something is under it. Then you can take the trap up',
+      'Nobody lives in the depos yet. They are on the map once you have seen them',
+      '19 new traps to build: caltrops, strewn glass, rope snare, swinging blade, dart tubes, flash plate, smoke pot, flame jet, deadfall, spike plate, tar patch, acid tray, buzz saw, siren post, spring board, shock coil, scrap blaster, chain hook and loose floorboards',
+      'About three times as much to find in every other building, and fewer empty cupboards',
+      'Console: depo <weapons, medical, food, armour> takes you to the nearest one, traps sets out one of each',
+      'Towns are laid out differently because of all this, so a server\u2019s saved world starts anew',
+    ]},
     {v: 33, date: '26 December 2026', list: [
       'Enemy squads have morale. Friends dying, being outnumbered, running out of ammunition and crowds of zombies lower it; taking people down, clearing zombies and quiet raise it',
       'High morale: more of them come for you. Low: they dig in further away and wait. At the bottom they pull back and hold a house until they have found their feet again',
