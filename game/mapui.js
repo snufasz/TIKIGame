@@ -3,14 +3,15 @@
  * and a sign, a pen in a few colours, notes, a rubber. A waypoint you follow is shown at the edge of the picture while you play, with how far it is.
  * The game goes on while it's open: you can walk with it in your hands.
  *
- *   A = Atlas.create(screen, {me() -> {x, y, a, down}, mates() -> [{x, y, name}], view: [w, h], left(), top(), opened(), closed(), snd(name)})
+ *   A = Atlas.create(screen, {me() -> {x, y, a, down}, view: [w, h], left(), top(), opened(), closed(), snd(name)})
  *   A.setMap(MAP)      A.look(x, y)  // every frame: what can be seen from there      A.frame()      A.open() A.close() A.toggle()      A.on
  *   A.ways, A.ink      // the waypoints and everything drawn      A.reveal() A.forget()
+ *   At a map table (sheet.js) the same screen shows the sheet that lies on it, live: A.mine() -> what you bring, A.sit({id, sheet, me, send(change), ...}) opens it, A.hear(change) somebody else changed something, A.table
  */
 (function () {
   const T = 16, el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
   const CSS = `
-.atlas{position:absolute;inset:0;z-index:55;background:#000;color:#fff;font:400 14px/1.3 ui-monospace,Menlo,Consolas,monospace;cursor:default;touch-action:none;user-select:none;-webkit-user-select:none}
+.atlas{position:absolute;inset:0;z-index:55;background:#000;color:#fff;font:400 15px/1.3 Silkscreen,monospace;cursor:default;touch-action:none;user-select:none;-webkit-user-select:none}
 .atlas[hidden],.atlas [hidden]{display:none}
 .atlas>canvas{position:absolute;inset:0;width:100%;height:100%;cursor:crosshair}.atlas>canvas.grab{cursor:grab}.atlas>canvas.grabbing{cursor:grabbing}
 .atlas .bar{position:absolute;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:2px 4px;align-items:center;background:rgba(0,0,0,.9);padding:4px 6px}
@@ -18,15 +19,15 @@
 .atlas button:hover{background:#333}.atlas button[aria-pressed=true]{background:#fff;color:#000}.atlas button:disabled{color:#777;background:none;cursor:default}
 .atlas button:focus-visible,.atlas input:focus-visible{outline:1px solid #fff;outline-offset:-2px}
 .atlas .sep{width:1px;height:18px;background:#555;margin:0 4px}.atlas .col{width:26px;min-height:26px;padding:0;border:3px solid #000}.atlas .col[aria-pressed=true]{border-color:#fff}
-.atlas .far{margin-left:auto}
-.atlas .list{position:absolute;right:0;bottom:0;max-width:min(300px,60%);max-height:55%;overflow:auto;background:rgba(0,0,0,.86);padding:4px 0}
-.atlas .list div{display:flex;align-items:center;gap:2px}.atlas .list .nm{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px}.atlas .list .d{color:#bbb;font-size:12px;padding-right:4px;white-space:nowrap}
+.atlas .far{margin-left:auto}.atlas .who{position:absolute;left:0;top:42px;background:rgba(0,0,0,.86);padding:5px 9px;font-size:14px;color:#ffe39a;pointer-events:none;max-width:70%}
+.atlas .list{position:absolute;right:0;bottom:0;max-width:min(400px,60%);max-height:55%;overflow:auto;background:rgba(0,0,0,.86);padding:4px 0}
+.atlas .list div{display:flex;align-items:center;gap:2px}.atlas .list .nm{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}.atlas .list .d{color:#bbb;font-size:12px;padding-right:4px;white-space:nowrap}
 .atlas .foot{position:absolute;left:0;bottom:0;background:rgba(0,0,0,.86);padding:4px 8px;font-size:12px;color:#ddd;pointer-events:none}
 .atlas .pop{position:absolute;z-index:2;background:rgba(0,0,0,.94);border:1px solid #fff;padding:6px;width:236px}
 .atlas input{font:inherit;width:100%;box-sizing:border-box;color:#fff;background:#1c1c1c;border:1px solid #888;border-radius:0;padding:5px 6px;user-select:text;-webkit-user-select:text}
 .atlas .signs{display:flex;justify-content:space-between;margin:6px 0}.atlas .signs button{padding:2px;min-height:26px;width:27px}.atlas .signs canvas{width:18px;height:18px;image-rendering:pixelated;display:block;margin:auto}.atlas .signs button[aria-pressed=true] canvas{filter:invert(1)}
 .atlas .pop .row{display:flex;justify-content:space-between}
-.waymark{position:absolute;left:0;top:0;z-index:6;pointer-events:none;font:600 12px/1.2 Rubik,system-ui,sans-serif;color:#fff;text-shadow:0 0 3px #000,0 1px 2px #000;white-space:nowrap;text-align:center;will-change:transform}
+.waymark{position:absolute;left:0;top:0;z-index:6;pointer-events:none;font:400 13px/1.2 Silkscreen,monospace;color:#fff;text-shadow:0 0 3px #000,0 1px 2px #000;white-space:nowrap;text-align:center;will-change:transform}
 .waymark i{display:block;width:0;height:0;margin:0 auto 1px;border:5px solid transparent;border-bottom:9px solid #fff;border-top:0;filter:drop-shadow(0 0 1px #000)}`;
   // ink and paper
   const PAPER = [188, 170, 128], C = {grass: [217, 210, 163], dirt: [203, 182, 136], road: [142, 135, 123], walk: [196, 187, 164], lot: [168, 161, 146], slab: [203, 193, 168], wall: [70, 54, 40], glass: [126, 156, 174], door: [150, 98, 46], tree: [142, 160, 104], thing: [178, 164, 130], fence: [130, 108, 78]};
@@ -62,7 +63,7 @@
     const mark = c => { if (A.seen[c]) return; A.seen[c] = 1; fresh = true; paint(c); };
     /** everything in plain sight from there goes on the map: as far as the picture reaches, walls and shut doors stop it, windows don't */
     A.look = (x, y) => {
-      const M = A.M; if (!M) return; const tx = Math.floor(x / T), ty = Math.floor(y / T), c0 = ty * M.mw + tx; if (c0 === lastTile && M.solid[c0] === lastSolid && (A.again = (A.again || 0) + 1) < 40) return; A.again = 0; lastTile = c0; lastSolid = M.solid[c0]; const S = M.solid, W = M.mw; mark(c0);
+      if (A.table && !A.on) A.leave(); const M = A.M; if (!M) return; const tx = Math.floor(x / T), ty = Math.floor(y / T), c0 = ty * M.mw + tx; if (c0 === lastTile && M.solid[c0] === lastSolid && (A.again = (A.again || 0) + 1) < 40) return; A.again = 0; lastTile = c0; lastSolid = M.solid[c0]; const S = M.solid, W = M.mw; mark(c0);
       for (const [dx, dy, far] of RAYS) { let px = x / T, py = y / T; for (let d = 0; d < far; d += 0.5) { px += dx * 0.5; py += dy * 0.5; const X = Math.floor(px), Y = Math.floor(py); if (X < 0 || Y < 0 || X >= W || Y >= M.mh) break; const c = Y * W + X; mark(c); if (S[c] === 1 || S[c] === 3) break; if (M.inner && M.inner[c]) for (const q of [c - 1, c + 1, c - W, c + W]) if (S[q] === 1 || S[q] === 2) mark(q); } }
       for (const t of M.towns || []) if (!A.known.includes(t.n) && tx > t.x - 6 && ty > t.y - 6 && tx < t.x + t.w + 6 && ty < t.y + t.h + 6) A.known.push(t.n);
     };
@@ -77,22 +78,24 @@
 
     // ------------------------------------------------------------ writing on it
     const before = () => { undo.push(JSON.stringify([A.ways, A.ink])); if (undo.length > 60) undo.shift(); }, put = (L, Q) => { L.length = 0; L.push(...Q); };
-    A.undo = () => { const q = undo.pop(); if (!q) return; const [w, i] = JSON.parse(q); put(A.ways, w); put(A.ink, i); shutPop(); };
-    A.addWay = (x, y, o = {}) => { before(); const w = {x, y, k: 'flag', name: '', c: COLS[A.col], follow: !A.ways.some(q => q.follow), ...o}; A.ways.push(w); return w; };
-    A.removeWay = w => { before(); const i = A.ways.indexOf(w); if (i >= 0) A.ways.splice(i, 1); if (sel === w) shutPop(); };
-    A.line = (pts, c = COLS[A.col], w = WIDTHS[A.wid][1]) => { before(); const q = {t: 'line', c, w, p: pts.map(v => Math.round(v * 100) / 100)}; A.ink.push(q); return q; };
-    A.note = (x, y, s, c = COLS[A.col]) => { if (!s.trim()) return null; before(); const q = {t: 'text', x, y, s: s.trim().slice(0, 60), c}; A.ink.push(q); return q; };
-    A.wipe = () => { if (!A.ink.length) return; before(); A.ink.length = 0; };
+    A.undo = () => { const q = undo.pop(); if (!q) return; const [w, i] = JSON.parse(q); shutPop(); if (A.table) { back(A.ways, w); back(A.ink, i); } else { put(A.ways, w); put(A.ink, i); } };
+    /** at a table: only what you did yourself is taken back, never what somebody else drew in the meantime */
+    const own = q => !A.table || q.by === A.table.me, back = (L, was) => { const W = new Map(was.map(q => [q.id, q])), O = []; for (const c of L) { const o = W.get(c.id); W.delete(c.id); if (!o) { if (!own(c)) O.push(c); } else O.push(own(c) ? o : c); } for (const o of W.values()) if (A.table.rubbed.delete(o.id)) O.push(o); put(L, O); }, sign = q => { q.id = window.Sheet.id(); if (A.table) q.by = A.table.me; return q; }, rubbed = q => { if (A.table && q.id) A.table.rubbed.add(q.id); };
+    A.addWay = (x, y, o = {}) => { before(); const w = {x, y, k: 'flag', name: '', c: COLS[A.col], follow: !A.ways.some(q => q.follow), ...o}; sign(w); A.ways.push(w); return w; };
+    A.removeWay = w => { before(); const i = A.ways.indexOf(w); if (i >= 0) A.ways.splice(i, 1); rubbed(w); if (sel === w) shutPop(); };
+    A.line = (pts, c = COLS[A.col], w = WIDTHS[A.wid][1]) => { before(); const q = {t: 'line', c, w, p: pts.map(v => Math.round(v * 100) / 100)}; sign(q); A.ink.push(q); return q; };
+    A.note = (x, y, s, c = COLS[A.col]) => { if (!s.trim()) return null; before(); const q = {t: 'text', x, y, s: s.trim().slice(0, 60), c}; sign(q); A.ink.push(q); return q; };
+    A.wipe = () => { if (!A.ink.some(own)) return; before(); for (const q of A.ink) if (own(q)) rubbed(q); put(A.ink, A.ink.filter(q => !own(q))); };          // (at a table: your own)
     const wayAt = (x, y) => { let b = null, bd = 13 / A.zoom + 0.4; for (const w of A.ways) { const d = Math.hypot(w.x - x, w.y - y); if (d < bd) { bd = d; b = w; } } return b; };
     const nearLine = (q, x, y, r) => { const p = q.p; for (let i = 0; i < p.length - 2; i += 2) { const ax = p[i], ay = p[i + 1], bx = p[i + 2], by = p[i + 3], l = (bx - ax) ** 2 + (by - ay) ** 2, t = l ? Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (y - ay) * (by - ay)) / l)) : 0; if (Math.hypot(ax + (bx - ax) * t - x, ay + (by - ay) * t - y) < r) return true; } return p.length === 2 && Math.hypot(p[0] - x, p[1] - y) < r; };
-    A.erase = (x, y) => { const r = 9 / A.zoom, hit = A.ink.filter(q => q.t === 'line' ? nearLine(q, x, y, r) : x > q.x - r && x < q.x + textW(q.s) / A.zoom + r && Math.abs(y - q.y) < 10 / A.zoom), w = wayAt(x, y); if (!hit.length && !w) return false; if (!drag || !drag.cut) { before(); if (drag) drag.cut = true; } put(A.ink, A.ink.filter(q => !hit.includes(q))); if (w) { A.ways.splice(A.ways.indexOf(w), 1); if (sel === w) shutPop(); } return true; };
-    const textW = s => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.font = '600 13px ui-monospace,Menlo,Consolas,monospace'; const w = g.measureText ? (g.measureText(s) || {}).width || s.length * 8 : s.length * 8; g.restore(); return w; };
+    A.erase = (x, y) => { const r = 9 / A.zoom, hit = A.ink.filter(q => q.t === 'line' ? nearLine(q, x, y, r) : x > q.x - r && x < q.x + textW(q.s) / A.zoom + r && Math.abs(y - q.y) < 10 / A.zoom), w = wayAt(x, y); if (!hit.length && !w) return false; if (!drag || !drag.cut) { before(); if (drag) drag.cut = true; } hit.forEach(rubbed); put(A.ink, A.ink.filter(q => !hit.includes(q))); if (w) { rubbed(w); A.ways.splice(A.ways.indexOf(w), 1); if (sel === w) shutPop(); } return true; };
+    const textW = s => { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.font = '400 13px Silkscreen,monospace'; const w = g.measureText ? (g.measureText(s) || {}).width || s.length * 8 : s.length * 8; g.restore(); return w; };
 
     // ------------------------------------------------------------ the buttons: plain words
     const btn = (txt, f, title) => { const b = el('button', '', txt); b.type = 'button'; if (title) b.title = title; b.addEventListener('click', e => { e.stopPropagation(); f(); H.snd('uiclick'); }); return b; }, tools = {}, colB = [], widB = [];
     for (const [k, n, t] of [['move', 'Move', 'Drag the map (1)'], ['way', 'Waypoint', 'Click to put one down, click one to change it (2)'], ['pen', 'Draw', 'Draw with the mouse (3)'], ['text', 'Write', 'Click, then type (4)'], ['rub', 'Erase', 'Rub out what you drag over (5)']]) bar.append(tools[k] = btn(n, () => A.setTool(k), t)); bar.append(el('span', 'sep'));
     COLS.forEach((c, i) => { const b = btn('', () => { A.col = i; if (sel) { before(); sel.c = c; } sync(); }, ['Black', 'Red', 'Blue', 'Green', 'Orange', 'Purple'][i]); b.className = 'col'; b.style.background = c; b.setAttribute('aria-label', b.title); colB.push(b); bar.append(b); }); WIDTHS.forEach(([n], i) => { const b = btn(n, () => { A.wid = i; sync(); }); widB.push(b); bar.append(b); }); bar.append(el('span', 'sep'));
-    const undoB = btn('Undo', () => A.undo(), 'Ctrl+Z'), wipeB = btn('Clear drawing', () => A.wipe()); bar.append(undoB, wipeB); const far = el('span', 'far'); far.append(btn('−', () => zoomBy(1 / 1.5), 'Zoom out'), btn('+', () => zoomBy(1.5), 'Zoom in'), btn('Find me', () => A.find(), 'C'), btn('Close', () => A.close(), 'M')); bar.append(far);
+    const undoB = btn('Undo', () => A.undo(), 'Ctrl+Z'), wipeB = btn('Clear drawing', () => A.wipe()); bar.append(undoB, wipeB); const far = el('span', 'far'), who = el('div', 'who'); who.hidden = true; root.append(who); far.append(btn('−', () => zoomBy(1 / 1.5), 'Zoom out'), btn('+', () => zoomBy(1.5), 'Zoom in'), btn('Find me', () => A.find(), 'C'), btn('Close', () => A.close(), 'M')); bar.append(far);
     A.setTool = k => { A.tool = k; shutPop(); sync(); };
     const sync = () => { for (const k in tools) tools[k].setAttribute('aria-pressed', A.tool === k); colB.forEach((b, i) => { b.setAttribute('aria-pressed', A.col === i); b.hidden = !/way|pen|text/.test(A.tool) && !sel; }); widB.forEach((b, i) => { b.setAttribute('aria-pressed', A.wid === i); b.hidden = A.tool !== 'pen'; }); cv.className = A.tool === 'move' ? 'grab' : ''; };
     A.find = () => { const m = H.me(); A.x = m.x / T; A.y = m.y / T; };
@@ -128,10 +131,37 @@
     A.key = k => { const i = ['1', '2', '3', '4', '5'].indexOf(k); if (i >= 0) { A.setTool(['move', 'way', 'pen', 'text', 'rub'][i]); return true; } if (k === 'm') { A.close(); return true; } if (k === 'c') { A.find(); return true; } if (k === '+' || k === '=') { zoomBy(1.3); return true; } if (k === '-') { zoomBy(1 / 1.3); return true; } if (k === 'delete' && sel) { A.removeWay(sel); return true; } return !/^(w|a|s|d|shift|arrow\w+|u|o)$/.test(k); };
 
     // ------------------------------------------------------------ open, shut, draw
-    A.open = () => { if (A.on || !A.M) return; A.on = true; root.hidden = false; A.find(); sync(); listSig = ''; H.opened(); H.snd('uiopen'); }; A.shut = () => { if (!A.on) return; A.on = false; root.hidden = true; drag = null; ptr.clear(); shutPop(); H.closed(); };
+    A.open = () => { if (A.on || !A.M) return; A.on = true; root.hidden = false; A.find(); sync(); listSig = ''; H.opened(); H.snd('uiopen'); }; 
+    // ------------------------------------------------------------ the map table: everybody at it writes on the same sheet
+    A.table = null; A.mine = () => { for (const q of [...A.ways, ...A.ink]) if (!q.id) q.id = window.Sheet.id(); const strip = q => { const o = {...q}; delete o.follow; if (!o.by) o.by = A.meName || ''; return o; }; return {seen: window.Sheet.pack(A.seen), towns: A.known.slice(), ways: A.ways.map(strip), ink: A.ink.map(strip)}; };
+    const sameWay = w => [w.x, w.y, w.k, w.name, w.c].join('|');
+    /** you've laid your map on the table: from now on you see and change what lies there. t: {id, name, me, sheet, send(change), left()} */
+    A.sit = t => {
+      if (A.on) A.shut(); const home = {ways: A.ways, ink: A.ink}, F = new Set(A.ways.filter(w => w.follow).map(w => w.id)); A.table = {...t, home, rubbed: new Set(), last: new Map(), who: new Map(), at: 0}; const S = t.sheet; A.ways = JSON.parse(JSON.stringify(S.ways)); A.ink = JSON.parse(JSON.stringify(S.ink)); for (const w of A.ways) w.follow = F.has(w.id); undo = [];
+      for (const w of A.ways) A.table.last.set(w.id, sameWay(w)); for (const q of A.ink) A.table.last.set(q.id, q.p ? q.p.length : 0); A.hear(['s', typeof S.seen === 'string' ? S.seen : window.Sheet.pack(S.seen)]); A.hear(['t', S.towns]); listSig = ''; A.on = false; A.open(); wipeB.textContent = 'Clear mine'; names();
+    };
+    /** you walk off, and take home what lies there */
+    A.leave = () => { const t = A.table; if (!t) return; tell(true); A.table = null; put(t.home.ways, A.ways); put(t.home.ink, A.ink); A.ways = t.home.ways; A.ink = t.home.ink; undo = []; wipeB.textContent = 'Clear drawing'; who.hidden = true; if (t.left) t.left(); };
+    const names = () => { const t = A.table; who.hidden = !t; if (t) who.textContent = t.name + (t.who.size ? ': you, ' + [...t.who.values()].join(', ') : ''); };
+    /** somebody at the table did something */
+    A.hear = m => {
+      const t = A.table; if (!t) return; const k = m[0]; if (k === 's') { const S = window.Sheet.unpack(m[1], A.seen.length); for (let c = 0; c < S.length; c++) if (S[c]) mark(c); } else if (k === 't') { for (const n of m[1] || []) if (!A.known.includes(n)) A.known.push(n); }
+      else if (k === 'w') { const w = A.ways.find(q => q.id === m[1].id); if (w) { if (!(drag && drag.w === w)) Object.assign(w, m[1], sel === w ? {name: w.name} : {}); } else A.ways.push({...m[1], follow: false}); t.last.set(m[1].id, sameWay(m[1])); }
+      else if (k === 'l') { const i = A.ink.findIndex(q => q.id === m[1].id), q = JSON.parse(JSON.stringify(m[1])); if (i >= 0) A.ink[i] = q; else A.ink.push(q); t.last.set(q.id, q.p ? q.p.length : 0); } else if (k === 'p') { const q = A.ink.find(e => e.id === m[1]); if (q && q.p && q.p.length === m[2]) { q.p.push(...m[3]); t.last.set(q.id, q.p.length); } }
+      else if (k === 'x') { let i = A.ways.findIndex(q => q.id === m[1]); if (i >= 0) { if (sel === A.ways[i]) shutPop(); A.ways.splice(i, 1); } i = A.ink.findIndex(q => q.id === m[1]); if (i >= 0) A.ink.splice(i, 1); t.last.delete(m[1]); }
+      else if (k === 'n') { t.who = new Map(m[1]); names(); }
+    };
+    /** what you changed since the last time goes out, ten times a second at most */
+    const tell = all => {
+      const t = A.table, now = performance.now(); if (!t || !all && now - t.at < 100) return; t.at = now; const here = new Set();
+      for (const w of A.ways) { if (!w.id) sign(w); here.add(w.id); const s = sameWay(w); if (t.last.get(w.id) !== s) { t.last.set(w.id, s); const o = {...w}; delete o.follow; t.send(['w', o]); } }
+      for (const q of A.ink) { if (!q.id) sign(q); here.add(q.id); const n = q.p ? q.p.length : 0, l = t.last.get(q.id); if (l === undefined || n < l) { t.last.set(q.id, n); t.send(['l', JSON.parse(JSON.stringify(q))]); } else if (n > l) { t.last.set(q.id, n); t.send(['p', q.id, l, q.p.slice(l)]); } }
+      for (const k of [...t.last.keys()]) if (!here.has(k)) { t.last.delete(k); t.send(['x', k]); }
+    };
+    A.shut = () => { if (!A.on) return; A.on = false; root.hidden = true; drag = null; ptr.clear(); shutPop(); A.leave(); H.closed(); };
     A.close = () => { if (!A.on) return; A.shut(); H.snd('uiclose'); A.save(); }; A.toggle = () => A.on ? A.close() : A.open(); A.escape = () => { if (!pop.hidden) shutPop(); else A.close(); };
     const metres = (w, m) => Math.round(Math.hypot(w.x - m.x / T, w.y - m.y / T)) + ' m', nameOf = w => w.name || 'Waypoint';
-    A.frame = () => { const m = H.me(); signsInView(m); if (A.on) draw(m); };
+    A.frame = () => { const m = H.me(); signsInView(m); if (A.on) { draw(m); if (A.table) tell(); } };
     /** the ones you follow, over the game: at the edge of the picture while they're out of it */
     function signsInView(m) {
       const L = A.on ? [] : A.ways.filter(w => w.follow).slice(0, 6), [VW, VH] = H.view; while (marks.length < L.length) { const d = el('div', 'waymark'), i = el('i'), s = el('span'); d.append(i, s); d.i = i; d.s = s; screen.appendChild(d); marks.push(d); }
@@ -142,24 +172,24 @@
       const [ox, oy] = toScreen(0, 0); g.fillStyle = '#5b4c36'; g.fillRect(0, 0, W, Hh); const x0 = Math.max(0, Math.floor(-ox / z)), y0 = Math.max(0, Math.floor(-oy / z)), x1 = Math.min(M.mw, Math.ceil((W - ox) / z)), y1 = Math.min(M.mh, Math.ceil((Hh - oy) / z)); if (x1 > x0 && y1 > y0) g.drawImage(base, x0, y0, x1 - x0, y1 - y0, ox + x0 * z, oy + y0 * z, (x1 - x0) * z, (y1 - y0) * z);
       // the grid, with letters and numbers along the edge
       const st = M.mw > 300 ? 50 : 20; g.strokeStyle = 'rgba(74,56,36,.2)'; g.lineWidth = 1; g.beginPath(); for (let x = 0; x <= M.mw; x += st) { const X = Math.round(ox + x * z) + 0.5; g.moveTo(X, Math.max(0, oy)); g.lineTo(X, Math.min(Hh, oy + M.mh * z)); } for (let y = 0; y <= M.mh; y += st) { const Y = Math.round(oy + y * z) + 0.5; g.moveTo(Math.max(0, ox), Y); g.lineTo(Math.min(W, ox + M.mw * z), Y); } g.stroke();
-      g.textBaseline = 'middle'; g.textAlign = 'center'; const words = (s, x, y, f, c = '#2b2118', halo = 'rgba(240,230,200,.85)') => { g.font = f; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = halo; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); }; const F = 'ui-monospace,Menlo,Consolas,monospace';
+      g.textBaseline = 'middle'; g.textAlign = 'center'; const words = (s, x, y, f, c = '#2b2118', halo = 'rgba(240,230,200,.85)') => { g.font = f; g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = halo; g.strokeText(s, x, y); g.fillStyle = c; g.fillText(s, x, y); }; const F = 'Silkscreen,monospace';
       // names: towns you've been to, and close up what the houses are
-      if (z >= 5) for (const p of M.places || []) { if (/^(house|shed)$/.test(p.key)) continue; const cx = p.x + p.w / 2, cy = p.y + p.h / 2, X = ox + cx * z, Y = oy + cy * z; if (X < -60 || Y < -20 || X > W + 60 || Y > Hh + 20 || !known(p)) continue; if (p.name.length * 7 < p.w * z + 26) words(p.name, X, Y, `600 11px ${F}`); }
+      if (z >= 5) for (const p of M.places || []) { if (/^(house|shed)$/.test(p.key)) continue; const cx = p.x + p.w / 2, cy = p.y + p.h / 2, X = ox + cx * z, Y = oy + cy * z; if (X < -60 || Y < -20 || X > W + 60 || Y > Hh + 20 || !known(p)) continue; if (p.name.length * 7 < p.w * z + 26) words(p.name, X, Y, `400 12px ${F}`); }
       for (const t of M.towns || []) if (A.known.includes(t.n)) { const X = ox + (t.x + t.w / 2) * z, Y = oy + t.y * z - 6; if (X > -120 && X < W + 120 && Y > -20 && Y < Hh + 20) words(t.name.toUpperCase(), X, Math.max(Y, -1e3), `700 ${t.kind === 'city' ? 16 : t.kind === 'town' ? 14 : 12}px ${F}`); }
       // what you've drawn and written
-      g.lineCap = g.lineJoin = 'round'; for (const q of A.ink) { if (q.t === 'line') { const p = q.p; g.strokeStyle = q.c; g.lineWidth = Math.max(1.2, q.w * Math.min(1.6, Math.max(0.6, z / 8))); g.beginPath(); g.moveTo(ox + p[0] * z, oy + p[1] * z); if (p.length === 2) g.lineTo(ox + p[0] * z + 0.1, oy + p[1] * z); for (let i = 2; i < p.length; i += 2) g.lineTo(ox + p[i] * z, oy + p[i + 1] * z); g.stroke(); } else { g.textAlign = 'left'; words(q.s, ox + q.x * z, oy + q.y * z, `600 13px ${F}`, q.c); g.textAlign = 'center'; } }
-      g.imageSmoothingEnabled = false; for (const w of A.ways) { const X = Math.round(ox + w.x * z), Y = Math.round(oy + w.y * z); if (w.follow) { g.setLineDash([5, 5]); g.strokeStyle = w.c; g.lineWidth = 1.2; g.globalAlpha = 0.7; g.beginPath(); g.moveTo(ox + m.x / T * z, oy + m.y / T * z); g.lineTo(X, Y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; } g.drawImage(signArt(w.k, w.c), X - 11, Y - 11, 22, 22); if (w === sel) { g.strokeStyle = '#2b2118'; g.lineWidth = 1; g.strokeRect(X - 13.5, Y - 13.5, 27, 27); } if (w.name) words(w.name, X, Y + 19, `600 12px ${F}`, w.c); }
-      for (const q of H.mates()) { const X = ox + q.x / T * z, Y = oy + q.y / T * z; g.fillStyle = '#1f5fa8'; g.strokeStyle = '#f6efd8'; g.lineWidth = 2; g.beginPath(); g.arc(X, Y, 4.5, 0, 7); g.fill(); g.stroke(); if (q.name) words(q.name, X, Y - 13, `600 11px ${F}`); }
+      g.lineCap = g.lineJoin = 'round'; for (const q of A.ink) { if (q.t === 'line') { const p = q.p; g.strokeStyle = q.c; g.lineWidth = Math.max(1.2, q.w * Math.min(1.6, Math.max(0.6, z / 8))); g.beginPath(); g.moveTo(ox + p[0] * z, oy + p[1] * z); if (p.length === 2) g.lineTo(ox + p[0] * z + 0.1, oy + p[1] * z); for (let i = 2; i < p.length; i += 2) g.lineTo(ox + p[i] * z, oy + p[i + 1] * z); g.stroke(); } else { g.textAlign = 'left'; words(q.s, ox + q.x * z, oy + q.y * z, `400 13px ${F}`, q.c); g.textAlign = 'center'; } }
+      g.imageSmoothingEnabled = false; for (const w of A.ways) { const X = Math.round(ox + w.x * z), Y = Math.round(oy + w.y * z); if (w.follow) { g.setLineDash([5, 5]); g.strokeStyle = w.c; g.lineWidth = 1.2; g.globalAlpha = 0.7; g.beginPath(); g.moveTo(ox + m.x / T * z, oy + m.y / T * z); g.lineTo(X, Y); g.stroke(); g.setLineDash([]); g.globalAlpha = 1; } g.drawImage(signArt(w.k, w.c), X - 11, Y - 11, 22, 22); if (w === sel) { g.strokeStyle = '#2b2118'; g.lineWidth = 1; g.strokeRect(X - 13.5, Y - 13.5, 27, 27); } if (w.name) words(w.name, X, Y + 19, `400 13px ${F}`, w.c); }
+      // (nobody else is ever shown on it, neither here nor at the table: only you)
       { const X = ox + m.x / T * z, Y = oy + m.y / T * z; g.save(); g.translate(X, Y); g.rotate(m.a); g.fillStyle = '#c8281e'; g.strokeStyle = '#fff8e6'; g.lineWidth = 2; g.beginPath(); g.moveTo(10, 0); g.lineTo(-7, -6.5); g.lineTo(-3.5, 0); g.lineTo(-7, 6.5); g.closePath(); g.fill(); g.stroke(); g.restore(); }
-      const top = (bar.offsetHeight || 38) + 9; for (let k = 0; k * st < M.mw; k++) { const X = ox + (k + 0.5) * st * z; if (X > 12 && X < W - 12) words(letter(k), X, top, `600 11px ${F}`, 'rgba(60,44,28,.8)'); } for (let k = 0; k * st < M.mh; k++) { const Y = oy + (k + 0.5) * st * z; if (Y > top + 10 && Y < Hh - 30) words(String(k + 1), 10, Y, `600 11px ${F}`, 'rgba(60,44,28,.8)'); }
+      const top = (bar.offsetHeight || 38) + 9; if (A.table) who.style.top = (bar.offsetHeight || 38) + 'px'; for (let k = 0; k * st < M.mw; k++) { const X = ox + (k + 0.5) * st * z; if (X > 12 && X < W - 12) words(letter(k), X, top, `400 12px ${F}`, 'rgba(60,44,28,.8)'); } for (let k = 0; k * st < M.mh; k++) { const Y = oy + (k + 0.5) * st * z; if (Y > top + 10 && Y < Hh - 30) words(String(k + 1), 10, Y, `400 12px ${F}`, 'rgba(60,44,28,.8)'); }
       // how far is far
       const nice = [5, 10, 20, 50, 100, 200, 500].find(q => q * z > 60) || 500, tx = A.mx, ty = A.my, sq = tx >= 0 && ty >= 0 && tx < M.mw && ty < M.mh ? '  ' + letter(Math.floor(tx / st)) + (Math.floor(ty / st) + 1) : ''; const ft = `|${'-'.repeat(Math.max(1, Math.round(nice * z / 7.3) - 2))}| ${nice} m${sq}`; if (foot.last !== ft) foot.textContent = foot.last = ft;
-      if (sel) placePop(sel.x, sel.y); const sig = A.ways.map(w => nameOf(w) + metres(w, m) + (w.follow ? 1 : 0) + w.c).join('|'); if (sig !== listSig) { listSig = sig; rows(m); } undoB.disabled = !undo.length; wipeB.disabled = !A.ink.length;
+      if (sel) placePop(sel.x, sel.y); const sig = A.ways.map(w => nameOf(w) + metres(w, m) + (w.follow ? 1 : 0) + w.c).join('|'); if (sig !== listSig) { listSig = sig; rows(m); } undoB.disabled = !undo.length; wipeB.disabled = !A.ink.some(own);
     }
     const letter = k => (k > 25 ? String.fromCharCode(64 + (k / 26 | 0)) : '') + String.fromCharCode(65 + k % 26), known = p => { const M = A.M, c = (x, y) => A.seen[y * M.mw + x]; return c(p.x + (p.w >> 1), p.y + (p.h >> 1)) || c(p.x + 2, p.y + 2) && c(p.x + p.w - 3, p.y + p.h - 3) || c(p.x + (p.w >> 1), p.y + p.h - 2) || c(p.x + (p.w >> 1), p.y + 1); };
     function rows(m) {
       list.hidden = !A.ways.length; const same = list.children.length === A.ways.length; if (!same) { list.textContent = ''; for (let i = 0; i < A.ways.length; i++) { const r = el('div'), n = btn('', () => { const w = A.ways[i]; if (w) { A.x = w.x; A.y = w.y; } }), d = el('span', 'd'), f = btn('', () => { const w = A.ways[i]; if (w) w.follow = !w.follow; }); n.className = 'nm'; f.title = 'Show the way to it while you play'; r.append(n, d, f); r.n = n; r.d = d; r.f = f; list.append(r); } }
-      A.ways.forEach((w, i) => { const r = list.children[i]; if (!r) return; if (r.n.textContent !== nameOf(w)) r.n.textContent = nameOf(w); r.d.textContent = metres(w, m); const t = w.follow ? 'Following' : 'Follow'; if (r.f.textContent !== t) r.f.textContent = t; r.f.setAttribute('aria-pressed', !!w.follow); });
+      A.ways.forEach((w, i) => { const r = list.children[i]; if (!r) return; { const s = nameOf(w) + (A.table && w.by && w.by !== A.table.me ? ' (' + w.by + ')' : ''); if (r.n.textContent !== s) r.n.textContent = s; } r.d.textContent = metres(w, m); const t = w.follow ? 'Following' : 'Follow'; if (r.f.textContent !== t) r.f.textContent = t; r.f.setAttribute('aria-pressed', !!w.follow); });
     }
     A.COLS = COLS; A.SIGNS = SIGNS; A.toScreen = toScreen; A.toMap = toMap; void dirty; void img; void fresh; return A;
   }

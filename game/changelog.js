@@ -2,6 +2,13 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 23, date: '26 December 2026', list: [
+      'Map table: its kit is made at the crafting bench, or found among papers. Press E at it to plan together',
+      'What everybody at it has explored, marked and drawn lies on one map. You see what the others draw while they draw it',
+      'Undo and Clear mine only touch your own. When you leave, all of it is on your own map',
+      'On the map you only see yourself. Other players are no longer shown',
+      'The map uses the same letters as the rest of the game',
+    ]},
     {v: 22, date: '26 December 2026', list: [
       'Crafting: K, or the top of the Tab wheel. Over 200 things to make, all of them listed from the start',
       'Start with a crafting bench kit: find one, or make it by hand from 5 logs, 30 nails and tape. It goes up anywhere',
