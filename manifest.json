@@ -1,7 +1,7 @@
 {
-"v": 27,
-"date": "2026-12-26 13:38",
-"label": "1100+ new lines and 68 new conversations, most of them Hungarian",
+"v": 28,
+"date": "2026-12-26 15:08",
+"label": "The program updates itself on the start screen",
 "files": {
 "accessories.js": [
 "f32568ab731b11302913ed6d789b4d3f2417dd7bf7b5f202034ff19db96611a7",
@@ -36,8 +36,8 @@
 4184
 ],
 "changelog.js": [
-"cbbb74bd096566ab5aad7037fc3fdaf4b120e26f4b49ac96d1de0c2e09189e63",
-6847
+"26afa7a60c8592874b8749af6b28096540b66cabc14ec356b2def9bf5364c29b",
+7041
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -212,8 +212,8 @@
 2968
 ],
 "game.js": [
-"8ab58602294577cd33d6b734af597c594383ccf626fd0d8538ab4f8745de4579",
-750811
+"0141f47a0e89786bdf5d6876f89feedae023930d913e1aaea080d92e132f90fb",
+752771
 ],
 "glsprites.js": [
 "47ce5833c4b65514289409f68b3646e6383f875546ef27f7390876bfdef8abf9",
@@ -256,8 +256,8 @@
 13905
 ],
 "index.html": [
-"80075f24688d6c09656628a998486235dcf3d0b294d5502c60eb90c4538ede72",
-68738
+"a40c64f2ac8582495f750e316aa70856ee8b27479dac82c1fc22d84734c6ab90",
+68774
 ],
 "invui.css": [
 "4caf5a5b3f06f07a6ed20b09af9803c93838eb0a9dfb48a2648c6aeafe193228",
@@ -342,6 +342,10 @@
 "pathfield.js": [
 "dbb5a3b4c6d4884e74904f0dded7311c2cf97a055a05217ed49acbee9b6d538c",
 5811
+],
+"presence.js": [
+"5112b176207a1e800df9df8617e2b158d116ff7e03e85e10d7f11f6154b0bf24",
+3510
 ],
 "props.js": [
 "47356307b8e68ab792454409d1c607434603722c9b7bee668669ac0a0d2f7045",

@@ -2,6 +2,9 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 28, date: '26 December 2026', list: [
+      'From now on the program itself updates on the start screen too: it fetches the new one, puts it in place and opens again by itself',
+    ]},
     {v: 27, date: '26 December 2026', list: [
       'More than 1100 new things for enemies to say, most of them in Hungarian, and 68 new conversations. A lot of them are stupid on purpose',
     ]},
