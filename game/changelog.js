@@ -2,6 +2,14 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 33, date: '26 December 2026', list: [
+      'Enemy squads have morale. Friends dying, being outnumbered, running out of ammunition and crowds of zombies lower it; taking people down, clearing zombies and quiet raise it',
+      'High morale: more of them come for you. Low: they dig in further away and wait. At the bottom they pull back and hold a house until they have found their feet again',
+      'You can tell from what they say. The harder the enemies, the higher their morale and the less gets to them',
+      'Console: pvp <on, off> sets whether players can hurt each other at all',
+      'Your character only remarks on a friend going down when it happens near him',
+      'Admins in the game can use friendly, sight and language for the whole server now, not only for themselves',
+    ]},
     {v: 32, date: '26 December 2026', list: [
       'Furniture never stands inside other furniture any more: what overlapped moves apart, and what doesn\u2019t fit isn\u2019t there. The same for things on tables, on walls and on the floor',
       'Lamps no longer hang behind tall cupboards, and nothing sticks out over the edge of a table',

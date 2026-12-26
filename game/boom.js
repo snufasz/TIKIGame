@@ -164,7 +164,7 @@
       for (const q of c.cells.values()) far = Math.max(far, q.d); c.reg = this.region(c.x, c.y, far + 56, true); c.far = far; for (const p of this.puffs) if (p.cloud === c) p.reg = c.reg;
     }
     /** 0..1: how thick the smoke is at a point */
-    thick(x, y, kind) { let m = 0; for (const c of this.clouds) { if (kind && c.kind !== kind) continue; if (Math.abs(x - c.x) > c.far + 20 || Math.abs(y - c.y) > c.far + 20) continue; const q = c.cells.get(KEY(Math.floor(x / 16), Math.floor(y / 16))); if (q && q.on) m = Math.max(m, Math.min(1, (c.t - q.at) / 0.6) * Math.min(1, Math.max(0, (c.secs - 0.8 - c.t) / 2.2))); } return m; }
+    thick(x, y, kind, not) { let m = 0; for (const c of this.clouds) { if (kind && c.kind !== kind || not && not(c)) continue; if (Math.abs(x - c.x) > c.far + 20 || Math.abs(y - c.y) > c.far + 20) continue; const q = c.cells.get(KEY(Math.floor(x / 16), Math.floor(y / 16))); if (q && q.on) m = Math.max(m, Math.min(1, (c.t - q.at) / 0.6) * Math.min(1, Math.max(0, (c.secs - 0.8 - c.t) / 2.2))); } return m; }
     hidden(x, y) { return this.thick(x, y) > 0.5; }
     /** set the ground alight: it runs outwards from the middle, burns, and dies back from the edges. Not through walls or shut doors */
     light(x, y, r, secs, o = {}) {
