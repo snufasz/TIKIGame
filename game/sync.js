@@ -336,8 +336,8 @@
     }
     /** a piece of what he says: to whoever is near enough to hear it, or to everybody if he speaks into a walkie talkie. Zombies and enemies hear it as well */
     function talk(P, d) {
-      const b = new Uint8Array(d); if (b.length < 4 || b.length > 1500 || P.w.down && P.w.down.ko && !P.w.down.dead) return; const o = new Uint8Array(b.length + 1); o[0] = 4; o[1] = P.id; o.set(b.subarray(1), 2); if (isDead(P)) { for (const Q of players.values()) if (Q !== P && Q.in && isDead(Q)) Q.conn.fast(o.buffer); return; } const radio = G.radioHeld(P.w.inv);
-      for (const Q of players.values()) if (Q !== P && Q.in && (radio || Math.abs(eye(Q).x - P.w.x) < 1000 && Math.abs(eye(Q).y - P.w.y) < 1000)) Q.conn.fast(o.buffer); if (b[1] & 1 && now() - (P.loudT || 0) > 300) { P.loudT = now(); N.world(() => G.noise(P.w, b[2] / 255)); }
+      const b = new Uint8Array(d); if (b.length < 4 || b.length > 1500 || P.w.down && P.w.down.ko && !P.w.down.dead) return; const o = new Uint8Array(b.length + 1); o[0] = 4; o[1] = P.id; o.set(b.subarray(1), 2); if (isDead(P)) { for (const Q of players.values()) if (Q !== P && Q.in && isDead(Q)) Q.conn.voice(o.buffer); return; } const radio = G.radioHeld(P.w.inv);
+      for (const Q of players.values()) if (Q !== P && Q.in && (radio || Math.abs(eye(Q).x - P.w.x) < 1000 && Math.abs(eye(Q).y - P.w.y) < 1000)) Q.conn.voice(o.buffer); if (b[1] & 1 && now() - (P.loudT || 0) > 300) { P.loudT = now(); N.world(() => G.noise(P.w, b[2] / 255)); }
     }
     function state(P, d) { const u = new Unpack(d); if (u.u8() !== 2) return; const seq = u.u32(); feel(P, seq); if (P.seq !== undefined && seq <= P.seq) return; P.seq = seq; P.heard = now(); const q = getPerson(u); q.at = now(); q.t = 0; P.w.net.buf.push(q); }
     /** something done to a zombie by somebody playing: done here if it's run here, otherwise passed on to whoever runs it */
@@ -493,6 +493,7 @@
     /** somebody says something (talk.js): which line it is, not the text */
     N.chat = (text, way, st) => { if (link) say(link, ['ct', text, way, st]); }; N.tellAll = text => { if (N.role === 'server') all(['ct', 0, text, 4, '']); };
     N.say = (w, q) => { if (N.role === 'client') { if (link && w === G.ME) say(link, ['sy', q]); } else if (N.role === 'server' && w.nid) all(['sy', w.nid, q], null, w.x, w.y, 640); };
+    N.voiceRaw = b => { if (link) link.conn.fast(b); };
     N.air = b => { if (!link) return; const o = new Uint8Array(b.length + 1); o[0] = 5; o.set(b, 1); link.conn.fast(o.buffer); };
     N.step = dt => { if (N.role === 'server') serverTick(dt); else if (N.role === 'client') clientTick(dt); };
     N.bind = g => { G = g; SEQ = Object.keys(g.seq); return N; };

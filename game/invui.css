@@ -60,6 +60,7 @@ i.hp b{background:#d0553a}i.fd b{background:#e0a33a}i.wt b{background:#5aa7d8}
 .iv-prompt .act.no{color:#e0835a}
 .iv-toast{position:absolute;left:0;right:0;top:150px;display:flex;justify-content:center;opacity:0;pointer-events:none}
 .iv-toast span{background:rgba(21,24,15,.9);border:2px solid #f2b33d;padding:6px 12px;font-size:14px}
+.iv-toast.bad span{border-color:#e2412e;color:#ff9a8a}
 .iv-toast.on{animation:ivToast 1.9s ease forwards}
 
 /* ---- inventory panel */

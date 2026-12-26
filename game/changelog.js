@@ -2,6 +2,14 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 30, date: '26 December 2026', list: [
+      'Microphones that only sent the sounds of the game: if your computer\u2019s default \u201cmicrophone\u201d is really its own loudspeakers (Stereo Mix), the game now takes a real one',
+      'A microphone that stopped being sent after a while starts again by itself, and the game follows when you plug in another one',
+      'Voice settings: Hear yourself records three seconds and plays them back, the way the others hear you',
+      'Voice chat no longer breaks up when you open your inventory, the map or anything else: it runs on its own now, apart from the game',
+      'Voices arrive sooner when somebody\u2019s game is running slowly',
+      'Shoot or blow up somebody on your own side and you get a friendly fire warning with his name',
+    ]},
     {v: 29, date: '26 December 2026', list: [
       'Your Discord profile shows what you are doing in the game: map, time, weather, how you are getting on and for how long. Off in Settings, Game: Show on Discord',
     ]},

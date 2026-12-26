@@ -3,6 +3,7 @@
  *
  *   const H = Net.host({code, on: {open(conn), status(text)}, info: () => ({...}), direct: 'ip:port' or ''})      a server: it can be joined by its code
  *   const conn = await Net.join('ABCD-EFGH' or '12.34.56.78:27115', {status(text), info: {...}})                    somebody joining
+ *   conn.voice(bytes)              like fast, on the line that is for voice alone, if there is one (its other end may be a thread of its own: Net.opt.voice(channel) -> it was taken)
  *   conn.send(text or bytes)        arrives, in order          conn.fast(bytes)    arrives at once or not at all (positions)
  *   conn.on = {msg(data), close(why)}      conn.rtt (ms)       conn.how ('direct' | 'port')       conn.close(why)
  *
@@ -61,6 +62,7 @@
     _r(d) { if (this.open) try { this.raw.send(d); this.sent += d.length || d.byteLength || 0; } catch (e) { /* closing */ } }
     send(d) { if (typeof d !== 'string' || d.length < BIG) return this._r(d); const id = ++this.seq, n = Math.ceil(d.length / BIG); for (let i = 0; i < n; i++) this._r('!c' + id + ',' + i + ',' + n + ',' + d.slice(i * BIG, (i + 1) * BIG)); }
     fast(b) { if (!this.open) return false; if (this.raw.room() > 200000) return false; this.sent += b.byteLength; if (this.raw.fast) return this.raw.fast(b); this._r(b); return true; }
+    voice(b) { if (!this.open) return false; if (this.raw.voice && this.raw.voice(b)) { this.sent += b.byteLength; return true; } return this.fast(b); }
     heard(d) {
       this.heardAt = now(); this.got += d.length || d.byteLength || 0; if (typeof d === 'string' && d[0] === '!') {
         if (d[1] === 'p') return this._r('!q' + d.slice(2)); if (d[1] === 'q') { const r = now() - +d.slice(2); this.rtt = this.rtt ? this.rtt * 0.7 + r * 0.3 : r; return; } if (d[1] === 'x') return this.end(d.slice(2) || 'closed');
@@ -74,8 +76,8 @@
     end(why) { if (!this.open) return; this.open = false; this.why = why; clearInterval(this.beat); if (this.on.close) this.on.close(why); try { if (why !== 'closed') this.raw.close(); } catch (e) { /* gone */ } }
   }
   function overRTC(pc, done, fail) {
-    const ch = {}; let c = null, over = false; const ready = () => { if (c || !ch.r || !ch.u || ch.r.readyState !== 'open' || ch.u.readyState !== 'open') return; c = new Conn({send: d => ch.r.send(d), fast: b => { if (ch.u.bufferedAmount > 120000) return false; ch.u.send(b); return true; }, room: () => ch.r.bufferedAmount, close: () => pc.close()}, 'direct'); for (const k of ['r', 'u']) { ch[k].onmessage = e => c.heard(e.data); ch[k].onclose = () => c.end('lost'); } for (const d of early) c.heard(d); done(c); }, early = [];
-    const take = d => { const k = d.label === 'u' ? 'u' : 'r'; ch[k] = d; d.binaryType = 'arraybuffer'; d.onopen = ready; d.onmessage = e => early.push(e.data); ready(); };
+    const ch = {}; let c = null, over = false; const ready = () => { if (c || !ch.r || !ch.u || ch.r.readyState !== 'open' || ch.u.readyState !== 'open') return; c = new Conn({send: d => ch.r.send(d), fast: b => { if (ch.u.bufferedAmount > 120000) return false; ch.u.send(b); return true; }, voice: b => { const v = ch.v; if (!v || v.readyState !== 'open' || v.bufferedAmount > 60000) return false; v.send(b); return true; }, room: () => ch.r.bufferedAmount, close: () => pc.close()}, 'direct'); for (const k of ['r', 'u']) { ch[k].onmessage = e => c.heard(e.data); ch[k].onclose = () => c.end('lost'); } for (const d of early) c.heard(d); done(c); }, early = [];
+    const take = d => { if (d.label === 'v') { ch.v = d; d.binaryType = 'arraybuffer'; d.onmessage = e => { if (c) c.heard(e.data); }; return; } const k = d.label === 'u' ? 'u' : 'r'; ch[k] = d; d.binaryType = 'arraybuffer'; d.onopen = ready; d.onmessage = e => early.push(e.data); ready(); };
     pc.oniceconnectionstatechange = () => { const s = pc.iceConnectionState; if (s === 'failed' || s === 'closed') { if (c) c.end('lost'); else if (!over) { over = true; fail('no way through'); } } }; return take;
   }
   /** all the ways to reach us, or as many as turned up in time. Twice as long if the way in from outside isn't among them yet */
@@ -115,7 +117,7 @@
       let left = 1, done = false; const won = c => { if (done) return c.close('closed'); done = true; clearTimeout(t); clearTimeout(p); if (c.how === 'port') pc.close(); ok(c); }, lost = () => { if (--left <= 0 && !done) { done = true; clearTimeout(t); clearTimeout(p); no(new Error('no way')); } }, port = () => { if (done || !a.port || port.was) return; port.was = true; left++; byPort(a.port, 9000).then(won, lost); };
       const t = setTimeout(() => { got.off = true; lost(); }, ms), p = setTimeout(port, a.sdp ? 4500 : 0); if (!a.sdp) return void (port(), lost()); got.then(c => { if (got.off && done) c.close('closed'); else won(c); }, () => { port(); if (!got.off) { got.off = true; lost(); } }); pc.setRemoteDescription({type: 'answer', sdp: a.sdp}).catch(() => { port(); if (!got.off) { got.off = true; lost(); } });
     });
-    const line = async () => { const pc = new RTCPeerConnection({iceServers: ice}), got = new Promise((ok, no) => { const take = overRTC(pc, ok, () => no(new Error('blocked'))); take(pc.createDataChannel('r')); take(pc.createDataChannel('u', {ordered: false, maxRetransmits: 0})); }); got.catch(() => {}); await pc.setLocalDescription(await pc.createOffer()); await gathered(pc, 2500); return [pc, got]; };
+    const line = async () => { const pc = new RTCPeerConnection({iceServers: ice}), got = new Promise((ok, no) => { const take = overRTC(pc, ok, () => no(new Error('blocked'))); take(pc.createDataChannel('r')); take(pc.createDataChannel('u', {ordered: false, maxRetransmits: 0})); if (opt.voice) try { opt.voice(pc.createDataChannel('v', {ordered: false, maxRetransmits: 0})); } catch (e) { /* voice goes with the rest, then */ } }); got.catch(() => {}); await pc.setLocalDescription(await pc.createOffer()); await gathered(pc, 2500); return [pc, got]; };
     try {
       for (const url of opt.relays) R.push(new Relay(url, K.topic + '/' + id, async b => { const a = await K.open(b); if (!a) return; const n = a.n || 0, w = waits.get(n); if (w) { waits.delete(n); w(a); } }, tell));
       const soon = setInterval(() => { if (over) return; const up = R.some(r => r.ok), t = now() - t0; if (waits.size && t > 11000) say(up ? 'Still looking. Is the server running?' : 'Still looking. This connection blocks some of the ways'); }, 1000);

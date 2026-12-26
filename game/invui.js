@@ -349,7 +349,7 @@
     }
 
     // ---------------------------------------------------------------- moving things
-    function toast(msg) { hud.toast.firstElementChild.textContent = UP(msg); replay(hud.toast, 'on'); st.toastT = 1.9; }
+    function toast(msg, bad) { hud.toast.classList.toggle('bad', !!bad); hud.toast.firstElementChild.textContent = UP(msg); replay(hud.toast, 'on'); st.toastT = 1.9; }
     function shake(ps) { snd('uideny'); if (!ps) return; const e = panel.querySelector(`[data-p="${ps}"]`); replay(e, 'shake'); }
     function placeFree(skip) {
       for (const c of inv().containers()) { if (c.id === skip) continue; const i = c.slots.indexOf(null); if (i >= 0) return {k: 'c', c: c.id, i}; }

@@ -1695,14 +1695,16 @@
   /** a person is hit: your own hits show on the crosshair like they do on zombies (small: armour or a shield took it) */
   function bulletHitsPerson(b, w, x, y, dx, dy, dmg) {
     const all = NET.role && !bullets.by[b] && NET.who() && NET.who().world; if (NET.role && !(NET.owned(w) && (all || NET.may()))) {                              // he's run somewhere else: the hit goes there. Or it's somebody else's shot: he'll tell
-      const alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0), sure = !all && NET.may(), puff = () => { gore.spray(x, y, 16, Math.atan2(dy, dx), 0.7, 0.5); Snd.play('bullethitbody', {x, y, vol: 0.8, merge: 0.02}); }; if (!alive) return 'stop';
+      const alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0), sure = !all && NET.may(), puff = () => { gore.spray(x, y, 16, Math.atan2(dy, dx), 0.7, 0.5); Snd.play('bullethitbody', {x, y, vol: 0.8, merge: 0.02}); }; if (!alive) return 'stop'; if (bullets.owner[b] === 0) oops(w);
       if (!sure) { if (all || foeish(w) && foeish(bullets.by[b])) puff(); return 'stop'; }          // (somebody else's shot: whoever fired it says whom it hit, and then it shows. Splinters, and what the enemies do to each other: as it looks from here)
       shotAt = ''; const g = gun, seen = NET.hurt(w, 'b', [bullets.gun[b].key, bullets.by[b] ? bullets.by[b].nid || 0 : 0, Math.round(x), Math.round(y), Math.round(dx * 1000), Math.round(dy * 1000), Math.round(dmg * 10) / 10]); if (!seen) puff();
       if (bullets.owner[b] === 0) { g.hit = seen && !shotAt ? Math.max(g.hit, 0.6) : 1; g.hitKill = seen === 2; g.hitHead = !!seen && shotAt === 'head'; } return 'stop';
     }
-    const own = bullets.owner[b] === 0 && w !== ME, alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0); shotAt = ''; const out = as(w, () => bulletHitsPlayer(b, x, y, dx, dy, dmg)); if (!own || !alive) return out;
+    const own = bullets.owner[b] === 0 && w !== ME, alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0); shotAt = ''; if (own && alive) oops(w); const out = as(w, () => bulletHitsPlayer(b, x, y, dx, dy, dmg)); if (!own || !alive) return out;
     const g = stateOf(ME).gun; if (!shotAt) { g.hit = Math.max(g.hit, 0.6); g.hitKill = g.hitHead = false; } else { g.hit = 1; g.hitKill = w.vit.hp <= 0; g.hitHead = shotAt === 'head'; if (g.hitKill) ME.life.kills++; } return out;
   }
+  /** you hit somebody on your own side: it says so, once every few seconds for each of them */
+  const oopsT = new WeakMap(); function oops(w) { if (w === ME || w.team !== ME.team || !friendK || foeish(w) || ME.down && ME.down.dead || w.down && w.down.dead || w.safeT > 0 || NET.guess) return; const t = performance.now(); if (t - (oopsT.get(w) || -1e9) < 4000) return; oopsT.set(w, t); ui.toast('Friendly fire: ' + (w.name || 'he') + ' is on your side', true); }
   let friendK = 0.25;                                 // what's left of a hit by somebody on your side
   let shotAt = '';                                    // the part a bullet went into just now ('': it was stopped)
   /** can bullet b hit this person? Not whoever fired it (a ricochet: anybody). Someone lying down only when they were aimed at */
@@ -3155,7 +3157,7 @@
   /** can the blast get from (x, y) to there? walls and shut doors stop it, windows don't */
   function open2(x, y, tx, ty) { const d = Math.hypot(tx - x, ty - y); return d < 2 || !GN.castWall(x, y, (tx - x) / d, (ty - y) / d, d, TILE, wallAt) && !doors.blocks(x, y, tx, ty); }
   const force = (K, d) => d <= K.core ? 1 : d >= K.R ? 0 : Math.pow(1 - (d - K.core) / (K.R - K.core), 1.35);
-  function blast(x, y, K, kind, who) { bombBy = who || null; try { as(ME, () => blastNow(x, y, K, kind)); } finally { bombBy = null; } }
+  function blast(x, y, K, kind, who) { bombBy = who || null; try { as(ME, () => blastNow(x, y, K, kind)); } finally { bombBy = null; } if (who === ME && K.dmg && !K.secs && !K.spore && !K.flare) for (const w of folk) if (force(K, Math.hypot(w.x - x, w.y - y)) > 0.02 && open2(x, y, w.x, w.y)) oops(w); }
   function blastNow(x, y, K, kind) {
     if (kind === 'molotov') { ignite(x, y, K, kind); return; }
     if (K.spore) { boom.cloud(x, y, K.R, K.spore * (outdoors(x, y) ? 1 : 1.4), 'spore');       // (under a roof it hangs about longer)
@@ -3556,6 +3558,7 @@
   }
   /** a hit with a weapon from another person. Runs as whoever swung; v takes it. False: parried or blocked */
   const personHit = (v, h, o, sure) => {
+    if (pl === ME && !sure) oops(v);
     if (NET.role && !sure) { if (!NET.owned(v)) { if (NET.may()) NET.hurt(v, 'm', [pl.nid || 0, h.dx, h.dy, Math.round(h.x), Math.round(h.y), o]); return true; } if (!NET.may()) return true; }
     const by = pl;
     return as(v, () => {
@@ -3686,12 +3689,13 @@
   const remark = (topic, gap) => { if (talk && pl === ME) talk.mine(topic, gap); };
   // ---------------------------------------------------------------- voice chat (voice.js)
   let voiceBox = null; const radioWorks = it => !!it && it.key === 'walkie' && it.lit !== false, radioHeld = inv => !!inv && radioWorks(inv.hand), radioIn = inv => { if (inv) for (const it of inv.all()) if (radioWorks(it)) return true; return false; }, onGround = []; let groundT = 0;
-  const voice = window.Voice ? window.Voice.create({Snd: SND, me: () => ME, echo: () => mate, folk: () => folk, has: w => radioIn(w.inv), holds: w => radioHeld(w.inv), out: w => !!w.down && !!(w.down.dead || w.down.ko), away: () => false, ghost: w => NET.role === 'client' && !!w.down && !!w.down.dead, linked: () => NET.role === 'client', send: (b, s, l) => NET.voice(b, s, l), sendAir: b => NET.air(b),
+  const voice = window.Voice ? window.Voice.create({Snd: SND, me: () => ME, echo: () => mate, folk: () => folk, has: w => radioIn(w.inv), holds: w => radioHeld(w.inv), out: w => !!w.down && !!(w.down.dead || w.down.ko), away: () => false, ghost: w => NET.role === 'client' && !!w.down && !!w.down.dead, linked: () => NET.role === 'client', send: (b, s, l) => NET.voice(b, s, l), sendRaw: b => NET.voiceRaw(b), lineSrc: 'voiceline.js', person: id => folk.find(w => w.nid === id && w !== ME), idOf: w => w.nid, sendAir: b => NET.air(b),
     items: () => { if (performance.now() > groundT) { groundT = performance.now() + 250; onGround.length = 0; for (const e of items) if (radioWorks(e.it) && onGround.length < 4 && Math.hypot(e.x - ME.x, e.y - ME.y) < 900) onGround.push(e); } return onGround; },
     noise: (w, x, y, r, radio, who) => {                            // zombies and enemies hear it: less far out of a house
       if (w.hid || w.lugged) return; if (roofIn && roofIn[Math.floor(y / TILE) * MW + Math.floor(x / TILE)]) r *= 0.65; if (!radio) w.noiseT = Math.max(w.noiseT || 0, performance.now() + 2500);
       if (w.team !== 1 && horde.count) horde.call(who || w, x, y, r); for (const q of squads.values()) if (q.men.length) q.voice(w, x, y, r);
     }}) : null;
+  if (voice && window.Net) window.Net.opt.voice = ch => voice.line(ch);          // (a line for voice alone, which a thread of its own looks after)
   /** something loud came out of every other walkie there is: whatever is near one of them hears that */
   function airNoise(w) { const at = (o, r) => { if (horde.count) horde.call(o, o.x, o.y, r); for (const q of squads.values()) if (q.men.length) q.voice(w, o.x, o.y, r); }; for (const o of folk) if (o !== w && !o.hid && !o.lugged && radioIn(o.inv)) at(o, radioHeld(o.inv) ? 110 : 40); let n = 0; for (const e of items) if (radioWorks(e.it) && n++ < 8) at(e, 110); }
   const TEAM_COL = ['#ffffff', '#8be06a', '#ff6a5a', '#5ab4ff', '#ffd84d', '#e07aff', '#4de0c8', '#ff9a3c'], teamColour = n => TEAM_COL[n] || `hsl(${n * 67 % 360},80%,65%)`;
