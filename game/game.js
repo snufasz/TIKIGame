@@ -315,7 +315,7 @@
     return w;
   }
   asPrey(pl);
-  const cam = {x: 0, y: 0, left: 0, top: 0, trauma: 0, lookX: 0, lookY: 0};
+  const cam = {x: 0, y: 0, left: 0, top: 0, trauma: 0, lookX: 0, lookY: 0, thump: 0, thumpT: 9};
   const horde = new window.Horde({max: 30000, tile: TILE, variants: S.zombies.length});
   const view = {heat: true, arrows: false, mini: true, debug: false, roles: false, teams: false, coords: false};
   const opts = {ragdolls: true, click: 'kill'};
@@ -487,7 +487,7 @@
     newGround();
     pl.x = MAP.spawn[0] * TILE + 8; pl.y = MAP.spawn[1] * TILE + 8; pl.vx = pl.vy = 0; pl.state = 'idle';
     cam.x = pl.x; cam.y = pl.y - 16;
-    fx.clear(); rag.clear(); kans.clear(); horde.clear(); resetStains();
+    fx.clear(); rag.clear(); kans.clear(); cracks.clear(); horde.clear(); resetStains();
     horde.doors = doors; horde.setMap(solid, MW, MH);
     horde.prime([ME]);
     if (mode === 'horde') horde.spawn(1000, pl.x, pl.y, 260);
@@ -595,6 +595,8 @@
     return [x + (f === 2 ? 1 : -1) * (which ? 3 : -2), y];
   }
   const feel = {shake: 1, fx: 1, marks: true, hints: true, fps: true};
+  /** a heavy step near you: the picture drops and settles, on top of the shaking */
+  const thumpNow = () => { const t = cam.thumpT = (performance.now() - (cam.thumpAt || -9e9)) / 1000; return t > 0.5 ? 0 : cam.thump * Math.exp(-9 * t) * Math.cos(t * 42) * feel.shake; };
   function shake(a) { if (pl === ME) cam.trauma = Math.min(1, cam.trauma + a); }
   const deadBuf = [];
   /** kill zombies within r of (x, y): they become ragdolls thrown away from the hit (or play the old death animation) */
@@ -2166,10 +2168,10 @@
   function updateGun(dt) {
     const it = pl.inv.hand, G = gunOf(it);
     gun.hit = Math.max(0, gun.hit - dt * 3.2); gun.emptyT = Math.max(0, gun.emptyT - dt);
-    gun.sup = Math.max(0, gun.sup - dt * 0.9); gun.flinch = Math.max(0, gun.flinch - dt);
+    gun.sup = Math.max(0, gun.sup - dt * 0.9); if (pl.fearT > 0) { pl.fearT -= dt; gun.sup = Math.max(gun.sup, 0.6 * Math.min(1, pl.fearT / 3)); } gun.flinch = Math.max(0, gun.flinch - dt);
     // sprained wrists, a ringing head, being badly hurt: the aim wanders (slowly, with a tremor in it)
     gun.swayT += dt;
-    { const T = gun.swayT, k = body.shake * (1 - 0.35 * gun.adsK) * (pl.rush > 0 ? 0.7 : 1) * (G ? steady(G) : 1);
+    { const T = gun.swayT, k = (body.shake + (pl.fearT > 0 ? 0.07 * Math.min(1, pl.fearT / 3) : 0)) * (1 - 0.35 * gun.adsK) * (pl.rush > 0 ? 0.7 : 1) * (G ? steady(G) : 1);
       gun.sway = k ? k * (Math.sin(T * 1.7) + 0.55 * Math.sin(T * 3.1 + 1.3) + 0.3 * Math.sin(T * 7.3 + 0.4) + 0.14 * Math.sin(T * 23)) / 1.35 : 0; }
     gun.camKick[0] *= Math.exp(-dt * 14); gun.camKick[1] *= Math.exp(-dt * 14);
     if (!G) { if (gun.act) cancelGunAct(); gun.raise = 0; gun.ads = false; gun.adsK = 0; gun.lastId = -1; gun.recH = 0; gun.cycleT = 0; gun.burst = 0; return; }
@@ -2767,28 +2769,84 @@
     /** an alarm went off: whoever put it there looks that way */
     rang: (p, v) => { if (brains && brains.rang) brains.rang(p, v); },
   });
+  const solidPx = (x, y) => wallAt(Math.floor(x / TILE), Math.floor(y / TILE)), cracks = new window.Cracks({open: (x, y, a, b) => open2(x, y, a, b), wall: solidPx, dust: (x, y) => groundDust(x, y)});
+  const shivers = new Map(), kanGlow = new Map(); let shivT = 0;
+  /** lamps that falter (somebody screamed, or something hit the ground): on and off a few times a second, then as they were */
+  function lampShiver() { if (!shivers.size) return; const now = performance.now(); if (now < shivT) return; shivT = now + 70; for (const [L, q] of shivers) { if (now > q.till || !light.lights.has(L.id)) { if (q.was === undefined) delete L.dim; else L.dim = q.was; shivers.delete(L); } else L.dim = (q.was === undefined ? 1 : q.was) * (Math.random() < 0.3 ? 0.12 : 0.45 + 0.55 * Math.random()); } }
+  const hopZ = e => { const t = (performance.now() - e.hopAt) / 1000; if (t < 0) return 0; const T = 0.11 + e.hopH * 0.022; if (t > T) { e.hopAt = 0; return 0; } const u = t / T; return 4 * e.hopH * u * (1 - u); };
   function KANW() {
+    const KW = {slow: (v, t, k) => works.C.slow(v, t, k)}, GODLY = w => w.safeT > 1e6;
     const V = () => works.C, grit = (x, y) => groundDust(x, y) || ['#e8d5a0', '#cdb37a', '#a98e58', '#8c7446'], wood = p => { const f = CF.furniture(p); return !f || !f.metal; }, who = v => v.w ? v : v;
     const near = (x, y, r) => { const L = []; for (const p of works.list) if (!p.D.flat && (p.low || p.B) && Math.abs(p.cx - x) < r + 12 && Math.abs(p.cy - y) < r + 10) L.push(p); return L; };
     return {
       horde, doors, get folk() { return folk; }, index: (uid, h) => hb._index(uid, h), open: (x, y, a, b) => open2(x, y, a, b), mine: v => works.C.mine(v),
       hurt: (v, o) => V().hurt(who(v), o), fell: (v, dx, dy, p) => V().fell(v, dx, dy, p), bleed: (v, k) => V().bleed(v, k), snd: (k, o) => Snd.play(k, o),
-      tell: m => { if (NET.role === 'server' || NET.role === 'client' && m[1] === 'got') NET.tell('kn', m); },
-      guards: (w, x, y) => { if (w._ === undefined && w !== ME && NET.role === 'client') return false; let g = false; as(w, () => { if (pl.down) return; const dx = pl.x - x, dy = pl.y - y, l = Math.hypot(dx, dy) || 1; g = !!melee.guard({dx: dx / l, dy: dy / l, x: pl.x, y: pl.y, kind: 'char', ent: pl}, true); }); return g; },
+      tell: m => { if (NET.role === 'server' || NET.role === 'client' && (m[1] === 'got' || m[1] === 'turned')) NET.tell('kn', m); },
+      guards: (w, x, y) => { if (w._ === undefined && w !== ME && NET.role === 'client') return ''; let g = ''; as(w, () => { if (pl.down) return; const dx = pl.x - x, dy = pl.y - y, l = Math.hypot(dx, dy) || 1; const G0 = melee.guard({dx: dx / l, dy: dy / l, x: pl.x, y: pl.y, kind: 'char', ent: pl, box: {owner: {}}}, true); g = G0 ? G0.kind : ''; }); return g; },
       held: w => as(w, () => { cancelUse(); if (gun.act) cancelGunAct(); gun.trig = false; pl.vx = pl.vy = 0; }),
       wallAhead: (x, y, dx, dy, len) => { const W = GN.castWall(x, y, dx, dy, len, TILE, wallAt); return W ? W.t : len; },
       lumpNear: (x, y, r) => { let b = null, bd = r; decorNear(x, y, r + 10, e => { if (e.gone || !e.B || !e.p || e.p.wall || e.p.hang || e.p.small || e.p.w > 40 || e.p.h > 46 || e.p.w < 11 || !madeOf(e)) return; const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; b = e; } }); return b; },
       lift: n => { const e = MAP.decor && MAP.decor[n]; if (!e || !e.p) return null; if (NET.role !== 'client') furnGone(e, 'lift'); Snd.play(wood(e.p) ? 'woodcrack' : 'clankbig', {x: e.x, y: e.y, vol: 1.1, rate: 0.8}); return e.p; },
-      crumble: (p, x, y) => { const w = wood(p); Snd.play(w ? 'woodbreak' : 'clankbig', {x, y, vol: 1.3, rate: 0.85}); for (let k = 0; k < 3; k++) fx.emit('chips', x, y, {z: 10, dir: Math.random() * 6.283, colors: w ? ['#8a5a30', '#b98348', '#5e3a1c'] : ['#8f989e', '#5d666c', '#c3ccd1'], count: [10, 16]}); },
+      crumble: (p, x, y) => { if (/rubble/.test(p.k)) { Snd.play('blockbreak', {x, y, vol: 1.7, rate: 0.7}); for (let k = 0; k < 4; k++) fx.emit('chips', x, y, {z: 10, dir: Math.random() * 6.283, colors: ['#8c8674', '#6e685a', '#b5ad97', '#4d4639'], count: [10, 16]}); return; } const w = wood(p); Snd.play(w ? 'woodbreak' : 'clankbig', {x, y, vol: 1.3, rate: 0.85}); for (let k = 0; k < 3; k++) fx.emit('chips', x, y, {z: 10, dir: Math.random() * 6.283, colors: w ? ['#8a5a30', '#b98348', '#5e3a1c'] : ['#8f989e', '#5d666c', '#c3ccd1'], count: [10, 16]}); },
       smashDoor: (d, x, y, dx, dy) => { if (d.D) { works.hurt(d, 500, {x: d.cx, y: d.cy, dx, dy, by: 'zombie'}); return; } doors.strike(d, {by: 'zombie', kind: 2, dmg: 1e4, dx, dy, x: d.cx, y: d.cy, power: 1.6}); if (d.shut) doors.strike(d, {by: 'zombie', kind: 2, dmg: 1e4, dx, dy, x: d.cx, y: d.cy, power: 1.6}); },
       smashAhead: (x, y, r, dmg) => { let n = 0; for (const p of near(x, y, r)) { works.hurt(p, dmg * 1.4, {x: p.cx, y: p.cy, dx: p.cx - x, dy: p.cy - y, by: 'zombie'}); n++; } const L = []; decorNear(x, y, r + 24, e => { if (e.gone || !e.B) return; const ex = Math.max(e.B[0] - x, 0, x - e.B[2]), ey = Math.max(e.B[1] - y, 0, y - e.B[3]); if (Math.hypot(ex, ey) < r) L.push(e); }); for (const e of L) if (madeOf(e)) { hurtDecor(e, dmg); n++; } return n; },
       rattle: (x, y, r) => { for (const w of doors.windows) if (w.glass) { const wx = w.tx * TILE + 8, wy = w.ty * TILE + 8, e = Math.hypot(wx - x, wy - y); if (e < r) later(e / 900, () => breakGlass(w, wx, wy, (wx - x) / e, (wy - y) / e)); } },
+      /** out of everybody's sight, not too far from him, with a way to him: that many more of them, already on their way */
+      summon: (w, n, team) => {
+        if (!w || NET.role === 'client') return; const P = folk.filter(q => !q.brain && q.vit.hp > 0), hx = Math.max(250, VW / 2 + 26), hy = Math.max(165, VH / 2 + 44); let near = 0; for (let j = 0; j < horde.count; j++) if (horde.alive[j] && !horde.kind[j] && Math.hypot(horde.x[j] - w.x, horde.y[j] - w.y) < 800) near++; n = Math.min(n + 2 * Math.max(0, P.length - 1), 34 - near); const F = horde.F[horde.fieldOf && horde.fieldOf[P.indexOf(w)] || 0];
+        for (let q = 0, tries = 0; q < n && tries < 400; tries++) { const a = Math.random() * 6.283, r = 1 + Math.random() * 0.7, x = w.x + Math.cos(a) * hx * 1.25 * r, y = w.y + Math.sin(a) * hy * 1.35 * r; if (!horde.canStand(x, y) || P.some(p => Math.abs(p.x - x) < hx && Math.abs(p.y - y) < hy)) continue; const d = horde.distAt(F, Math.floor(x / TILE), Math.floor(y / TILE)); if (!(d < 85)) continue; later(0.09 * q++, () => { horde.newTeam = team; const i = horde.spawnAt(x, y); horde.newTeam = 1; if (i >= 0) { horde.rageT[i] = 9; horde.callT[i] = 6; } }); }
+      },
+      /** they answer him, from all round and out of sight */
+      answer: w => { if (!w) return; for (let q = 0; q < 6; q++) { const a = Math.random() * 6.283; Snd.play('zombieidle', {x: w.x + Math.cos(a) * 230, y: w.y + Math.sin(a) * 190, vol: 1.3, rate: 0.8 + 0.35 * Math.random(), delay: 0.12 + 0.24 * q + 0.15 * Math.random()}); } },
       call: (id, x, y, r) => { const c = horde.calls.get(id) || {}; c.x = x; c.y = y; c.till = horde.time + 7; horde.calls.set(id, c); const i = hb._index(id.uid); if (i < 0) return; for (let j = 0; j < horde.count; j++) if (horde.alive[j] && !horde.kind[j] && horde.team[j] === horde.team[i] && Math.hypot(horde.x[j] - horde.x[i], horde.y[j] - horde.y[i]) < r) horde.callT[j] = 6; },
       shakeAt: (x, y, k, r) => { const n = near01(x, y, r); if (n > 0) cam.trauma = Math.min(0.92, cam.trauma + k * n); },
+      /** it goes on shaking, as hard as this, for as long as it's asked */
+      quake: (x, y, k, r) => { const n = near01(x, y, r); if (n > 0) cam.trauma = Math.max(cam.trauma, k * Math.pow(n, 0.45)); },
+      boomp: (x, y, k) => { const n = near01(x, y, 440); if (n > 0.03) { cam.thump = 5.6 * k * n; cam.thumpAt = performance.now(); } },
+      /** loose things jump off the ground a little (only to look at: they stay where they are) */
+      hop: (x, y, r, h) => { const now = performance.now(); if (near01(x, y, r + 500)) for (const e of items) { const d = Math.abs(e.x - x) < r && Math.abs(e.y - y) < r ? Math.hypot(e.x - x, e.y - y) : r; if (d < r && e.rest) { e.hopH = h * (1 - 0.7 * d / r) * (0.6 + 0.6 * Math.random()); e.hopAt = now + d * 0.7; } } },
+      /** the lamps round there falter */
+      shiver: (x, y, r, secs) => { if (HOSTING) return; const till = performance.now() + secs * 1000; for (const L of light.lights.values()) if (L.static && L.on !== false && Math.hypot(L.x - x, L.y - y) < r) { const q = shivers.get(L); shivers.set(L, {till, was: q ? q.was : L.dim}); } },
+      /** the fire behind his mask, seen in the dark. Without a place: out */
+      glow: (id, x, y, r, p) => { if (HOSTING) return; let L = kanGlow.get(id); if (x === undefined) { if (L) { light.remove(L); kanGlow.delete(id); } return; } const o = {x, y, radius: r, color: [1, 0.42, 0.14], power: p, flicker: 0.3, on: true}; if (!L || !light.lights.has(L)) kanGlow.set(id, light.add(o)); else light.set(L, o); },
+      gust: (x, y, a) => fx.emit('impactdust', x, y, {z: 1, dir: a, count: [2, 4], colors: grit(x, y)}),
+      jar: (v, k, a) => { if (v.w !== ME || k < 0.05) return; senses.shock(k, a); Snd.deafen(Math.min(0.6, k), 0.7 + 1.6 * k); },
+      heart: (k, v) => { if (NET.role === 'client') return; const i = hb._index(k.uid), x = horde.x[i], y = horde.y[i]; for (const [T1, q] of squads) if (T1 !== horde.team[i] && q.men.some(b => Math.hypot(b.w.x - x, b.w.y - y) < 480)) q.ev.jolt += v; },
+      /** his blow turned aside: a bang, bits off his mask, and the ground gives where he stumbles */
+      turned: (w, x, y) => { const a = Math.atan2(y - w.y, x - w.x), n = near01(x, y, 320), X = (w.x + x) / 2, Y = (w.y + y) / 2; Snd.play('parry', {x: X, y: Y, vol: 1.8, rate: 0.72}); Snd.play('clankbig', {x: X, y: Y, vol: 1.6, rate: 0.7}); Snd.play('boomsub', {x: X, y: Y, vol: 1.8, rate: 1}); for (let k = 0; k < 4; k++) { fx.emit('bsparks', X, Y, {z: 16 + 5 * k, dir: a + (Math.random() - 0.5) * 1.6, count: [8, 13]}); fx.emit('chips', x, y, {z: 34, dir: a + (Math.random() - 0.5) * 2, colors: ['#8c4a26', '#5a2c1c', '#e9e2cf', '#ffb347'], count: [5, 8]}); } slashes.push({kind: 'star', x: X, y: Y - 14, t: 0, life: 0.26, r: 44, n: 14, col: '#ffe9a8', seed: Math.random() * 6.28}, {kind: 'ring', x: X, y: Y, t: 0, life: 0.3, r: 70, flat: true, col: '#ffe9a8'}); cracks.burst(x, y, 34); cam.trauma = Math.min(1, cam.trauma + 0.7 * n); cam.thump = 7 * n; cam.thumpAt = performance.now(); },
+      shoved: (v, dx, dy, k) => { if (!v.w || !works.C.mine(v)) return; as(v.w, () => { pl.vx += dx * k; pl.vy += dy * k; pl.stagger = Math.max(pl.stagger || 0, 0.35); melee.m.push = [dx * k, dy * k]; }); },
+      after: (t, f) => later(t, f), rift: (x, y, a, len, sp) => cracks.rift(x, y, a, len, sp),
+      /** room for somebody to stand there, with a little to spare */
+      free: (x, y) => { for (const [a, b] of [[0, 0], [5, 0], [-5, 0], [0, 5], [0, -5]]) if (blocked(x + a, y + b)) return false; return true; },
+      /** a fist the size of your chest: everybody sees where it landed, and whoever took it feels it. p: it was blocked */
+      punched: (v, dx, dy, p) => {
+        const x = v.x, y = v.y, a = Math.atan2(dy, dx), n = near01(x, y, 260), k = p ? 0.45 : 1;
+        slashes.push({kind: 'star', x: x - dx * 4, y: y - 14, t: 0, life: 0.2, r: 30 * k + 8, n: 12, col: '#ffcf7a', seed: Math.random() * 6.28}, {kind: 'ring', x, y: y - 6, t: 0, life: 0.26, r: 46 * k, flat: true, col: '#ffffff'}, {kind: 'ring', x, y: y + 2, t: -0.05, life: 0.3, r: 62 * k, flat: true, col: '#e9e2cf'});
+        for (let q = 0; q < 3; q++) fx.emit('bsparks', x, y, {z: 12 + q * 4, dir: a + (Math.random() - 0.5) * 0.9}); fx.emit('impactpop', x, y, {z: 14}); if (!p) for (let q = 0; q < 2; q++) fx.emit('fleshbits', x, y, {z: 16, dir: a + (Math.random() - 0.5) * 0.5}); fx.emit('debris', x, y, {count: [5, 9]});
+        Snd.play('meleecrush', {x, y, vol: 1.8 * k, rate: 0.62}); Snd.play('meleepunch', {x, y, vol: 1.8, rate: 0.55}); Snd.play('boomsub', {x, y, vol: 2 * k, rate: 0.95}); Snd.play('shovehit', {x, y, vol: 1.2, rate: 0.6}); cam.trauma = Math.min(1, cam.trauma + 0.8 * k * n); cam.thump = 6 * k * n; cam.thumpAt = performance.now();
+        if (!p) { const w = v.w, t0 = performance.now(); let lx = x, ly = y; const trail = () => { const i = w ? -1 : hb._index(v.uid), D = w && w.down && w.down.rag, X = D ? D.x[3] : w ? w.x : i >= 0 ? horde.x[i] : lx, Y = D ? D.groundY ? D.groundY(3) : w.y : w ? w.y : i >= 0 ? horde.y[i] : ly; if (Math.hypot(X - lx, Y - ly) > 7) { fx.emit('skid', X, Y, {dir: a + 3.14, count: [3, 6], colors: grit(X, Y)}); fx.emit('impactdust', X, Y, {z: 1, dir: a + 3.14, count: [2, 4], colors: grit(X, Y)}); lx = X; ly = Y; } if (performance.now() - t0 < 650) later(0.035, trail); }; later(0.03, trail); }          // (what he drags up on the way)
+        if (v.w !== ME) return; const g = stateOf(ME).gun; g.camKick[0] += dx * 26 * k; g.camKick[1] += dy * 22 * k; senses.hurt(0.9 * k, Math.atan2(dy, dx)); senses.flash(p ? 0.04 : 0.1, 0.5 - dx * 0.4, 0.5 - dy * 0.4); if (p) { senses.shock(0.15, a); return; } senses.shock(0.6, a + 3.14); senses.blink(0.55); Snd.deafen(0.55, 2.6); Snd.play('earring', {vol: 0.7});
+      },
+      crashInto: (x, y, dx, dy) => { Snd.play('wallslam', {x, y, vol: 1.9, rate: 0.8}); Snd.play('blockbreak', {x, y, vol: 1.4, rate: 0.75}); cracks.burst(x - dx * 10, y - dy * 10 + 2, 26); for (let k = 0; k < 5; k++) fx.emit('impactdust', x + (Math.random() - 0.5) * 18, y, {z: 6 + k * 6, dir: Math.atan2(-dy, -dx) + (Math.random() - 0.5) * 1.4, count: [5, 9], colors: ['#d8d0bc', '#b5ad97', '#8c8674']}); fx.emit('debris', x, y, {count: [9, 15]}); cam.trauma = Math.min(1, cam.trauma + 0.6 * near01(x, y, 280)); },
+      split: (x, y, loud) => { fx.emit('impactdust', x, y, {z: 2, dir: -1.57, count: [7, 11], colors: grit(x, y)}); fx.emit('debris', x, y, {count: [3, 6]}); if (loud) { Snd.play('blockbreak', {x, y, vol: 1.1, rate: 0.7}); Snd.play('boomdirt', {x, y, vol: 0.6}); } },
+      chunk: (x, y) => { cracks.burst(x, y, 26); fx.emit('impactdust', x, y, {z: 2, dir: -1.57, count: [16, 24], colors: grit(x, y)}); fx.emit('debris', x, y, {count: [14, 20]}); Snd.play('blockbreak', {x, y, vol: 1.8, rate: 0.55}); Snd.play('boomdirt', {x, y, vol: 1}); cam.trauma = Math.min(0.92, cam.trauma + 0.4 * near01(x, y, 260)); return PROPK()['pile-of-rubble']; },
+      /** he screams at you: hands shake for a while, your ears go and your legs with them. A squad's heart sinks */
+      fear: (k, x, y, r) => {
+        const i = hb._index(k.uid), team = i < 0 ? 1 : horde.team[i]; if (NET.role !== 'client') for (const [T1, q] of squads) { if (T1 === team || !q.men.length) continue; const n = q.men.filter(b => b.w.vit.hp > 0 && Math.hypot(b.w.x - x, b.w.y - y) < r).length; if (n) q.ev.jolt -= 0.34 * (0.5 + 0.5 * n / q.men.length) * (q.LEVELS[q.level].thin || 1); }
+        for (const w of folk) { if (w.team === team || w.vit.hp <= 0 || w.safeT > 0 && w === ME && GODLY(w) || !works.C.mine({w})) continue; const d = Math.hypot(w.x - x, w.y - y); if (d > r) continue; const n = 1 - d / r; as(w, () => { let c = 1; const F = faceOf(pl); if (F && F.calm) c -= F.calm; if (perkOf(pl) === 'calm') c *= 0.5; pl.fearT = Math.max(pl.fearT || 0, (4 + 5 * n) * c); gun.sup = Math.min(1, gun.sup + 0.9 * c); gun.flinch = 0.25; }); if (d < 280) KW.slow({w}, 1.3, 0.55); if (w === ME) { senses.shock(0.21 * (0.4 + n), 0); Snd.deafen(0.5 * n, 2.2); } }
+      },
+      thump: (x, y, k) => { const n = near01(x, y, 380); if (n < 0.03) return; const v = 5.2 * k * Math.pow(n, 0.8); if (v > Math.abs(thumpNow())) { cam.thump = v; cam.thumpAt = performance.now(); } cam.trauma = Math.min(0.92, Math.max(cam.trauma, 0.46 * k * Math.sqrt(n))); },
+      /** a quarter of a ton runs into a wall: cracks, dust off it from top to bottom, windows near by go, what hangs there comes down */
+      crashWall: (x, y, fx0, fy0, dx, dy) => {
+        const n = near01(x, y, 520); cam.thump = 9 * n; cam.thumpAt = performance.now(); cam.trauma = Math.min(1, cam.trauma + 0.95 * n); Snd.play('wallslam', {x, y, vol: 2.4, rate: 0.55}); Snd.play('blockbreak', {x, y, vol: 2, rate: 0.55}); Snd.play('explosionsmall', {x, y, vol: 1.2, rate: 0.5}); Snd.play('boomsub', {x, y, vol: 2, rate: 0.75}); Snd.play('boomdirt', {x, y, vol: 1.2, delay: 0.16});
+        cracks.burst(x - dx * 9, y - dy * 9 + 2, 58); slashes.push({kind: 'ring', x, y, t: 0, life: 0.3, r: 58, flat: true, col: '#e9e2cf'}); for (let k = 0; k < 9; k++) fx.emit('impactdust', x + (Math.random() - 0.5) * 34, y - 2, {z: k * 5, dir: Math.atan2(-dy, -dx) + (Math.random() - 0.5) * 1.4, count: [7, 12], colors: ['#d8d0bc', '#b5ad97', '#8c8674', '#6e685a']}); for (let k = 0; k < 3; k++) fx.emit('debris', x, y, {count: [12, 18]});
+        for (const w of doors.windows) if (w.glass) { const wx = w.tx * TILE + 8, wy = w.ty * TILE + 8, e = Math.hypot(wx - x, wy - y) || 1; if (e < 90) later(e / 900, () => breakGlass(w, wx, wy, (wx - x) / e, (wy - y) / e)); }
+        if (NET.role !== 'client') { const L = []; decorNear(x, y, 60, e => { if (!e.gone && e.p && (e.p.wall || e.p.hang) && Math.hypot(e.x - x, e.y - y) < 52) L.push(e); }); for (const e of L) furnGone(e, 'fall'); }
+      },
       dust: (x, y, n) => fx.emit('impactdust', x, y, {z: 2, dir: Math.random() * 6.283, count: [n, n + 4], colors: grit(x, y)}), grit: (x, y) => fx.emit('skid', x, y, {z: 1, count: [1, 3], dir: -1.57, colors: grit(x, y)}),
-      ring: (x, y, r) => slashes.push({kind: 'ring', x, y: y + 13, t: 0, life: 0.34, r, flat: true, col: '#e9e2cf'}), spit: (x, y, a, z) => { fx.emit('ember', x, y, {z, count: [1, 3]}); fx.emit('fleshbits', x, y, {z, dir: a}); }, swipe: (x, y, a) => slashes.push({kind: 'claw', x, y, a, t: 0, life: 0.2, flip: 1}),
+      ring: (x, y, r, life = 0.34) => slashes.push({kind: 'ring', x, y: y + 13, t: 0, life, r, flat: true, col: '#e9e2cf'}), spit: (x, y, a, z) => { fx.emit('ember', x, y, {z, count: [1, 3]}); fx.emit('fleshbits', x, y, {z, dir: a}); }, swipe: (x, y, a) => slashes.push({kind: 'claw', x, y, a, t: 0, life: 0.2, flip: 1}),
       crash: (x, y, r, p) => {
-        slashes.push({kind: 'crack', x, y, t: 0, life: 1.1, seed: Math.random() * 6.28}, {kind: 'ring', x, y, t: 0, life: 0.32, r, flat: true, col: '#e9e2cf'}); const n = Math.round(12 + 24 * p), col = grit(x, y);
+        cracks.burst(x, y, Math.max(18, r * 0.92)); slashes.push({kind: 'ring', x, y, t: 0, life: 0.32, r, flat: true, col: '#e9e2cf'}); const n = Math.round(12 + 24 * p), col = grit(x, y);
         for (let k = 0; k < n; k++) { const a = k / n * 6.283, q = r * (0.3 + 0.35 * Math.random()); fx.emit('impactdust', x + Math.cos(a) * q, y + Math.sin(a) * q * 0.7, {z: 2, dir: a, count: [5, 9], colors: col}); fx.emit('skid', x + Math.cos(a) * q * 0.6, y + Math.sin(a) * q * 0.45, {count: [2, 4], dir: a, colors: col}); } fx.emit('debris', x, y, {count: [Math.round(8 + 12 * p), Math.round(12 + 18 * p)]});
         Snd.play('explosionsmall', {x, y, vol: 0.7 + 0.8 * p, rate: 0.62}); Snd.play('blockbreak', {x, y, vol: 1 + 0.6 * p, rate: 0.6}); Snd.play('boomsub', {x, y, vol: 0.9 + p, rate: 0.9}); Snd.play('boomdirt', {x, y, vol: 0.8, delay: 0.18}); const near = near01(x, y, 420); cam.trauma = Math.min(1, cam.trauma + (0.35 + 0.65 * p) * near);
       },
@@ -3887,7 +3945,7 @@
       const col = groundDust(x, y) || undefined;
       for (let k = 0; k < 12; k++) { const a = k / 12 * Math.PI * 2; fx.emit('pushoff', x + Math.cos(a) * 9, y + Math.sin(a) * 6, {dir: a, colors: col, count: [2, 4]}); }
       fx.emit('debris', x, y, {count: [8, 12]}); horde.stagger(x, y, 58, 110);
-      slashes.push({kind: 'crack', x, y: y + 13, t: 0, life: 0.75, seed: Math.random() * 6.28}, {kind: 'ring', x, y: y + 13, t: 0, life: 0.3, r: 40, flat: true, col: '#e9e2cf'}, {kind: 'ring', x, y: y + 13, t: -0.06, life: 0.3, r: 30, flat: true, col: '#ffffff'});
+      cracks.burst(x, y + 13, 30); slashes.push({kind: 'ring', x, y: y + 13, t: 0, life: 0.3, r: 40, flat: true, col: '#e9e2cf'}, {kind: 'ring', x, y: y + 13, t: -0.06, life: 0.3, r: 30, flat: true, col: '#ffffff'});
       gun.camKick[1] += 12;
     },
     /** the wall the weapon would meet: [x, y] or null */
@@ -4142,7 +4200,7 @@
   }
 
   // ---- streaks in the air (the swing you see), on the pixel grid
-  function updateSlashes(dt) { for (let k = slashes.length - 1; k >= 0; k--) if ((slashes[k].t += dt) > slashes[k].life) slashes.splice(k, 1); }
+  function updateSlashes(dt) { lampShiver(); cracks.update(dt); for (let k = slashes.length - 1; k >= 0; k--) if ((slashes[k].t += dt) > slashes[k].life) slashes.splice(k, 1); }
   /** where the server has you just now (Settings, Video): a faint shape of you, only while that isn't where you are. It trails after you by as much as your line is slow */
   let spotA = 0, spotCv = null;
   function drawSpot(g, camX, camY) {
@@ -4319,7 +4377,7 @@
   /** a new body: healthy, clean, nothing hunting you for a moment. You keep what you were carrying */
   function reborn() {
     HP.fresh(pl, 80, 80); body = HP.effects(pl); pl.cause = ''; pl.life = {t: 0, kills: 0}; pl.safeT = 3; pl.koCd = 20; pl.ko = 0; pl.hitGrace = 0; pl.shoveCd = 0; pl.shove = null; melee.reset();
-    pl.vx = pl.vy = 0; pl.state = 'idle'; pl.idleT = 0; bloodySteps = 0; pl.nade = null; Snd.hearAgain(); gun.sup = 0; gun.flinch = 0; gun.sway = 0; ghosts.length = 0;
+    pl.vx = pl.vy = 0; pl.state = 'idle'; pl.idleT = 0; bloodySteps = 0; pl.nade = null; Snd.hearAgain(); gun.sup = 0; pl.fearT = 0; gun.flinch = 0; gun.sway = 0; ghosts.length = 0;
     if (senses) senses.reset(); if (menu) menu.alive();
   }
   function respawn(spot) {
@@ -5362,7 +5420,7 @@
     const FX = PX === 1 && optic && optic.webgl && window.Optics.WHOLE[optic.want] ? 1 : pxScale, RP = useGLnow() ? FX : 1;
     const prx = Math.round(pl.x * RP) / RP, pry = Math.round(pl.y * RP) / RP;
     const left = prx + Math.round((cam.x - VW / 2 - pl.x + gun.camKick[0] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 6) * FX) / FX;
-    cam.left = left; const top = cam.top = pry + Math.round((cam.y - VH / 2 - pl.y + gun.camKick[1] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 5) * FX) / FX;
+    cam.left = left; const top = cam.top = pry + Math.round((cam.y - VH / 2 - pl.y + thumpNow() + gun.camKick[1] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 5) * FX) / FX;
     plDraw.x = prx; plDraw.y = pry + pl.limpY - (pl.aloft || 0);
     const seen = !(pl.safeT > 0 && Math.floor(pl.safeT * 11) % 3 === 0);     // just respawned: blinking, nothing can touch you yet
     const ox = Math.floor(left), oy = Math.floor(top), camX = ox - 1, camY = oy - 1; camSeen[0] = camX; camSeen[1] = camY;
@@ -5403,7 +5461,7 @@
     g.fillStyle = '#1a2420'; g.fillRect(0, 0, CW, CH);
     const sx0 = Math.max(0, camX), sy0 = Math.max(0, camY), sw = Math.min(CW, WW - sx0), sh = Math.min(CH, WH - sy0);
     if (sw > 0 && sh > 0) GROUND.draw(g, sx0, sy0, sw, sh, sx0 - camX, sy0 - camY); GROUND.ahead(cam.x, cam.y, pl.vx, pl.vy);
-    sky.ground(g, camX, camY, CW, CH); gore.drawBlood(g, camX, camY, CW, CH);
+    cracks.draw(g, camX, camY, CW, CH); sky.ground(g, camX, camY, CW, CH); gore.drawBlood(g, camX, camY, CW, CH);
     if (sw > 0 && sh > 0) BODIES.draw(g, sx0, sy0, sw, sh, sx0 - camX, sy0 - camY);
     const tx0 = Math.max(0, Math.floor(camX / TILE) - 1), tx1 = Math.min(MW - 1, Math.floor((camX + CW) / TILE) + 1);
     const ty0 = Math.max(0, Math.floor(camY / TILE) - 1), ty1 = Math.min(MH - 1, Math.floor((camY + CH + WALL_H) / TILE) + 1);
@@ -5525,10 +5583,10 @@
         if (e.x < camX - 24 || e.x > camX + CW + 24 || e.y < camY - 24 || e.y > camY + CH + 48 || !seeK(e.x, e.y, 3)) continue;
         const row = ITEM_ROW[e.it.key], ai = ((Math.round(e.a) % GA) + GA) % GA, o = (row * GA * 2 + ai) * 4;
         r.shadow(e.x - cxf - 5, e.y - cyf - 2, 10, 4, AT.ishadow, AY, Math.max(0.25, 1 - e.z / 40));
-        if (gb[o + 2] > gb[o]) r.sprite(e.x - cxf - GC / 2 + gb[o], e.y - e.z - cyf - GC / 2 - 1 + gb[o + 1], gb[o + 2] - gb[o], gb[o + 3] - gb[o + 1], ai * GC + gb[o] + itemU(row), itemV(row) + gb[o + 1], dep(e.y - cyf) + 0.0005, null, LT(e.x, e.y));
+        if (gb[o + 2] > gb[o]) r.sprite(e.x - cxf - GC / 2 + gb[o], e.y - e.z - (e.hopAt ? hopZ(e) : 0) - cyf - GC / 2 - 1 + gb[o + 1], gb[o + 2] - gb[o], gb[o + 3] - gb[o + 1], ai * GC + gb[o] + itemU(row), itemV(row) + gb[o + 1], dep(e.y - cyf) + 0.0005, null, LT(e.x, e.y));
       }
       for (let k = 0; k < nAg; k++) {
-        const i = qBuf[k]; if (horde.kind[i] === 1) { drawKanGL(r, kans.look(i), horde.x[i], horde.y[i], cxf, cyf, dep(horde.y[i] - cyf), LT(horde.x[i], horde.y[i] - 2)); continue; }
+        const i = qBuf[k]; if (horde.kind[i] === 1) { drawKanGL(r, kans.look(i), horde.x[i], horde.y[i] - kans.zOf(i), cxf, cyf, dep(horde.y[i] - cyf), LT(horde.x[i], horde.y[i] - 2)); continue; }
         const col = agentCol(i, time), f = horde.face[i];
         const x = horde.x[i] - cxf - S.w / 2 + jolt(i), y = horde.y[i] - cyf - S.foot - horde.aloft[i];
         const d = dep(horde.y[i] - cyf) + (horde.alive[i] ? 0 : 0.012);
@@ -5641,7 +5699,7 @@
         } else if (id >= ID_ITEM) {
           const e = items[id - ID_ITEM], row = ITEM_ROW[e.it.key], ai = ((Math.round(e.a) % GA) + GA) % GA;
           g.globalAlpha = Math.max(0.25, 1 - e.z / 40); g.drawImage(SH_I, Math.round(e.x - camX - 5), Math.round(e.y - camY - 2)); g.globalAlpha = 1;
-          if (ITEMG.complete) g.drawImage(ITEMG, ai * GC, row * GC, GC, GC, Math.round(e.x - camX - GC / 2), Math.round(e.y - e.z - camY - GC / 2 - 1), GC, GC);
+          if (ITEMG.complete) g.drawImage(ITEMG, ai * GC, row * GC, GC, GC, Math.round(e.x - camX - GC / 2), Math.round(e.y - e.z - (e.hopAt ? hopZ(e) : 0) - camY - GC / 2 - 1), GC, GC);
         } else if (id >= ID_TORCH) {
           const [tx, ty] = torches[id - ID_TORCH];
           g.drawImage(TORCH, Math.round(tx * TILE + 4 - camX), Math.round(ty * TILE - 17 - camY));
@@ -5668,7 +5726,7 @@
           if (!wallAt(tx - 1, ty)) { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x, y - WALL_H, 1, TILE); }
           if (!wallAt(tx + 1, ty)) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + TILE - 1, y - WALL_H, 1, TILE + WALL_H); }
         } else {
-          const i = id; if (horde.kind[i] === 1) { drawKanCell(g, kans.look(i), horde.x[i], horde.y[i], camX, camY); continue; } const col = agentCol(i, time);
+          const i = id; if (horde.kind[i] === 1) { drawKanCell(g, kans.look(i), horde.x[i], horde.y[i] - kans.zOf(i), camX, camY); continue; } const col = agentCol(i, time);
           const x = Math.round(horde.x[i] - camX - S.w / 2 + jolt(i)), y = Math.round(horde.y[i] - camY - S.foot - horde.aloft[i]);
           const zk = horde.arm[i] ? tikiArmour(i) : null, zim = zk && tikiSheet(zk, i) || ZOMB[horde.variant[i]];
           if (horde.stain[i] >= 0) drawStained(g, [zim], ZUV, col, horde.face[i], x, y, horde.stain[i]);
@@ -6361,7 +6419,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     else if (lone) for (let k = 0; k < n; k++) { const p = WORLD.anywhere(); if (p) horde.spawnAt(p[0], p[1]); } else if (arm) for (let k = 0; k < n; k++) armouredTiki(); else if (n <= 20) for (let k = 0; k < n; k++) summonZombie(); else horde.spawn(n, pl.x, pl.y, 260);
     horde.newTeam = 1; if (arm) for (let i = had; i < horde.count; i++) horde.arm[i] = 1; return Math.max(0, horde.count - had);
   }
-  const clearHorde = () => { kans.clear(); horde.clear(); rag.clear(); newGround(); fx.clear(); resetStains(); gore.field.clear(); }, clearBuilt = () => { if (NET.role === 'server') NET.tell('wc'); for (const p of works.list.slice()) works._gone(p); for (const d of doors.doors.slice()) if (d.built) doors.remove(d); };
+  const clearHorde = () => { kans.clear(); cracks.clear(); horde.clear(); rag.clear(); newGround(); fx.clear(); resetStains(); gore.field.clear(); }, clearBuilt = () => { if (NET.role === 'server') NET.tell('wc'); for (const p of works.list.slice()) works._gone(p); for (const d of doors.doors.slice()) if (d.built) doors.remove(d); };
   /** everything that isn't you, the map or something built: everybody of every team, bodies, things on the ground, bombs, fire, smoke, blood */
   function clearAll() {
     as(ME, () => putDownBody(false)); for (const q of squads.values()) q.clear(); dropMate(); for (const w of folk.slice()) if (w !== ME && !(w.net && !w.net.foe)) removePerson(w);

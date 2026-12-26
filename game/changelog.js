@@ -2,7 +2,20 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
-    {v: 35, date: '27 December 2026', list: [
+    {v: 36, date: '27 December 2026', list: [
+      'The Kan Tiki: every step he takes shakes the picture, kicks up dust, makes loose things jump and sounds like it weighs a quarter of a ton',
+      'When he charges he no longer pulls up behind you: he runs until something stops him. A wall does, and he is dazed for a while and takes more',
+      'His big weakness: parry his punch, his grab or his charge, or a slam or leap that lands right on you. He reels for three and a half seconds and everything hurts him two and a half times as much',
+      'Blocking no longer makes you untouchable for him. It takes half of a punch and pushes you back. A grab can not be blocked, only parried',
+      'He has 9000 health instead of 2600, and 60% more for every other player there',
+      'He screams longer and harder: everything shakes and lamps falter. Your hands shake for a while after, and enemy squads lose morale',
+      'His scream also brings more tikis from where you can not see them, and sends all of them after one of you',
+      'New: he leaps on you from far off. His slam splits the ground in front of him, a good way. His punch, grab and throws reach further, and with nothing to throw he tears a lump out of the ground',
+      'A punch from him sends you flying with your ears ringing, and into the wall if there is one behind you',
+      'Cracks in the ground look like cracks now, stay for a minute and are always under everybody who stands there',
+      'He can no longer throw anybody into a wall or behind one',
+    ]},
+    {v: 35, date: '26 December 2026', list: [
       'The Kan Tiki: a giant with a carved mask, twice as big as anybody else. The ground shakes when he walks. For now he only comes when you call him: console, spawn kan 1',
       'He punches, slams the ground with both fists, charges, and grabs people to throw them at others or into a wall. Whatever he throws lands like a small explosion',
       'He also throws tikis, and tears crates, barrels and other things out of the ground to throw those',
