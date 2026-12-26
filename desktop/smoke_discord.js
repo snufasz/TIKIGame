@@ -1,0 +1,5 @@
+// node smoke_discord.js: a pretended Discord on this Windows (a named pipe), and discord.js talking to it
+const net = require('net'), {Discord, pipe} = require('./discord'); const got = [], frame = (k, o) => { const b = Buffer.from(JSON.stringify(o)), h = Buffer.alloc(8); h.writeInt32LE(k, 0); h.writeInt32LE(b.length, 4); return Buffer.concat([h, b]); };
+net.createServer(s => { let q = Buffer.alloc(0); s.on('error', () => {}); s.on('data', b => { q = Buffer.concat([q, b]); while (q.length >= 8 && q.length >= 8 + q.readInt32LE(4)) { const k = q.readInt32LE(0), n = q.readInt32LE(4), m = JSON.parse(q.subarray(8, 8 + n)); q = q.subarray(8 + n); got.push([k, m]); if (k === 0) s.write(frame(1, {cmd: 'DISPATCH', evt: 'READY'})); } }); }).listen(pipe(0), () => {
+  const d = new Discord(console.log); d.show({id: '123456789012345678', details: 'Huge city, night', state: 'Exploring', start: Date.now() - 60000, party: [2, 12]}); setTimeout(() => { console.log(JSON.stringify(got)); process.exit(got.length === 2 && got[0][1].v === 1 && got[1][1].args.activity.party.size[1] === 12 ? 0 : 1); }, 3000);
+});

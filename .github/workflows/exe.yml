@@ -29,6 +29,11 @@ jobs:
         shell: bash
         working-directory: desktop
         run: node smoke.js "$(ls dist/$CH/win-unpacked/Tiki*.exe | head -1)"
+      - name: talks to Discord?
+        if: matrix.kind == ''
+        shell: bash
+        working-directory: desktop
+        run: node smoke_discord.js
       - name: with Vulkan, or back by itself?
         if: matrix.kind == ''
         shell: bash
@@ -44,6 +49,13 @@ jobs:
           Start-Sleep 5
           Get-ChildItem -Recurse -Depth 1 "$env:RUNNER_TEMP" -Filter 'Tiki*.exe' | ForEach-Object { $_.FullName }
           if (-not (Get-ChildItem -Recurse $dir -Filter 'Tiki*.exe')) { throw 'not installed there' }
+      - name: does it put a newer program in place by itself?
+        if: matrix.kind == ''
+        shell: bash
+        working-directory: desktop
+        run: |
+          node build.js $CH 1.0.999 next
+          node smoke_update.js "$(ls "$RUNNER_TEMP/Tiki here/"Tiki*.exe | head -1)" dist/next 1.0.999
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: "smoke-${{ env.CH }}", path: desktop/smoke.png, if-no-files-found: ignore}
