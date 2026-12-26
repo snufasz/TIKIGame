@@ -2,6 +2,11 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 32, date: '26 December 2026', list: [
+      'Furniture never stands inside other furniture any more: what overlapped moves apart, and what doesn\u2019t fit isn\u2019t there. The same for things on tables, on walls and on the floor',
+      'Lamps no longer hang behind tall cupboards, and nothing sticks out over the edge of a table',
+      'Towns are laid out slightly differently because of it, so a server\u2019s saved world starts anew',
+    ]},
     {v: 31, date: '26 December 2026', list: [
       'Zombies no longer lose interest in people who are far away from the others on a server: there they had no way to go and just stood about',
       'A dead body no longer keeps zombies from the living: a few eat, the rest come for you',

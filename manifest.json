@@ -1,7 +1,7 @@
 {
-"v": 31,
-"date": "2026-12-26 19:47",
-"label": "Zombies keep after people, enemies fight with guns first",
+"v": 32,
+"date": "2026-12-26 20:12",
+"label": "No furniture inside other furniture",
 "files": {
 "accessories.js": [
 "f32568ab731b11302913ed6d789b4d3f2417dd7bf7b5f202034ff19db96611a7",
@@ -36,16 +36,16 @@
 4184
 ],
 "changelog.js": [
-"d9fe872d82ae40fa14270648a551a498306da9256703ccd4249d16b0d7d6245c",
-8749
+"5c93fe947a42d59116ff3664233bf17b727b651090b930ea83bc9ff39e972269",
+9206
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
 6579
 ],
 "city.js": [
-"abc49340b1a1ee71bdbe512e97ff8bc559d77ea786d24350a4e6ba328fc7deeb",
-240369
+"6d90c74a7d8a543b9e8a6571764d6b7c1f5eb319d2d012541ae88f1ca91fcc34",
+253547
 ],
 "console.js": [
 "c9169777eee80dc96ef7cd8b552b3191b6b7e163db874cc481e934f5ea2ef81e",
@@ -348,8 +348,8 @@
 3510
 ],
 "props.js": [
-"47356307b8e68ab792454409d1c607434603722c9b7bee668669ac0a0d2f7045",
-1358035
+"4ed7d6804ee7ad6dbefa7d217497023c441e2f241ffe23af8e244dc168450776",
+1378647
 ],
 "propview.js": [
 "9fe2fe800f181a6e5dedf0b2bde0925381ca2415486eea5faf85ea5ee4ae477c",
