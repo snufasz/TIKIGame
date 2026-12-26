@@ -2,6 +2,9 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 27, date: '26 December 2026', list: [
+      'More than 1100 new things for enemies to say, most of them in Hungarian, and 68 new conversations. A lot of them are stupid on purpose',
+    ]},
     {v: 26, date: '26 December 2026', list: [
       'Zombies no longer give up a chase: they could lose the way for good when furniture was smashed near them',
       'Enemies have real conversations: they come together, turn to each other and take turns, sometimes three of them',

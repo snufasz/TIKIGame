@@ -1,7 +1,7 @@
 {
-"v": 26,
-"date": "2026-12-26 13:22",
-"label": "Zombies keep chasing, enemies talk to each other (English and Hungarian), heal on the move, fewer smoke bombs, speech always one size",
+"v": 27,
+"date": "2026-12-26 13:38",
+"label": "1100+ new lines and 68 new conversations, most of them Hungarian",
 "files": {
 "accessories.js": [
 "f32568ab731b11302913ed6d789b4d3f2417dd7bf7b5f202034ff19db96611a7",
@@ -36,8 +36,8 @@
 4184
 ],
 "changelog.js": [
-"151acdc4e57eed4a2799a7bcd2c9d85a9de9254ecd79223f0940318ad8d5197a",
-6649
+"cbbb74bd096566ab5aad7037fc3fdaf4b120e26f4b49ac96d1de0c2e09189e63",
+6847
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -280,8 +280,8 @@
 33657
 ],
 "lines.js": [
-"1b559c65b97dd91aaec29ca21bd1372cc4fb39f2f44aef307ba66c3ed776a41a",
-74826
+"561985994a61972868558c87cd46f5de820819d5695800b29c0b9ed9badb434b",
+108015
 ],
 "looks.js": [
 "3f532f4603675d5df9b1bf77afa8c24693294f3b40316a6635e06ef95fb50d53",

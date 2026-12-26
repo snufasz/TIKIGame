@@ -403,9 +403,199 @@ Hiányzik a foci.>A miénk?>Dehogy. A rendes.>Mi legalább nem kaptunk ki már k
 1:Felelsz vagy mersz?>2:Őrségben vagyunk, te hülye.>1:Akkor felelsz.>2:Jó. Elhagytam a térképet.>3:MIT csináltál?>2:Na látod, ezért nem játszom.
 Holnap mosakszom.>Ezt mondtad múlt héten is.>Akkor is holnap volt.>...Ezzel nem tudok vitatkozni.
 Mondj valami szépet.>Szarul lősz, de jó ember vagy.>Ez csak félig szép.>A másik felét majd a temetéseden.`;
+  // ---------------------------------------------------------------- magyarul, még több
+  const hu2 = {
+    contact: `Faszom, ez meg honnan jött?! {dir}!|Nézd már a pofátlanját, {dir}!|Ott sétál, mint a plázában! {dir}!|Na, itt a postás. {dir}!|Jött a pizza! {dir}!|Ez meg mi a faszt keres itt?!|Kopogni nem szokás?! {dir}!|Ébresztő, faszfejek, {dir}!|Megmondtam, hogy van ott valaki!|Két láb, egy puska, {dir}!|Ott a balfasz, {dir}!|Vendégünk van, terítsetek! {dir}!|Mozog a bokor! {dir}!|Lebuktál, öcsém!|Ezt a pofát nem ismerem! {dir}!|Ott lapul, {dir}, látom a seggét!|Riadó, riadó, bazmeg! {dir}!|Hahó! Eltévedtél, faszikám?|Na, erre keltem fel ma!|Egy darab hülye, {dir}!|Gyerekek, {dir}, valaki meg akar halni!`,
+    ack: `Faszán látom.|Oké, oké, ne ordíts.|Meglátta Pali is, a félszemű.|Én láttam előbb!|Mutasd! Ja, az a marha.|Beállok.|Jobbról megvan.|Balról megvan.|Fogom, fogom.|Szép nagy célpont.|Na, dolgozzunk.|Látom, és nem tetszik.|Vettem, főnök.|Kész vagyok, ki lő először?|Ez könnyű lesz. Híres utolsó szavak.`,
+    lost: `Elszublimált a faszi!|Volt, nincs.|Ez egy kibaszott bűvész.|Elnyelte a föld, a faszát.|Ki volt a hülye, aki pislogott? Én.|Nincs meg. Pedig néztem.|Biztos hazament.|Na, bújócska. Remek.|Ott volt, esküszöm az anyámra!|Eltűnt, mint a fizetésem.|Hova bújtál, te csúszómászó?|Nem látom, nem hallom, nem tetszik.|{dir} ment, vagy fordítva.|Faszom az ilyen gyorslábúakba.`,
+    lostre: `Akkor találd meg, zsenikém.|Szemüveget neked, faszikám.|Hogy lehet egy embert elveszíteni?!|Nézd meg a kuka mögött.|Nézd meg az asztal alatt is.|Szaglássz körbe, büdös volt.|Csend legyen, így nem hallom.|Majd előjön, ha éhes.|Gratulálok, balfasz.|Vak vagy, vagy csak nézel?|Pedig akkora volt, mint egy ajtó.|Mindenki maradjon a seggén és figyeljen.|Na ne hülyéskedj.`,
+    search: `Cicc, cicc, cicc...|Hol a faszomban vagy?|Itt csak por van. Meg én.|Ha én hülye lennék, hova bújnék?|Ez a szekrény üres. Mint a fejem.|Bújj, bújj, zöld ág...|Aki bújt, aki nem, megyek!|Ez a hely rosszabb, mint az albérletem.|Pókháló. Pont a pofámba.|Nyikorog ez a szar.|Megint én megyek elöl, mi?|Itt nemrég evett valaki. Nem hagyott.|Valami megmozdult. Remélem, patkány.|Kinyitom. Nem nyitom ki. Kinyitom.|Ha rám ugrik valaki, összeszarom magam.|Csak egy kabát volt, a kurva életbe.|Halló? Van itt valaki? Ne legyen.|Faszom ebbe a sok sarokba.|Kihűlt a nyom, mint a vacsorám.`,
+    flank: `Megkerülöm, mint az adóhivatalt!|Megyek, ne bénázzatok nélkülem!|Hátulról szeretem!|Csináljatok zajt, faszfejek!|{dir} megyek, ki ne lőjetek!|Meglepem a faszit!|Két perc, és a nyakában ülök!|Ismerek egy rövidebb utat. Szerintem.|Beszorítjuk, mint a szendvicset!|Oldalazok, mint a rák!|Lábujjhegyen, mint éjjel a hűtőhöz!|Tartsátok szóval!`,
+    cover: `Fuss, Forrest, fuss!|Lövöm, mint az állat!|Most, most, most, a faszomat várod?!|Szedd a virgácsaid!|Told el a hájadat onnan!|Csak ne előttem fuss, bazmeg!|Mehetsz, fedezi a segged!|Addig én szórakoztatom!|Fogom a sarkot!|Ne kocogj, FUSS!|Három másodperc, utána tárazok!`,
+    rush: `Hajrá, faszok!|Lelkesen és hülyén, előre!|Leszedem a fejét a helyéről!|Fogd meg a söröm!|Hurrá, bazmeg!|Faszom bele, legyen már vége!|Előre, úgyis fáj a derekam!|Most kapsz, faszikám!|Darálás!|Nincs terv! Előre!|Utánam! Vagy előttem, az se baj!|Szétszedem, mint egy ruhásszekrényt!|Kapaszkodj, jövök!`,
+    watch: `Itt állok, mint egy kerti törpe.|Erre nem jön ki, az fix.|Ajtónálló lettem. Szép karrier.|Őrzöm. Meg unom.|Aki kijön, kap egyet.|Megvan a hátsó kijárat.|Csak egy székem lenne.|Nézem az ajtót. Az ajtó is néz engem.|Innen ki nem megy, csak fektetve.`,
+    base: `Faszán elvagyok itt.|Ez az én falam. Keress másikat.|Ide leülök, és kész.|Innen látom az egész bulit.|Nem sietünk sehova.|Hadd fárassza magát.|Jó ez a fedezék, csak hideg.|Mindenki maradjon a helyén, ne ugráljatok.|Kivárom. A nyugdíjat már nem fogom.|Tartom, tartom, csak zsibbad a lábam.|Itt fogok gyökeret ereszteni.`,
+    pour: `Lőjed, mint a hülye!|Csináljunk belőle szitát!|Ahogy a csövön kifér!|Tűz, vagy mi a faszom!|Ne spórolj, nem a tiéd!|Lyukasszátok ki azt a falat!|Legyen már egy kis hangulat!|Zenét neki!|Vakoljátok át!|Úgy lőjed, mintha tartozna!|Mindent bele, holnap úgyis más szedi fel!`,
+    pinned: `Faszom, faszom, faszom!|Majdnem levitte a fülem!|Itt lapulok, mint szar a fűben!|Ez szétlövi a házat!|Segítség már, balfaszok!|Nem merek kinézni!|Áthúzott a sapkám fölött!|Most jól jönne egy alagút!|Rossz helyen feküdtem le!|Anyukám!|A falból már csak a fele van meg!|Ez rám pipa!`,
+    pinnedre: `Lapulj, mint a papucs!|Csinálj magad kicsire!|Tartsd a segged lent!|Jól áll neked a föld!|Várj, elvonom a figyelmét!|Ne nézz ki, faszfej!|Mindjárt, csak befejezem ezt a tárat!|Lélegezz, bazmeg!`,
+    reload: `Üres, a faszomat!|Hol az a kurva tár?|Rossz zseb. Rossz zseb. Megvan!|Fordítva raktam be, a kurva életbe!|Tár ki, tár be, faszság az egész.|Mindjárt, mindjárt, mindjárt!|Kattogott. Nem jó jel.|Töltök, tartsátok szóval!|Beragadt. Nem ragadt be. Oké.|Ujjam, ujjam, ujjam!|Senki ne lőjön rám egy percig!|Leejtettem! Bazmeg, leejtettem!`,
+    reloadre: `Nagyanyám gyorsabban köt.|Majd karácsonyra, jó?|Lassú vagy, mint a vasút.|Szólj, ha kész a remekmű.|Fordítsd meg, balfasz!|Fogom, ne remegj.|Számolok tízig. Kettőt már elhasználtam.|A hegyes felével előre!|Töltsd, töltsd, ne magyarázz!`,
+    lowammo: `Annyi golyóm van, mint hajam.|Három lövés, és mehetek dobálni.|Faszom, alig van már.|Mostantól csak célzott lövés. Hehe.|Van valakinek kölcsön?|Fogy, mint a sör.|Lassan köveket dobálok.`,
+    lowre: `Tessék, de kérem vissza!|Mondtam, hogy ne a kukára lődd.|Nekem egy van. Annak is neve van.|Spórolni kellett volna, faszikám.|Köpködd le.|Akkor kiabálj rá.|Na, még egy koldus.`,
+    dry: `Nulla. Kerek nulla.|Kong, mint a fejed!|Elfogyott, a faszom kivan!|Mostantól dobálom!|Ez már csak egy drága bot.|Kinek kell egy üres puska?|Vége a tudománynak.`,
+    blade: `Gyere, megborotvállak!|Szalámit csinálok belőled!|Ez nem fogy ki, faszikám!|Felszeletellek, mint a karajt!|Végre egy kis testmozgás.|Bökd meg, hátha kidurran!|Na, táncoljunk.|Konyhakész leszel!`,
+    nade: `Tojás érkezik!|Fogd meg, forró krumpli!|Kikapcsoltam a biztosítót! Vagy be?|Ezt anyád küldi!|Dobom, faszfejek, fedezékbe!|Itt a szülinapi torta!|Zárd a szád, nyisd a füled!|Repül a kismadár!|Kapd el, balfasz!|Egy, kettő... á, leszarom!`,
+    nadere: `Majdnem az én lábamra, te fasz!|Ennél a lányom is messzebb dob!|Hú, bazmeg, csöng a fülem!|Ezt nevezem!|Na, ez egy ablak volt.|Szóltál volna előbb, nem utána!|Tiszta malter a szám.|Mit mondtál? Nem hallom!`,
+    smoke: `Köd előttem, köd utánam!|Grillezünk!|Nagyfüst, kisfüst, ki lát jobban?|Most lőj, okostojás!`,
+    flash: `Mosolyogj, vaku!|Csukd be, vagy megbánod!|Fény legyen!|Kukucs!`,
+    burnout: `Kinél van a virsli?|Fűtsünk be neki!|Meleg lesz, faszikám!|Kész a tábortűz!|Pirosra sütöm a seggét!|Vigyázz, ragacsos!`,
+    spore: `Gombaszezon!|Egészségedre, balfasz!|Lélegezz mélyeket!|Megy a gombaleves!`,
+    incoming: `Az nem alma, FUTÁS!|Ez a miénk volt?! Mindegy, fuss!|Bazmeg, gurul felém!|Kié ez a faszság?! El innen!|Rúgd el, rúgd el, rúgd el!|Ugorj, ne gondolkozz!|Ajjaj, ajjaj, ajjaj!|Mindenki szana és szét!`,
+    hit: `Ez pont a jó lábam volt!|Az új kabátom, te fasz!|Belelőtt a seggembe! A seggembe!|Csíp, mint a fene!|Jól van, ezt megérdemeltem.|Faszom, ezt éreztem!|Au, au, au, au!|Ki lő ilyen jól?! Nem ér!|Ez holnap be fog lilulni.|Kilyukadtam!|Rohadt életbe, a pocakom!|Hé! Ezt használom!|Anyád lövöldözzön!|Nem fáj. De. De, fáj.|Ezért még számlát kapsz!`,
+    hitre: `Az csak egy karcolás. Meg egy lyuk.|Fújd meg, elmúlik.|Mutasd. Fúj, ne mutasd.|A másik lábad még jó.|Ragaszd be, aztán gyere.|Neked amúgy is volt fölös véred.|Rinyagép.|Élsz? Akkor lőj vissza, faszfej!|Majd írok rá, ha gipsz lesz.|Volt az már rosszabb is. Tegnap.`,
+    badly: `Ez... már a jobbik ingem volt...|Valaki... kapcsolja vissza... a villanyt...|Faszom... pont ma...|Hideg van... vagy csak én...|Mondd meg anyámnak... hogy bocs a kocsiért...|Azt hiszem... leülök egy kicsit...`,
+    heal: `Hol a ragtapasz? Kisautós volt rajta.|Ezt a filmben egyszerűbb volt.|Csomó, masni, kész. Gyönyörű.|Ne nézz ide, mert elhányom magam.|Fertőtlenítő... aúúú, a faszom!|Orvos nem vagyok, de láttam egyet.|Ez most inkább díszítés.|Piros a pirosra. Vagy a kékre?|Meghúzom. Ááá. Jó, meghúztam.|Tűz van? Nincs? Akkor kötözök.`,
+    healre: `Szép masni.|Ne az én pólómból tépd!|Kész vagy, Florence?|Fáslizd be a szádat is.|Kérsz rá puszit is?|Ha meghalsz, enyém a csizmád.|Fogom az ajtót, rajta.`,
+    rescue: `Ne aludj, balfasz, műszak van!|Jövök, addig ne halj meg!|Húzlak, bazmeg, mennyit ettél te?!|Nyisd ki a szemed, tartozol nekem!|Ébresztő, királylány!|Ma nem halsz meg, még te főzöl!|Megvagy, megvagy, ne sírj, én se sírok!|Fogd a kezem! A másikat, az nálad van!`,
+    thanks: `Faszom, azt hittem, ennyi volt.|Láttam a fényt. Lekapcsolták.|Ki pofozott meg?|Hány óra? És hány ujjam van?|Meghaltam? Mert büdös van.|Jövök egy sörrel. Kettővel.`,
+    mandown: `{name}! Kelj fel, te hülye!|Baszki, ez {name} volt!|{name} kidőlt!|Ne már, ő tudta, hol a kaja!|{name}, ez most nem vicces!|Eggyel kevesebben, a faszba!|Szegény {name}. Jó csizmája volt.|{name}? {name}!`,
+    anger: `Most már személyes, faszikám!|Letépem a karod, és azzal verlek!|Megeszem a sapkádat, te görény!|A faszom fog itt kedves lenni!|Kifordítalak, mint egy zoknit!|Na idefigyelj, te kis takony!|Megkeresem a házad is!|Olyat kapsz, hogy az unokád is szédül!|Most lett elegem!|Ezt a kedvenc emberemmel csináltad!|Állj meg, hadd verjelek agyon!`,
+    last: `Na, csak én meg a hülyeségem.|Legalább nem kell osztozni a babon.|Egyedül. Faszán vagyok.|Gyere, essünk túl rajta.|Nekem amúgy sincs programom.|Ki fog most horkolni mellettem?`,
+    kill: `Jó éjt, faszikám!|Kikapcsolt.|Szétesett, mint a lapraszerelt szekrény!|Ennyi volt a műsor!|Lefeküdt aludni.|Na, ki a fasza gyerek?|Bumm, a homloka közepén! Vagyis a térde.|Csókoltatom anyádat!|Pipa. Következő!|Ezt haza is viszem emléknek.|Nem én kezdtem.`,
+    killre: `Faszagyerek vagy!|Vak tyúk is talál szemet.|Lesz mit mesélni az unokáknak.|Ötös alá.|Előbb is lőhettél volna.|Én lazítottam meg neked.|Na, ezért kapsz egy konzervet.|A cipője kié?`,
+    down: `Még mocorog a szentem!|Fekszik, mint vasárnap délután.|Na, ki szedi fel?`,
+    zed: `Menj haza, Tibi, részeg vagy!|Tűnés, te rothadt ördögfióka!|Ennek leesett a füle, bazmeg!|Hé, fafej! {dir}!|Mosakodj meg, faszikám!|Nézd, kiöltözött!|Szedd le, mielőtt rám nyálazik!|Ez a szomszédom volt! Na, annál jobb!|Egy darab halott, {dir}, kicsit használt!|Jaj, de ronda! Mint a sógorom!|Kopj le, nem adok aprót!|Szétmegy, ha nézed!|Ez még a halálból is elkésett.|Neked is rossz napod van, mi?`,
+    horde: `Osztálytalálkozó!|Kinek a rokonai ezek?!|Faszom, ez egy falunap!|Ennyi ember a boltban se volt!|Mindjárt, mindjárt, egyszerre csak egy!|Hol a faszban volt ez eddig mind?!|Megjött a busz!|Nincs ennyi golyó a világon!|Ezek többen vannak, mint a hitelezőim!|Na, én most emlékszem, hogy dolgom van!|Te jó ég, mennyi rohadék!`,
+    grabbed: `Nem vagyok vacsora, bazmeg!|A nyakamon lóg, a nyakamon lóg!|Hé! Előbb hívj meg valamire!|Fogja a lábam! Mi a faszért a lábam?!|Vigyétek, vigyétek, vigyétek!|Rossz kutya! Rossz!|Nyálas! Fúj, nyálas!`,
+    grabre: `Vedd le a kalapod, hadd lőjek!|Kínáld meg könyökkel!|Csípd meg! Nem tudom, csinálj valamit!|Tartsd így! Ne így!|Jövök, addig beszélgessetek!`,
+    run: `Taktikai szaladás!|Futás, a faszok a végén!|Ez nem gyávaság, ez kardió!|Aki utolsó, azt megeszik!|Lábam, ne hagyj cserben!|Most jöttem rá, hogy nem fizetnek eleget!|Hátra arc, sprint!|Hagyd a babot, FUTÁS!|Találkozunk ott, ahol nincs ez!`,
+    back: `Pihentem, ittam, jöhet.|Na, ki hiányzott? Senki? Jó.|Kiköptem a tüdőm, visszaraktam, megyek.|Vissza a faszba.|Második félidő!`,
+    burning: `Nem így akartam barnulni!|Ég a seggem! Szó szerint!|Víz! Homok! Bármi!|Ropogósra sülök, bazmeg!|Hempereg, hempereg, hempereg!|Szóljatok a tűzoltóknak!`,
+    blind: `Ki oltotta le a világot?!|Most fehér, most lila, most faszom tudja!|Hol a fal? Megvan a fal.|Merre van az elöl?!|Csillagokat látok, elég szépek!`,
+    spored: `Gomba nő a könyökömön!|Kinél van a krém, bazmeg?|Zöld a köpetem. Ez normális?|Ha kalapom nő, lőjetek le!|Vakard meg a hátam, gyorsan!`,
+    sniper: `Valaki távcsővel utál minket!|Hasra, vagy lyukas lesz a kalapod!|Ez a faszi a holdról lő!|Aki kidugja a fejét, az hülye volt!|Hallottad? Én már csak a lövést!`,
+    fort: `Be, be, be, mint a fingot a dunyhába!|Szép kis ház, rajta kívül minden rossz.|Mindenki válasszon ablakot!|Enyém az ágy!|Töröljétek meg a lábatok, faszfejek!`,
+    board: `Kalapács? Ujj. AÚ!|Ez olyan ferde, mint a kerítésünk.|Még egy szög. Meg még egy. Szép.|Ács lettem, anyám büszke lenne.|Ha ezt áttöri, megérdemli.`,
+    shut: `Huzat van, csukd be!|Ajtó! Nem istállóban születtél!|Reteszelve, mint a szívem.|Kulcsra zárva. Hol a kulcs?`,
+    breach: `Ajtó vagy láb, valamelyik törik!|Szobaszerviz!|Itt a díjbeszedő, faszikám!|Hoztunk egy kis huzatot!|Jó napot, gázleolvasás!`,
+    trap: `Ne lépj oda, csak ha utálod a lábad!|Ki az a beteg, aki ilyet rak le?|Hátrálj. Lassan. Lassabban, balfasz!|Na, ezt nem léptem meg.|Szöges. Kedves.`,
+    voice: `Kuss már! Hallod?|Valaki dumál, {dir}. Nem én vagyok.|Magában beszél a szerencsétlen.|Olyan hangja van, mint egy ajtónak.|Csss, hátha mond valami okosat.`,
+    noise: `Ez te voltál?|Lövöldöznek, {dir}. Nélkülünk.|Valami eldőlt. Remélem, nem a kaja.|Na, ez nem a gyomrom volt.|Hallod? Ezt hallod? Ne hallja senki.|Mi a faszom kopog?`,
+    noisere: `A gyomrom volt.|Menj, nézd meg. Én addig aggódom.|Szél.|Macska. Vagy medve. Aludj.|Én semmit nem hallok, és ez így jó.|Biztos a lelkiismereted.|Hagyd, hátha elmegy.`,
+    dark: `Kapcsoljátok már fel a holdat!|Beléd mentem? Bocs, az egy fa.|Valaki fogja a kezem. Ki fogja a kezem?!|Olyan sötét van, hogy magamat se találom.|Ha most rám lépsz, sikítok.|Faszom, ez már a harmadik oszlop.`,
+    rain: `Végre valaki megfürdet.|Beázik a gatyám.|Esik, mintha fizetnének érte.|Cuppog a csizmám. Cupp. Cupp.|Jó idő van. Halnak.|Úszógumit is hozhattam volna.`,
+    loot: `Faszán jól jártam!|Gyertek, árleszállítás!|Zsebkendő. Használt. Fúj, faszom.|Neki volt csokija?! Titkolta a szemét!|Fél zokni. Az is valami.|Aranyfog? Á, csak kukorica.|Ezt elteszem. Fogalmam sincs, mi ez.|Jobb, mint a karácsony.`,
+    lootre: `Csoki van? Ne hazudj, hallom a papírt.|Dobj ide valamit, ne legyél már fasz.|Az a csizma negyvenhármas?|Te mindig a jó hullát kapod.|Hagyj másnak is, keselyű.`,
+    eat: `Ez lejárt '09-ben. Finom.|Bab, bab, bab. Szépen szól majd az éjszaka.|Kanál nincs. Akkor kés.|Ez húskonzerv, vagy cipőkrém?|Ne bámulj, amikor eszem!|Rosszabb, mint a menza. De csak kicsit.|Mamám most sírna.`,
+    ffire: `A másikat lődd, te fasz!|Rajtam van a mi sapkánk!|Ez most direkt volt?!|Hányszor mondjam, hogy én a jó vagyok?!|Seggbe lőttél, balfasz! Már megint!|Ki adott neked fegyvert?!`,
+    ffirere: `Olyan ellenségesen álltál ott.|Csúszik a ravasz!|Hát, legalább eltaláltam valamit.|Ne ugrálj be a képbe!|Majd kapsz tőlem egy konzervet.|A szélre fogom.|Bocs, régi reflex.`,
+    taunt: `Lősz te is, vagy csak dekoráció vagy?|Hé, faszkalap! Kicsit balra, hátha eltalálsz!|Olyan ronda vagy, hogy a zombik is elkerülnek!|Anyukád tudja, hogy itt vagy?|Bújj elő, kapsz cukorkát! Meg golyót!|Ez a célzás betegszabadságon van?|Add fel, van leves!|A cipőd is bénán áll!|Gyere ki, te sarokban sírós balfasz!|Ilyen lövésért nálunk pofon járt!|Hallom, ahogy remeg a térded!|Azt hittem, már elmentél! Vagy csak reméltem!|Úgy lősz, mintha locsolnál!|Mi van, elakadt a bátorságod?|Már várom, hogy unatkozzak!|A faszom se fél tőled!|Hé, sztár! Hol a közönséged?|Írd meg a végrendeleted, nekem hagyd a csizmát!`,
+    idle: `Faszom ebbe az egészbe.|Ma még semmi faszság nem történt. Gyanús.|A jobb lábamon két zokni van. A balon egy se.|Megint elaludt a seggem.|Ki lopta el a lekváromat?|Mit nem adnék egy lángosért.|Sajtos-tejfölös. Csak ennyit kérek az élettől.|Ha ezt a nagybátyám látná. Kiröhögne.|Kurvára kéne egy fogkefe.|Tegnap beszéltem egy galambbal. Jó fej volt.|Ez a felhő pont olyan, mint egy fasz. Nézd!|Számolom a téglákat. Háromszáztizenkettő.|Elfelejtettem, melyik nap van. Meg melyik év.|Elhagytam a gyufám. Vagy kitaláltam.|Régen kedden volt a kuka.|Ha még egyszer babot kapok, átállok a zombikhoz.|Jól áll nekem ez a sisak? Senki? Jó.|Viszket a hátam, pont ott, ahol nem érem el.|Kimosom a gatyám. Majd. Egyszer.|A bal bokám esőt jósol.|Valamit elfelejtettem. Biztos nem volt fontos.|Ma olyan faszán süt a nap. Idegesít.|Volt egy szobanövényem. Pistának hívtam.|Kéne egy hobbi. Ami nem lövöldözés.|Van egy kavics a cipőmben, március óta.|Fogytam. Vagy nőtt a nadrág.|Ha hazaérek, három napig nem szólok senkihez.|Fütyülnék, de megöltök.|Este rántottát álmodtam. Felébredtem. Bab.|A nyugdíjamra már nem számítok.|Az a faszkalap még mindig tartozik nekem.|Megint én hozom a vizet, mi?|Milyen madár ez? Finom madár.|Nem félek. Csak hideg van. Júliusban.|Kiolvastam a konzerv oldalát. Kétszer.|Az élet szép. Máshol.|Hajam is alig van már, faszom.|Ma én vagyok a legszebb a csapatban. Gyenge mezőny.|Jobb lenne ülni. De akkor fel kell állni.|Rágózni kéne. Vagy bármit rágni.|Három szemöldökszálam maradt a múltkori gránát óta.|Kihívás elfogadva: nem csinálok semmit.`,
+    scared: `Ha meghalok, a párnám az enyém marad.|Nem remegek. Vibrálok.|Azt hiszem, kicsit bepisiltem.|Mi van, ha mi vagyunk a rosszak?|Utoljára a fogorvosnál féltem így.|Faszom, miért nem lettem pék?|Senki ne mondja, hogy "mi baj lehet".`,
+    regroup: `Sorakozó, faszfejek!|Ide mindenki, akinek van még lába!|Létszámellenőrzés! Aki hiányzik, szóljon!|Gyertek a papához!`,
+    regroupre: `Itt vagyok, sajnos nektek is.|Jelen, tanár úr.|Egyben. Nagyjából.|Én is, meg a derékfájásom is.|Faszán vagyok, kösz a kérdést.|Félig itt.`,
+    preload: `Kattog, mint egy rossz öngyújtó! Rá!|Turkál a zsebében, most!|Üres a pasas! Mint a feje!`,
+    pheal: `Fáslizza magát a múmia!|Ragtapaszoz! Zavard meg!|Nyalogatja a sebeit, rajta!`,
+    prun: `Szalad, mint akit lepedő kerget!|Hova, hova, faszikám?|Nézd a lábát, hogy kapkodja!|Várj meg, hülye, nem végeztünk!|Elfutott! Mi vagyunk a félelmetesek!`,
+    pmelee: `Böködőt hozott lövöldözésre!|Egy késsel jött, a balfasz!|Ne öleld meg, szúr!`,
+    phat: `Ki merte felvenni azt a {hat} izét?!|A {hat} az enyém, a többi a tiétek!|Komolyan, egy {hat}? Ide?`,
+    lampout: `A villanyszámla rendezve.|Faszfej, azt épp olvastam!|Ügyes, most te se látsz!`,
+    heckle: `Bla, bla, golyó.|Írd le, majd nem olvasom el!|Milyen szép hangod van. Fogd be!|Ezt gondoltad ki egész délután?|Szólj, ha érdekes lesz!|A faszomat se érdekli!|Vegyél levegőt, faszikám!|Kész vagy? Folytathatom a lövöldözést?`,
+    overheard: `Valaki nagyon okos valahol.|Beszél. Tehát él. Tehát baj.|Hallod, {dir}? Se eleje, se vége.`,
+    greetre: `Szia, drágám! Hoztál kaját?|Jó napot! Papírokat, forgalmit!|Helló! Szép napot a haldokláshoz!|Szevasz, faszikám! Tedd le a stukkert!`,
+    begre: `Kérvényt három példányban!|Ügyfélfogadás szerdán.|Sajnállak. Kész, elmúlt.|Barát? Pénzt is kérsz mindjárt.|Bocsánat elfogadva. Attól még lövök.`,
+    insultre: `Ezt anyád mondta le helyetted?|Faszfej? Én? Te láttál már tükröt?|Hű, ez fájt volna, ha te is számítanál!|Írd fel a falra, ott a helyed!|Majd ha felnősz, beszélhetsz velem így!|Tapló!|Na jó, ez egész jó volt. Dögölj meg!`,
+    askre: `Tudakozó a sarkon balra.|Kérdezd a golyót!|Ez vizsga?|Negyvenkettő. Boldog vagy?|Hülye kérdésre lövés a válasz!`,
+    laughre: `Örülök, hogy valaki jól szórakozik!|Rajtam röhög? Rajtam röhög!|Hihihi, golyó!`,
+    call: `{name}, ha ettél a babomból, szólj most.|{name}, te horkoltál, vagy traktor jött?|{name}, van egy pók a hátadon. Vicc. Nem vicc.|{name}, húzd fel a slicced.|{name}, minden faszán?|{name}, emlékeztess, miért vagyunk itt.`,
+    callre: `Faszán, kösz.|Mit mondtál? Nem figyeltem.|Ha megint a babról van szó, nem én voltam.|Dolgozom! Ülve.|Kérdezd meg holnap.|Bólogatok, látod?|Hagyj, gondolkozom. Fáj is.|Persze, persze, rögtön. Holnap.`,
+    hatme: `Ezt te választottad, vagy fogadást vesztettél?|Szép sapka. Apád tudja?|Ha meghalsz, kérem a sapkát.`,
+    hatre: `Ne nyúlj hozzá, alatta fészkelnek.|Divat, te ezt nem érted, faszikám.|Eltakarja a hajam. Azt, ami van.|Meleget tart. Te mit tartasz?`,
+    gunme: `Az a {gun} öregebb, mint te.|Alszol is azzal a {gun} cuccal?`,
+    gunre: `Alszom. Ő nem horkol.|Van neve, de neked nem mondom meg.|Jobban szeretem, mint az exemet.|Ha hozzáérsz, elveszted a kezed. Meg az én bizalmam.|Csütörtököt mond. Néha szerdát is.`,
+  };
+  const huTalks2 = `Mondd, te miért vagy ilyen faszán?>Aludtam.>Mennyit?>Négy órát.>Egyben?!>Egyben.>Te rohadék.
+Van egy tervem.>Ugye nem olyan, mint a múltkori?>Az jó terv volt!>Leégett a ház.>De meleg volt.
+Szerinted mi a faszom van abban a házban?>Zombi.>És abban?>Abban is.>És a harmadikban?>Zombi, de ott szép a kilátás.
+Kié ez a gatya?>Nem az enyém.>Bele van varrva a neved.>Másik Laci.>Te vagy az egyetlen Laci, bazmeg.
+Ettél a kolbászból?>Milyen kolbászból?>Aminek a szagát épp a szádból érzem.>Az egy régi emlék.
+Mennyire vagy jó úszó?>Miért?>Csak válaszolj.>Úgy süllyedek, mint a fejsze.>Akkor van egy rossz hírem a holnapi útról.
+Te hiszel a szellemekben?>Bazmeg, itt halottak járkálnak.>Jó, de szellemekben?>Ne legyél már hülye. Az nem létezik.
+Fáj a fogam.>Mutasd. Ú, bazmeg.>Mi az?>Nincs meg.>Akkor mi fáj?>Szerintem a hely.
+Elnevezted a puskádat?>Persze. Ildikó.>Miért pont Ildikó?>Mert hangos, és mindig visszarúg.
+Azt hiszem, szerelmes vagyok.>Kibe?>A szakácsba.>Én vagyok a szakács.>Nem beléd, a paprikás krumpliba.>Az is én vagyok, bazmeg.
+Láttad, hogy lőttem?>Láttam.>Na?>A kuka meghalt.>Mögötte volt!>A kuka mögött a templom volt.
+Mi lenne, ha feladnánk?>Kinek?>Hát... nekik.>Azok zombik, te faszfej.>Lehet, hogy csak félreértjük egymást.
+Tartsd meg ezt egy percre.>Mi ez?>Ne kérdezd.>Ketyeg.>Mondtam, hogy ne kérdezd.
+Szerinted okosabb vagyok, mint egy zombi?>Melyik zombi?>Hát egy átlagos.>...Hadd gondolkozzam.>Menj a picsába.
+1:Szavazzunk, ki megy ki vizelni elsőnek.>2:Nem kell szavazni, menj ki.>1:Sötét van.>3:Fogjuk a kezed, faszikám?>1:...Megtennétek?
+1:Ki tud főzni?>2:Én tudok vizet forralni.>3:Én meg vizet inni.>1:Szóval éhen halunk.>2:De jól hidratálva.
+1:Ez az én helyem.>2:Rá van írva?>1:Rá.>3:Tényleg rá van. "Faszfej helye.">1:Na ugye.
+1:Valaki belelépett valamibe.>2:Nem én.>3:Nem én.>1:Akkor ki?>2:...Nézd meg a sajátodat, főnök.>1:Na, a faszomat.
+1:Csend! Jön valaki.>2:Ki?>1:Nem tudom. Csoszog.>3:Az én vagyok, elaludt a lábam.>1:A frászt hoztad rám, te balfasz!
+1:Mindenki mondjon valamit, amiért hálás.>2:A csizmám.>3:Hogy nem az ő csizmája vagyok.>1:Faszán érzelmesek vagytok ma.
+Ha választhatnál egy szupererőt?>Repülés.>És hova repülnél?>El.>Vigyél magaddal.>Horkolsz.
+Régen futár voltam.>És?>Lőttek rám.>Már akkor is?>Hideg volt a pizza.
+A dokim azt mondta, kerüljem a stresszt.>És?>Megették.>Hát, neki már nincs stressze.
+Miért van nálad három óra?>Hogy biztosan tudjam, mennyi az idő.>És mennyi?>Kilenc, fél négy, vagy áll.
+Hány éves vagy te amúgy?>Harmincegy.>Úristen.>Mi az, hogy úristen?!>Semmi. Szép... kor.
+Tudod, mi hiányzik? A villamos.>Mindig késett.>Igen, de legalább volt mire várni.>Ez kurva mély volt.>Éhes vagyok, olyankor ilyen vagyok.
+Szerinted a zombik emlékeznek valamire?>Egy tegnap a buszmegállóban állt.>És?>Félórát. Aztán káromkodott.>A faszt káromkodott.>Hörgött. De úgy értette.
+Adsz egy cigit?>Leszoktam.>Mikor?>Mikor elfogyott.
+Mit mondtál a sógorodnak, mikor bezárkózott?>Hogy nyissa ki.>És?>Azt kérdezte, mi a jelszó.>Mi volt?>Faszfej. Kinyitotta.
+Van egy jó hírem meg egy rossz.>A jó?>Találtam vécépapírt.>És a rossz?>Már használtam. Az egészet.
+Milyen nap van?>Kedd.>Honnan tudod?>Olyan szar íze van.>Az a bab.>Akkor lehet szerda is.
+Írtam egy verset.>Ne.>"Hajnalban a zombi...">Lelőlek.>"...oly lassan jár...">Ez komolyan nem rossz, a kurva életbe.
+Fogadjunk, hogy eltalálom azt az üveget.>Miben?>Egy konzervben.>Áll.>...Az üveg elmozdult.>Persze. Add a konzervet, faszikám.
+Úgy nézel ki, mint aki nem aludt.>Nem aludtam.>Úgy nézel ki, mint aki nem is fog.>Kösz, te is szép vagy.
+Miért nézed azt a falat?>Pihentetem a szemem.>Csukd be.>Akkor bejönnek a gondolatok.>...Arrébb mennél? Én is nézném.
+Hogy hívják azt a dolgot, amit kerülünk?>Halál?>Nem, a másik.>Munka?>Az. Az jön ott. Tegyél úgy, mintha csinálnál valamit.
+Mi van a legrosszabb sebeddel?>A lábamon? Begyógyult.>Nem, a lelkeden.>...Elvitte a tévét is, bazmeg.>Na, gyere ide.
+Rajtad van a zoknim.>Honnan veszed?>Egy lyuk van a nagyujjnál, és bele van hímezve, hogy "anya".>Lehet más anyja is.
+Ha én meghalok, mondd el mindenkinek, hogy hősi halál volt.>És ha elcsúszol egy banánhéjon?>Akkor hősi banán volt.
+Hallottad, mit mondtak rólunk a másik csapatban?>Mit?>Hogy balfaszok vagyunk.>És te mit mondtál?>Hogy legalább együtt.
+Szerinted van még valahol sör?>Biztos.>Honnan tudod?>Hinni kell valamiben.>Ámen, bazmeg.
+Tudsz titkot tartani?>Tudok.>Félek a békáktól.>Mindenki tudja.>Honnan?!>Sikítottál tegnap. Mint egy kislány. Egy levélre.
+Visszaszámolok, és akkor megyünk.>Oké.>Három, kettő...>Várj, egynél vagy nullánál?>Faszom, most kezdhetem elölről.
+Mondok valamit, de ne nevess.>Nem nevetek.>Beszorult a kezem a konzervbe.>...>Megígérted!>Nem nevetek. Sírok.`;
+  const rough2 = {
+    contact: `Well, look what the dead dragged in! {dir}!|Company! And I didn't even clean up! {dir}!|Some idiot with a gun, {dir}!|Pizza's here! {dir}!|Hey, you! No soliciting!`,
+    lost: `He's a fucking magician.|Gone, like my hairline.|He was there, I swear on my beans!|Nope. Nothing. Just my shitty eyes.`,
+    lostre: `How do you lose a whole person?!|Check behind the bin. It's always the bin.|Get glasses, genius.`,
+    search: `If I were an idiot, where would I hide?|Cobweb. Right in the mouth. Lovely.|Hello? Please don't answer.|This closet's as empty as my head.|If something jumps out, I'm shitting myself.`,
+    flank: `Sneaking up like a fart in church!|I know a shortcut! I think!|Going round, don't start the fun without me!`,
+    rush: `No plan! Go!|Hold my beer!|After me! Or before me, I'm not picky!|My back hurts anyway, let's go!`,
+    pinned: `I'm flat as a damn pancake here!|There goes my good hat!|I want my mum!|He's shaving the wall off my head!`,
+    reload: `Wrong pocket. Wrong pocket. Got it!|It's in backwards! It's in fucking backwards!|I dropped it! Shit, I dropped it!|Nobody shoot me for a second!`,
+    reloadre: `My gran knits faster!|Pointy end forward, dumbass!|I'll wake up when you're done.`,
+    dry: `Zero. A nice round zero.|This is now a very ugly stick.|Anyone selling?`,
+    nade: `Hot potato!|Happy birthday, asshole!|One, two... ah, screw it!`,
+    incoming: `That's not an apple! RUN!|Whose is that? Never mind, run!|Kick it, kick it, kick it!`,
+    hit: `That was my good leg!|He shot me in the ass! In the ass!|New jacket, you prick!|It doesn't hurt. It does. It really fucking does.`,
+    hitre: `Blow on it.|You had too much blood anyway.|Let me see. Ew. Don't let me see.`,
+    heal: `There. A bow. Gorgeous.|I'm no doctor, but I saw one once.|This looked easier on TV.`,
+    mandown: `{name}! He knew where the food was!|Get up, {name}, this isn't funny!|Oh, come on, {name}, not today!`,
+    kill: `Folded like a cheap chair!|Right between the eyes! Well, the knee.|Good night, sunshine!|I'm taking that home as a souvenir.`,
+    zed: `Go home, Steve, you're drunk!|His ear just fell off!|I think that was my landlord. Even better!|No change, sorry!`,
+    horde: `It's a class reunion!|Who the hell invited all of them?!|One at a time, please! One at a time!`,
+    grabbed: `Buy me dinner first!|I am not a snack!|Why the foot?! Why always the foot?!`,
+    run: `It's not cowardice, it's cardio!|Last one gets eaten!|Leave the beans! LEAVE THE BEANS!`,
+    burning: `This isn't the tan I wanted!|My ass is on fire! Literally!`,
+    taunt: `The dead won't even eat you, you're that ugly!|A bit to the left and you'd nearly hit something!|Does your mum know you're out here?|Come out! We have soup!|You shoot like you're watering plants!`,
+    idle: `I've got a stone in my boot since March.|I counted the bricks. Three hundred and twelve.|That cloud looks like an ass. Look!|Talked to a pigeon yesterday. Nice guy.|My left ankle says rain.|I read the back of the can. Twice.|I had a plant once. Called him Steve.|If it's beans again, I'm joining the dead.|Two socks on the right, none on the left. Balance.|I forgot something. Probably not important.`,
+    scared: `I'm not shaking. I'm vibrating.|Why didn't I become a baker?|I think I peed a little.`,
+    heckle: `Did it take you all day to think of that?|Write it down, I'll never read it!|Breathe, sweetheart, you're turning blue!`,
+    callre: `I'm working! Sitting down.|If it's about the beans, it wasn't me.|Thinking. It hurts. Leave me alone.`,
+    ffire: `I'm wearing the same damn hat as you!|In the ass! Again!|Who gave you a gun?!`,
+    ffirere: `You were standing there all hostile!|Well, at least I hit something.`,
+  };
+  const talks2 = `I have a plan.>Like the last one?>The last one was good!>The house burned down.>It was warm, though.
+Do you believe in ghosts?>There are dead people walking around, man.>Yeah, but ghosts?>Don't be stupid. Those aren't real.
+Hold this for a second.>What is it?>Don't ask.>It's ticking.>I said don't ask.
+Am I smarter than a zombie?>Which zombie?>I don't know, an average one.>...Let me think.>Fuck you.
+You named your gun?>Sure. Linda.>Why Linda?>She's loud and she kicks.
+Whose underpants are these?>Not mine.>Your name's sewn in.>Different Frank.>You're the only Frank, dumbass.
+Did you see that shot?>I saw it.>And?>You killed the bin.>He was behind the bin!>The church was behind the bin.
+I think I'm in love.>With who?>The cook.>I'm the cook.>Not you. The stew.>I AM the stew, asshole.
+What's a five letter word for "trapped"?>Fuck.>That's four.>Fucks.
+1:Everybody say one thing you're thankful for.>2:My boots.>3:That I'm not in his boots.>1:Beautiful. I might cry.
+1:Quiet! Something's coming.>2:What?>1:Don't know. It's shuffling.>3:That's me, my leg's asleep.>1:You scared the shit out of me!
+1:Can anyone here cook?>2:I can boil water.>3:I can drink water.>1:So we starve.>2:Hydrated, though.
+Why do you have three watches?>So I always know the time.>What time is it?>Nine, half past three, or never.
+My doctor told me to avoid stress.>And?>He got eaten.>Well. He's not stressed.
+I used to deliver pizza.>And?>People shot at me.>Even back then?>It was cold pizza.
+Got a cigarette?>I quit.>When?>When I ran out.
+I wrote a poem.>No.>"The dead man walks at break of day...">I'll shoot you.>"...he lost his shoes along the way.">Damn it. That's not bad.
+Good news and bad news.>Good first.>I found toilet paper.>And the bad?>I've used it. All of it.
+Can you keep a secret?>Sure.>I'm scared of frogs.>Everybody knows.>How?!>You screamed yesterday. At a leaf.
+What do I tell your family if you die?>That I died a hero.>And if you slip on a banana?>A heroic banana.
+You've got something on your back.>What? What is it?!>A sign. It says "kick me".>Who put that there?!>Hold still, let me check. Ow, my foot slipped.
+If you could have any superpower?>Flying.>Where would you go?>Away.>Take me with you.>You snore.
+Don't laugh, okay?>I won't.>My hand's stuck in the can.>...>You promised!>I'm not laughing. I'm crying.
+I'll count down and then we go.>Okay.>Three, two...>Wait, on one or on zero?>Oh, for fuck's sake.`;
   const cut = O => Object.fromEntries(Object.entries(O).map(([k, v]) => [k, v.split('|')]));
-  const both = cut(foe), loud = cut(rough); for (const k in loud) both[k] = (both[k] || []).concat(loud[k]);
+  const join = (...L) => { const o = {}; for (const q of L.map(cut)) for (const k in q) o[k] = (o[k] || []).concat(q[k]); return o; }, both = join(foe, rough, rough2);
   /** an exchange: [[who (0, 1, 2), what], ...] */
   const chats = L => L.filter(Boolean).map(q => q.split('>').map((t, i) => { const m = /^([123]):(.*)$/.exec(t); return m ? [m[1] - 1, m[2]] : [i % 2, t]; }));
-  global.LINES = {NAMES: 'Miko|Vito|Lenny|Oskar|Dima|Petra|Jo|Tamas|Rudi|Bela|Kolo|Sasha|Nina|Igor|Marta|Yuri|Zoli|Greta|Hank|Olga|Pavel|Rosa|Stan|Tibor|Ursa|Vera|Walt|Xenia|Yana|Zeno|Andor|Bruno|Clara|Dora|Emil|Fritz|Gabor|Hugo|Ilka|Janko|Karl|Lena|Milo|Nora|Otto|Piet|Radu|Selma|Toma|Ulla|Viktor|Wanda|Anton|Bert|Csaba|Dina|Edda|Felix|Gina|Henk|Ivan|Joska|Kati|Laci|Magda|Nico'.split('|'), foe: both, me: cut(me), chat: chats(chat.split('|')).concat(chats(talks.split('\n'))), hu: {foe: cut(hu), chat: chats(huTalks.split('\n')), DIRS: ['keletre', 'délkeletre', 'délre', 'délnyugatra', 'nyugatra', 'északnyugatra', 'északra', 'északkeletre']}};
+  global.LINES = {NAMES: 'Miko|Vito|Lenny|Oskar|Dima|Petra|Jo|Tamas|Rudi|Bela|Kolo|Sasha|Nina|Igor|Marta|Yuri|Zoli|Greta|Hank|Olga|Pavel|Rosa|Stan|Tibor|Ursa|Vera|Walt|Xenia|Yana|Zeno|Andor|Bruno|Clara|Dora|Emil|Fritz|Gabor|Hugo|Ilka|Janko|Karl|Lena|Milo|Nora|Otto|Piet|Radu|Selma|Toma|Ulla|Viktor|Wanda|Anton|Bert|Csaba|Dina|Edda|Felix|Gina|Henk|Ivan|Joska|Kati|Laci|Magda|Nico'.split('|'), foe: both, me: cut(me), chat: chats(chat.split('|')).concat(chats((talks + '\n' + talks2).split('\n'))), hu: {foe: join(hu, hu2), chat: chats((huTalks + '\n' + huTalks2).split('\n')), DIRS: ['keletre', 'délkeletre', 'délre', 'délnyugatra', 'nyugatra', 'északnyugatra', 'északra', 'északkeletre']}};
 })(typeof window !== 'undefined' ? window : globalThis);
