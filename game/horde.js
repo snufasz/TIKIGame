@@ -134,7 +134,7 @@
       this.big = c > 96000; this.gw = this.big ? Math.min(mw, 320) : mw; this.gh = this.big ? Math.min(mh, 288) : mh;
       this.F = Array.from({length: 9}, () => this._field()); this.farN = 0;    // 0 player, 1-4 flank N E S W, 5 prediction, 6 crowd-avoiding, 7 where voices come from, 8 the player again, but for those far off: all the way, now and then (the others only go REACH far)
       this.calls = new Map(); this.callKey = '';
-      this.density = new Uint16Array(c); this.teamF.clear();
+      this.density = new Uint16Array(c); this.teamF.clear(); this.fieldOf = []; this.farF = [];
       // tiles touching a wall (8 neighbours): paths keep a little clearance from them, bodies steer off them. nb: where you can step to from there
       const near = this.nearWall = new Uint8Array(c), nb = this.nb = new Uint8Array(c), no = new Uint8Array(c); for (let k = 0; k < c; k++) no[k] = this._no(solid[k]) ? 1 : 0;
       for (let ty = 0, k = 0; ty < mh; ty++) for (let tx = 0; tx < mw; tx++, k++) {
@@ -213,23 +213,38 @@
     /** the piece of the map round the player, in steps of 16 tiles */
     _piece() { const {mw, mh, gw, gh} = this, at = (p, g, m) => Math.max(0, Math.min(m - g, Math.round((p - g / 2) / 16) * 16)); return {ox: this.big ? at(this.midX, gw, mw) : 0, oy: this.big ? at(this.midY, gh, mh) : 0, gw, gh}; }
 
+    /** where somebody can be got at: the tile he's on. People can stand with their feet on the edge of a tile that a table or a crate takes up; no way leads onto that one, and he'd be lost to
+     *  them, so then it's the free tile he's nearest to. Leaves the spot on him too (gx, gy): that's where eyes and claws go */
+    _spot(q) {
+      const T = this.tile; let tx = (q.x / T) | 0, ty = (q.y / T) | 0; q.gx = q.x; q.gy = q.y; if (this.isSolid(tx, ty)) {
+        let bd = 1e9, X = tx, Y = ty; for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) { const x = tx + ox, y = ty + oy; if (this.isSolid(x, y)) continue; const ex = q.x - Math.max(x * T + 1, Math.min(x * T + T - 1, q.x)), ey = q.y - Math.max(y * T + 1, Math.min(y * T + T - 1, q.y)), d = ex * ex + ey * ey; if (d < bd) { bd = d; X = x; Y = y; q.gx = q.x - ex; q.gy = q.y - ey; } }
+        tx = X; ty = Y;
+      } return [tx, ty];
+    }
+    /** somebody else is a long way off, beyond the piece of the map the ways are worked out for (others on a server): a piece of its own for him and whoever is near him. fieldOf: which one leads to whom */
+    _afar(all, players) {
+      const T = this.tile, W = this._piece(), L = players.filter(q => { const x = q.x / T - W.ox, y = q.y / T - W.oy; return x < 24 && W.ox > 0 || y < 24 && W.oy > 0 || x > W.gw - 24 && W.ox + W.gw < this.mw || y > W.gh - 24 && W.oy + W.gh < this.mh; }), G = []; this.fieldOf.length = 0; if (!L.length) return;
+      for (const q of L) { let g = G.find(o => Math.abs(o[0].x - q.x) < 100 * T && Math.abs(o[0].y - q.y) < 100 * T); if (!g) { if (G.length >= 5) continue; G.push(g = []); } g.push(q); }
+      let built = false; G.forEach((g, k) => { let n = this.farF[k]; if (n === undefined) n = this.farF[k] = this.F.push(this._field()) - 1; const f = this.F[n]; for (const q of g) this.fieldOf[all.indexOf(q)] = n; if (built || f.busy || f.t > 0) return; const S = g.map(q => this._spot(q)), key = S.join(';'); if (f.key === key && f.t > -0.6) return;
+        const x = this.midX, y = this.midY; this.midX = (g[0].x / T) | 0; this.midY = (g[0].y / T) | 0; this.buildField(f, S, null, this.avoidance ? DENSITY_COST : 0, 110); this.midX = x; this.midY = y; f.key = key; f.t = 0.2; built = true; });
+    }
     /** Compute each field's target and rebuild the stale ones (player field first, one per frame so no frame pays for several). */
     _updateFields(players, dt) {
       const T = this.tile, F = this.F; for (const f of F) f.t -= dt; if (players.length) { this.midX = (players[0].x / T) | 0; this.midY = (players[0].y / T) | 0; }
       if (this.odd) this._teamFields(players);
-      const all = players; players = all.filter(q => q.team !== 1); this._lead = players.length ? all.indexOf(players[0]) : -2; if (this.odd) this._beasts(1, players); if (!players.length) return; const p = players[0];
+      const all = players; players = all.filter(q => q.team !== 1); { const up = players.filter(q => !(q.over && q.over())); this.someUp = up.length > 0; if (up.length) players = up; }          /* (the ways lead to the living. A body is something to stop at if it's in sight) */ this._lead = players.length ? all.indexOf(players[0]) : -2; if (this.odd) this._beasts(1, players); if (!players.length) return; const p = players[0];
       const ptx = (p.x / T) | 0, pty = (p.y / T) | 0;
-      const key0 = players.map(q => ((q.x / T) | 0) + ',' + ((q.y / T) | 0)).join(';');
+      if (this.big && all.length > 1) this._afar(all, players); else if (this.fieldOf.length) this.fieldOf.length = 0; const goals = players.map(q => this._spot(q)), key0 = goals.join(';');
       let builds = 0;
       const crowdy = this.avoidance && this.count > 0;
       if (!F[0].busy && (F[0].key !== key0 || (crowdy && F[0].t < -0.5)) && (F[0].t <= 0 || !F[0].key)) {
-        this.buildField(F[0], players.map(q => [(q.x / T) | 0, (q.y / T) | 0]), null, crowdy ? DENSITY_COST : 0);
+        this.buildField(F[0], goals, null, crowdy ? DENSITY_COST : 0);
         F[0].key = key0; F[0].t = 0.1; builds++; this.stats.f0Builds++;
       }
-      { const f = F[8]; if (this._wOn && this.farN > 0 && !f.busy && f.t <= 0) { this.buildField(f, players.map(q => [(q.x / T) | 0, (q.y / T) | 0]), null, 0, 0); f.key = key0; f.t = 2.5; } }
+      { const f = F[8]; if (this._wOn && this.farN > 0 && !f.busy && f.t <= 0) { this.buildField(f, goals, null, 0, 0); f.key = key0; f.t = 2.5; } }
       // alternative-path field for zombies stuck in a clot: crowds are very expensive here
       if (crowdy && (builds < 1 || this._wOn) && !F[6].busy && F[6].t <= 0 && this.stats.rerouting > 0) {
-        this.buildField(F[6], players.map(q => [(q.x / T) | 0, (q.y / T) | 0]), null, CLOT_COST);
+        this.buildField(F[6], goals, null, CLOT_COST);
         F[6].key = key0; F[6].t = 0.5; builds++;
       }
       if (this.calls.size) {                                           // the way to whoever is talking
@@ -281,7 +296,7 @@
       const T = this.tile; const seen = new Set(); for (let i = 0; i < this.count; i++) if (this.alive[i] && this.team[i] !== 1) seen.add(this.team[i]);
       for (const t of seen) {
         let k = this.teamF.get(t); if (k === undefined) { if (this.F.length >= 15) continue; k = this.F.push(this._field()) - 1; this.teamF.set(t, k); }
-        const f = this.F[k]; if (f.busy || f.t > 0) continue; const L = players.filter(q => q.team !== t); this._beasts(t, L); const S = L.map(q => [(q.x / T) | 0, (q.y / T) | 0]), key = S.join(';'); f.t = 0.25; if (f.key === key) continue;
+        const f = this.F[k]; if (f.busy || f.t > 0) continue; const L = players.filter(q => q.team !== t); this._beasts(t, L); const S = L.map(q => this._spot(q)), key = S.join(';'); f.t = 0.25; if (f.key === key) continue;
         if (!S.length) f.dist.fill(Infinity); else this.buildField(f, S, null, this.avoidance ? DENSITY_COST : 0); f.key = key; if (!this._priming) return;                       // (one a frame)
       }
     }
@@ -744,7 +759,7 @@
       const R = this.radius, sepR = R * 2, sepR2 = sepR * sepR, lod2 = this.lodRange * this.lodRange;
       const LOOK = 26, LOOK2 = LOOK * LOOK;
       const base = M.walk * (M.zombieMult || 0.72);
-      const f = [0, 0];
+      const f = [0, 0], gone = this._gone || (this._gone = []); gone.length = 0; for (const q of players) { gone.push(!!(q.over && q.over())); this._spot(q); }
       let checks = 0, full = 0, rerouting = 0, sprinting = 0, braking = 0, farN = 0;
       const roles = this.stats.roles; roles.fill(0);
       let corpses = 0;
@@ -777,10 +792,13 @@
           continue;
         }
         if (this.stunCd[i] > 0) this.stunCd[i] -= dt;
-        const mine = this.team[i], B0 = mine === 1 ? 0 : this.teamF.get(mine) || 0; let pi = -1, best = Infinity, rate = Infinity, P = null;         // the nearest one that isn't on its side; somebody with a "dull" counts as a little further off
-        for (let k = 0; k < players.length; k++) { const Q = players[k]; if (Q.team === mine) continue; const d = (Q.x - x[i]) ** 2 + (Q.y - y[i]) ** 2, q = d * (Q.dull || 1); if (q < rate) { rate = q; best = d; pi = k; P = Q; } }
-        this.vsZ[i] = 0; if (this.odd) { const j = this._rival(i); if (j >= 0) { const d = (x[j] - x[i]) ** 2 + (y[j] - y[i]) ** 2; if (d < rate) { P = this._zp; P.x = x[j]; P.y = y[j]; P.vx = vx[j]; P.vy = vy[j]; P.lying = !!this.down[j]; best = d; pi = -1; this.vsZ[i] = 1; } } }
-        if (!P) { P = this._none; P.x = x[i] + 1e4; P.y = y[i]; best = 1e8; }                                     // nobody to go for: it wanders about
+        const mine = this.team[i], sated = this.full[i] > 3.5 && this.atk[i] !== 3; let bi = -1, bodyR = 25600; let pi = -1, best = Infinity, rate = Infinity, P = null;         // the nearest one that isn't on its side; somebody with a "dull" counts as a little further off
+        for (let k = 0; k < players.length; k++) { const Q = players[k]; if (Q.team === mine) continue; const d = (Q.x - x[i]) ** 2 + (Q.y - y[i]) ** 2; if (this.someUp && gone[k]) { if (!sated && d < bodyR) { bodyR = d; bi = k; } continue; } const q = d * (Q.dull || 1); if (q < rate) { rate = q; best = d; pi = k; P = Q; } }
+        // a dead body in plain sight, a good deal nearer than anybody alive, and still room at it: that comes first, till it has had enough. It never keeps the rest of them from the living
+        if (bi >= 0 && bodyR * (this.atk[i] === 3 ? 1.2 : nAtk[3] < ATK[3].cap ? 2.5 : 12) < rate && this._clear(x[i], y[i], players[bi].gx, players[bi].gy)) { best = bodyR; rate = bodyR; pi = bi; P = players[bi]; }
+        const B0 = mine === 1 ? pi >= 0 && this.fieldOf[pi] || 0 : this.teamF.get(mine) || 0;
+        this.vsZ[i] = 0; if (this.odd) { const j = this._rival(i); if (j >= 0) { const d = (x[j] - x[i]) ** 2 + (y[j] - y[i]) ** 2; if (d < rate) { P = this._zp; P.x = x[j]; P.y = y[j]; P.gx = P.x; P.gy = P.y; P.vx = vx[j]; P.vy = vy[j]; P.lying = !!this.down[j]; best = d; pi = -1; this.vsZ[i] = 1; } } }
+        if (!P) { P = this._none; P.gx = P.x = x[i] + 1e4; P.gy = P.y = y[i]; best = 1e8; }                                     // nobody to go for: it wanders about
         const near = best < lod2; if (this.big && best > 4e6 && !this.vsZ[i]) { this.anim[i] = A.IDLE; vx[i] = vy[i] = 0; if (this.atk[i]) this._dropAttack(i); continue; }          // more than 125 metres from anybody: it just stands there
         if (!near && ((i + this.frame) & 1) !== 0) continue;      // far zombies think every other frame
         const step = near ? dt : dt * 2;
@@ -801,19 +819,19 @@
         if (this.dCd[i] > 0) this.dCd[i] -= step;
         // ---- attacks: claws when it's on you, now and then a running headbutt with the mask from a few steps away
         const pOff = P.off && P.off(), over = !!(P.over && P.over()), fed = over && this.full[i] > 3.5, prey = P.prey && P.prey() && !(fed && !this.atk[i]);
-        this.preyDead = over; if (!over && this.full[i]) this.full[i] = 0;
+        this.preyDead = over; if (!over && this.full[i]) this.full[i] = Math.max(0, this.full[i] - step * 0.25);
         if (this.atk[i]) {
           if (this.atk[i] === 3 ? !prey : pOff && !this.atkLive[i]) this._dropAttack(i);
           else { this._attackStep(i, step, P.x - x[i], P.y - y[i], Math.max(0.01, Math.sqrt(best))); continue; }
         }
-        if (prey && this.attacks && best < 22 * 22 && nAtk[3] < ATK[3].cap && this.anim[i] !== A.HIT && this._sees(x[i], y[i], P.x, P.y)) { this._startAttack(i, 3, ddx / dd, ddy / dd); continue; }
+        if (prey && this.attacks && best < 22 * 22 && nAtk[3] < ATK[3].cap && this.anim[i] !== A.HIT && this._sees(x[i], y[i], P.gx, P.gy)) { this._startAttack(i, 3, ddx / dd, ddy / dd); continue; }
         if (this.atkCd[i] > 0) this.atkCd[i] -= step;
         else if (this.attacks && near && !pOff && best < ATK[2].max * ATK[2].max && this.anim[i] !== A.HIT && !this.braking[i]) {
           // running past doesn't save you: it swings at where you'll be a moment from now
           const lead = Math.hypot(P.x + (P.vx || 0) * 0.22 - x[i], P.y + (P.vy || 0) * 0.22 - y[i]);
           const rd = Math.sqrt(best) || 1, rx = (P.x - x[i]) / rd, ry = (P.y - y[i]) / rd, caps = Math.max(1, players.length);
-          if ((rd < R + 18 || (rd < R + 38 && lead < R + 14)) && (freely || nAtk[1] < ATK[1].cap * caps) && !(this.armBits && (this.miss[i] & this.armBits) === this.armBits) && this._sees(x[i], y[i], P.x, P.y)) { this._startAttack(i, 1, rx, ry); continue; }
-          if (rd > ATK[2].min && (freely || nAtk[2] < ATK[2].cap * caps) && Math.random() < step * 2.6 && this._clear(x[i], y[i], P.x, P.y)) { this._startAttack(i, 2, rx, ry); continue; }
+          if ((rd < R + 18 || (rd < R + 38 && lead < R + 14)) && (freely || nAtk[1] < ATK[1].cap * caps) && !(this.armBits && (this.miss[i] & this.armBits) === this.armBits) && this._sees(x[i], y[i], P.gx, P.gy)) { this._startAttack(i, 1, rx, ry); continue; }
+          if (rd > ATK[2].min && (freely || nAtk[2] < ATK[2].cap * caps) && Math.random() < step * 2.6 && this._clear(x[i], y[i], P.gx, P.gy)) { this._startAttack(i, 2, rx, ry); continue; }
         }
         let ix = 0, iy = 0, has = true, attacking = false, close = false, unseen = false;
         if (this.anim[i] === A.HIT) {
@@ -830,12 +848,12 @@
           else { ix = Math.cos(this.wanA[i]); iy = Math.sin(this.wanA[i]); if (!this._clear(x[i], y[i], x[i] + ix * 18, y[i] + iy * 18)) { this.wanA[i] += (i & 1 ? 1 : -1) * step * 5; } }
         } else if (has) {
           const ring = R + 8;
-          if (pd <= CLOSE_TILES || dd < 40 || pd === Infinity && dd < 420 && near && this._clear(x[i], y[i], Px, Py)) {          // (no way worked out there, but in plain sight: straight at him)
-            close = true; unseen = dd < 120 && !this._sees(x[i], y[i], P.x, P.y);         // near you, but with a wall or a door in between
+          if (over && this.someUp || pd <= CLOSE_TILES || dd < 40 || pd === Infinity && dd < 420 && near && this._clear(x[i], y[i], P.gx, P.gy)) {          // (no way worked out there, but in plain sight: straight at him)
+            close = true; unseen = dd < 120 && !this._sees(x[i], y[i], P.gx, P.gy);         // near you, but with a wall or a door in between
             const th = Math.atan2(y[i] - Py, x[i] - Px);
             const tth = th + Math.max(-0.7, Math.min(0.7, wrapAngle(this.slot[i] - th)));
             const gx = Px + Math.cos(tth) * ring - x[i], gy = Py + Math.sin(tth) * ring * 0.6 - y[i], gl = Math.hypot(gx, gy);
-            if (pd !== Infinity && (unseen || pd * tile > dd * 1.5 + 20)) { this.flowAt(F[W0], x[i], y[i], f); ix = f[0]; iy = f[1]; }
+            if (pd !== Infinity && !(over && this.someUp) && (unseen || pd * tile > dd * 1.5 + 20)) { this.flowAt(F[W0], x[i], y[i], f); ix = f[0]; iy = f[1]; }
             else if (gl > 2) { ix = gx / gl; iy = gy / gl; } else has = false;
             if (dd < ring + 6 && !unseen) { attacking = true; has = gl > 3; }
             if (this.role[i] === ROLE.LUNGER && this.behaviours && dd < 90 && dd > ring + 8 && this.lungeCd[i] <= 0) { this.lungeT[i] = LUNGE_TIME; this.lungeCd[i] = LUNGE_CD; }
@@ -873,13 +891,15 @@
           const tx0 = (x[i] / tile) | 0, ty0 = (y[i] / tile) | 0, reach = R + 5;
           let rx = 0, ry = 0;
           for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) {
-            if ((!ox && !oy) || !this.isSolid(tx0 + ox, ty0 + oy)) continue;
+            if ((!ox && !oy) || !this.isSolid(tx0 + ox, ty0 + oy) && !(this.solid[(ty0 + oy) * mw + tx0 + ox] === 3 && ix * ox + iy * oy < 0.8 * (ox && oy ? 1.414 : 1))) continue;          // (a shut door is a wall too, unless it's the one it is after: beside an open one it would catch its shoulder on it for good)
             const wx = (tx0 + ox) * tile, wy = (ty0 + oy) * tile;
             const qx = x[i] < wx ? wx : x[i] > wx + tile ? wx + tile : x[i], qy = y[i] < wy ? wy : y[i] > wy + tile ? wy + tile : y[i];
             const ex = x[i] - qx, ey = (y[i] - qy) / 0.6, el = Math.sqrt(ex * ex + ey * ey);
             if (el >= reach || el < 1e-3) continue;
             const w = 1 - el / reach; rx += ex / el * w; ry += ey / el * w * 0.6;
           }
+          // a gap one tile wide, up or down: broad as they are they only just fit, so they line up with the middle of it first
+          { const sy = iy < -0.5 ? -1 : iy > 0.5 ? 1 : 0; for (let g = 0; sy && g < 2; g++) for (const ox of g ? [0] : [0, ix > 0 ? 1 : -1]) { const X = tx0 + ox, Y = ty0 + sy * g + (ox ? sy : 0); if (this._hard(X, Y) || !this._hard(X - 1, Y) || !this._hard(X + 1, Y)) continue; const e = X * tile + tile / 2 - x[i]; if (Math.abs(e) > 1) { const k = Math.min(1, Math.abs(e) / 4); ix = ix * (1 - k * 0.6) + Math.sign(e) * k; iy *= 1 - k * 0.45; } g = 2; break; } }
           if (rx || ry) { ix += rx * 0.5; iy += ry * 0.5; const l = Math.hypot(ix, iy); if (l > 1e-3) { ix /= l; iy /= l; } }
         }
         // ---- a shut door on the way: not a wall, something to get through
@@ -1009,7 +1029,7 @@
         let packed = 0;
         if (near && this.separation) {
           const cx = (x[i] / tile) | 0, cy = (y[i] / tile) | 0;
-          let seen = 0, spx = 0, spy = 0;
+          let seen = 0, spx = 0, spy = 0; const nw1 = this.nearWall[c] === 1;          // (at a doorway or a corner somebody has to go first: whoever is ahead, or came first. Shoving each other equally, three of them wedge themselves in the frame and nobody gets through)
           for (let oy = -1; oy <= 1 && seen < this.maxNeighbours; oy++) {
             const yy = cy + oy; if (yy < 0 || yy >= mh) continue;
             for (let ox = -1; ox <= 1 && seen < this.maxNeighbours; ox++) {
@@ -1020,7 +1040,7 @@
                 const ex = x[i] - x[j], ey = (y[i] - y[j]) / 0.6, e2 = ex * ex + ey * ey;
                 checks++;
                 if (e2 < sepR2) {
-                  const el = Math.sqrt(e2) || 0.01, o = (sepR - el) * 0.5, nx = e2 > 1e-6 ? ex / el : Math.cos(i), ny = e2 > 1e-6 ? ey / el : Math.sin(i);
+                  let o; const el = Math.sqrt(e2) || 0.01; { const go = nw1 && has ? ex * ix + ey * iy * 0.6 : 0; o = (sepR - el) * (!nw1 || !has ? 0.5 : go > el * 0.45 ? 0.15 : go < -el * 0.45 ? 0.75 : this.uid[i] < this.uid[j] ? 0.15 : 0.8); } const nx = e2 > 1e-6 ? ex / el : Math.cos(i), ny = e2 > 1e-6 ? ey / el : Math.sin(i);
                   spx += nx * o; spy += ny * o * 0.6;
                   if (++seen >= this.maxNeighbours) break;
                 }

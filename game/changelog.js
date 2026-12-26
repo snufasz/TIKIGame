@@ -2,6 +2,13 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 31, date: '26 December 2026', list: [
+      'Zombies no longer lose interest in people who are far away from the others on a server: there they had no way to go and just stood about',
+      'A dead body no longer keeps zombies from the living: a few eat, the rest come for you',
+      'Somebody standing right up against furniture is no longer lost to them',
+      'Zombies get through doors faster, and no longer get stuck beside a double door with one half shut',
+      'Enemies with a loaded gun use it: they keep their distance and back off when you get close. Blades are for empty guns, for whoever is reloading or unarmed, and for the few who fight that way',
+    ]},
     {v: 30, date: '26 December 2026', list: [
       'Microphones that only sent the sounds of the game: if your computer\u2019s default \u201cmicrophone\u201d is really its own loudspeakers (Stereo Mix), the game now takes a real one',
       'A microphone that stopped being sent after a while starts again by itself, and the game follows when you plug in another one',

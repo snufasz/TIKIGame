@@ -20,21 +20,21 @@
   const R = Math.random, TAU = Math.PI * 2, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + R() * (b - a), pick = L => L[(R() * L.length) | 0];
   // how a kind of weapon wants to be fought with: distances in px (16 = 1 m), burst = rounds, pause between bursts
   const FIT = {
-    shotgun: {near: 18, best: 52, far: 105, burst: [1, 2], pause: [0.25, 0.6], push: 1, sup: 0.1, ads: 999},
-    smg: {near: 34, best: 88, far: 165, burst: [4, 9], pause: [0.2, 0.55], push: 0.75, sup: 0.5, ads: 95},
-    pistol: {near: 34, best: 88, far: 150, burst: [1, 3], pause: [0.2, 0.5], push: 0.4, sup: 0.15, ads: 60},
-    rifle: {near: 60, best: 145, far: 235, burst: [2, 5], pause: [0.25, 0.7], push: 0.4, sup: 1, ads: 70},
+    shotgun: {near: 40, best: 72, far: 115, burst: [1, 2], pause: [0.25, 0.6], push: 1, sup: 0.1, ads: 999},
+    smg: {near: 62, best: 108, far: 175, burst: [4, 9], pause: [0.2, 0.55], push: 0.75, sup: 0.5, ads: 95},
+    pistol: {near: 62, best: 104, far: 160, burst: [1, 3], pause: [0.2, 0.5], push: 0.4, sup: 0.15, ads: 60},
+    rifle: {near: 85, best: 155, far: 240, burst: [2, 5], pause: [0.25, 0.7], push: 0.4, sup: 1, ads: 70},
     sniper: {near: 110, best: 235, far: 330, burst: [1, 1], pause: [0.3, 0.9], push: 0, sup: 0.15, ads: 0},
     launcher: {near: 95, best: 170, far: 290, burst: [1, 2], pause: [1.2, 2.6], push: 0, sup: 0.4, ads: 90},
     melee: {near: 0, best: 14, far: 40, burst: [1, 1], pause: [0, 0], push: 1.2, sup: 0, ads: 999},
   };
   const ROLES = {
-    point: {camp: 0.12, blade: 0.65, guns: ['benelli', 'mossberg', 'remington', 'aa12', 'vector', 'mp5', 'mac10'], side: ['g17', 'machete', 'knife'], wear: ['heavy', 'riot', 'carrier', 'swat', 'swat'], bag: ['flashbang', 'smoke', 'molotov'], aggr: 0.25},
-    rifle: {camp: 0.4, blade: 0.4, guns: ['ak47', 'm16', 'aug', 'bren2', 'fal', 'garand'], side: ['beretta', 'knife', 'hammer'], wear: ['carrier', 'flak', 'soft', 'recon', 'desert', 'desert', 'hoodie'], bag: ['grenade', 'smoke'], aggr: 0},
-    support: {camp: 0.6, blade: 0.25, guns: ['ak47', 'thompson', 'fal', 'bren2', 'uzi'], side: ['colt', 'machete'], wear: ['heavy', 'flak', 'gunner', 'gunner', 'gunner'], bag: ['smoke'], mags: 5, aggr: -0.15},
-    marksman: {camp: 0.75, blade: 0.2, guns: ['svd', 'm24', 'dsr1', 'svd', 'garand', 'awm'], side: ['g17', 'uzi', 'knife'], wear: ['rig', 'soft', 'ghillie', 'ghillie', 'ghillie', 'recon', 'recon'], bag: ['smoke'], aggr: -0.3},
-    medic: {camp: 0.5, blade: 0.3, guns: ['mp5', 'uzi', 'm16', 'benelli'], side: ['beretta', 'knife'], wear: ['soft', 'rig', 'medic', 'medic', 'medic'], bag: ['smoke', 'smoke'], med: true, aggr: -0.15},
-    demo: {camp: 0.25, blade: 0.5, guns: ['uzi', 'doublebarrel', 'thompson', 'mac10', 'remington'], side: ['deagle', 'hammer'], wear: ['flak', 'scrap', 'eod', 'hazmat', 'hazmat'], bag: ['grenade', 'impact', 'dynamite', 'molotov', 'incendiary', 'sporebomb'], lob: 0.3, aggr: 0.1},
+    point: {camp: 0.12, blade: 0.35, guns: ['benelli', 'mossberg', 'remington', 'aa12', 'vector', 'mp5', 'mac10'], side: ['g17', 'machete', 'knife'], wear: ['heavy', 'riot', 'carrier', 'swat', 'swat'], bag: ['flashbang', 'smoke', 'molotov'], aggr: 0.25},
+    rifle: {camp: 0.4, blade: 0.15, guns: ['ak47', 'm16', 'aug', 'bren2', 'fal', 'garand'], side: ['beretta', 'knife', 'hammer'], wear: ['carrier', 'flak', 'soft', 'recon', 'desert', 'desert', 'hoodie'], bag: ['grenade', 'smoke'], aggr: 0},
+    support: {camp: 0.6, blade: 0.08, guns: ['ak47', 'thompson', 'fal', 'bren2', 'uzi'], side: ['colt', 'machete'], wear: ['heavy', 'flak', 'gunner', 'gunner', 'gunner'], bag: ['smoke'], mags: 5, aggr: -0.15},
+    marksman: {camp: 0.75, blade: 0.08, guns: ['svd', 'm24', 'dsr1', 'svd', 'garand', 'awm'], side: ['g17', 'uzi', 'knife'], wear: ['rig', 'soft', 'ghillie', 'ghillie', 'ghillie', 'recon', 'recon'], bag: ['smoke'], aggr: -0.3},
+    medic: {camp: 0.5, blade: 0.08, guns: ['mp5', 'uzi', 'm16', 'benelli'], side: ['beretta', 'knife'], wear: ['soft', 'rig', 'medic', 'medic', 'medic'], bag: ['smoke', 'smoke'], med: true, aggr: -0.15},
+    demo: {camp: 0.25, blade: 0.2, guns: ['uzi', 'doublebarrel', 'thompson', 'mac10', 'remington'], side: ['deagle', 'hammer'], wear: ['flak', 'scrap', 'eod', 'hazmat', 'hazmat'], bag: ['grenade', 'impact', 'dynamite', 'molotov', 'incendiary', 'sporebomb'], lob: 0.3, aggr: 0.1},
     brute: {camp: 0, blade: 1, melee: ['machete', 'katana', 'fireaxe', 'sledgehammer', 'spikedbat', 'bat', 'spear', 'riotshield', 'hammer'], side: ['colt', 'magnum', 'machete'], wear: ['riot', 'sports', 'scrap', 'bamboo', 'leather', 'leather', 'lumber', 'lumber', 'jugg'], bag: ['smoke', 'impact', 'molotov'], aggr: 0.4},
   };
   const BLADES = ['machete', 'machete', 'knife', 'hammer', 'bat', 'spikedbat', 'katana', 'fireaxe', 'spear'];      // what the others carry on their back
@@ -152,8 +152,8 @@
       if (!best) best = [me.x + 120, me.y]; if (!spot && !route(best[0], best[1], me.x, me.y)) for (let k = 0; k < 60; k++) { const x = best[0] + (me.x - best[0]) * k / 80, y = best[1] + (me.y - best[1]) * k / 80; if (!C.at(tileOf(x), tileOf(y)) && route(x, y, me.x, me.y)) { best = [x, y]; break; } }
       const L = []; const have = new Set(men.filter(b => !dead(b.w)).map(b => b.role)), order = ORDER.filter(r => !have.has(r)).concat(ORDER.slice().sort(() => R() - 0.5), ORDER);
       for (let k = 0; k < n; k++) { const role = roles && roles[k] || (n === 1 && !have.size ? pick(ORDER) : order[k % order.length]); for (let q = 0; q < 40; q++) { const x = best[0] + rnd(-1, 1) * (12 + q * 1.6), y = best[1] + rnd(-1, 1) * (12 + q * 1.4); if (C.blocked(x, y) || C.folk.some(w => Math.hypot(w.x - x, w.y - y) < 13) || !C.open(best[0], best[1], x, y)) continue; const b = add(x, y, role); if (b) L.push(b); break; } }
-      // in any group somebody would rather use a blade up close
-      if (L.length > 1 && !L.some(b => b.likes && b.role !== 'brute')) { const b = pick(L.filter(q => q.role !== 'brute')); if (b) { b.likes = true; if (![...b.w.inv.all()].some(it => C.meleeOf(it))) b.w.inv.add(C.Inv.make(pick(BLADES))); } }
+      // in one group out of four somebody would rather use a blade up close
+      if (L.length > 1 && R() < 0.25 && !L.some(b => b.likes && b.role !== 'brute')) { const b = pick(L.filter(q => q.role !== 'brute')); if (b) { b.likes = true; if (![...b.w.inv.all()].some(it => C.meleeOf(it))) b.w.inv.add(C.Inv.make(pick(BLADES))); } }
       planT = 0; return L;
     }
 
@@ -225,8 +225,8 @@
       const ways = exits(lead); let guards = n >= 3 && ways.length ? Math.min(ways.length, n >= 5 ? 2 : 1) : 0; if (guards && pushers + guards >= n) pushers = Math.max(1, n - guards - 1);
       let sideN = 0; for (const b of M) {
         const f = fitOf(b.w), close = D0(b) < 130; let duty = 'base', o = null;
-        if (f === FIT.melee) duty = D0(b) < 210 || n === 1 ? 'rush' : 'flank';
-        else if (pushers > 0) { pushers--; duty = (close || lead.w.blindT > 0.8 && D0(b) < 190) && (blind || f.push >= 0.9 && b.aggr > 0.45) || b.duty === 'rush' && D0(b) < 90 && b.aggr > 0.5 ? 'rush' : 'flank'; }
+        if (f === FIT.melee) duty = D0(b) < 120 || n === 1 || lead.busy && D0(b) < 210 ? 'rush' : 'flank';
+        else if (pushers > 0) { pushers--; duty = (close || lead.w.blindT > 0.8 && D0(b) < 190) && (blind && b.aggr > 0.5 || f.push >= 0.9 && b.aggr > 0.75) ? 'rush' : 'flank'; }
         else if (guards > 0 && f !== FIT.sniper || guards > 0 && ways.length > 1) { guards--; duty = 'watch'; o = {door: ways[k0.length % ways.length]}; k0.push(b); }
         if (duty === 'flank') b.side = sideN++ % 2 ? -(M.side || 1) : (M.side = b.duty === 'flank' ? b.side : pick([-1, 1]));
         if (b.duty === duty && now < b.until && !(o && o.door !== b.door)) { b.taken = true; continue; } if (now < b.until && b.duty !== 'search' && b.duty !== 'heal' && b.duty !== 'loot' && duty !== 'rush' && b.goal) { b.taken = true; continue; } take(b, duty, o, rnd(3.5, 7) * b.patience);
@@ -560,20 +560,21 @@
       if (now < (b.swapT || 0)) return; b.swapT = now + 1.2; const w = b.w, L = [...w.inv.all()].filter(it => it !== w.inv.hand), guns = L.filter(it => C.gunOf(it) && (gunLoaded(it) || (() => { const g = C.gunOf(it); return g.mag && w.inv.mags(g.mag).some(m => m.it.rounds > 0); })())), bl = L.filter(it => C.meleeOf(it)); const it = melee ? bl[0] || null : guns[0] || bl[0]; if (it) { C.hold(it); b.lastR = undefined; b.dry = !C.gunOf(it); } else b.dry = true;
     }
 
-    /** gun or blade? Those who like a blade take it out up close, from much further if the other one has no gun to answer with, and
-     *  for a tiki or two; anybody does with an empty gun and somebody in their face. The gun comes back when it opens up again */
+    /** gun or blade? With rounds left it's the gun. Those who like a blade take it out right up close, at somebody who is reloading or has no gun to answer with, and
+     *  for a tiki or two; with an empty gun and somebody in their face another gun comes first, if there is one, and a blade when there isn't. The gun comes back when it opens up again */
     function stance(b, foe, z, zd) {
       const w = b.w; if (now < (b.stnT || 0) || w.use || w.nade || w.toss > 0 || w.shove || C.gun().act && C.gun().act.kind === 'load' || now < (b.tossAt || 0) || b.duty === 'rescue' || b.duty === 'finish' || b.duty === 'heal' || C.swinging()) return;
       const L = [...w.inv.all()], g = G(w), M = W(w), d = foe && !foe.down ? dist(w, foe) : 1e9, armed = foe && C.gunOf(foe.inv.hand), few = z >= 0 && !C.zeds(w.x, w.y, 95, 4), calm = d > 170 || !C.open(w.x, w.y, foe.x, foe.y);
       if (g) {
-        const it = L.find(q => q !== w.inv.hand && C.meleeOf(q)); if (!it) return; const empty = rounds(w) === 0, all = rounds(w) + spare(w), thin = all < (g.magSize || g.cap || 6) * 1.5, others = men.filter(m => m !== b && !out(m.w) && W(m.w)).length, crowdOk = others < Math.max(1, Math.ceil(men.filter(m => !out(m.w)).length / 2));
-        const clear = d < 1e8 && C.open(w.x, w.y, foe.x, foe.y), reach = !b.likes ? (empty ? 52 : armed ? 0 : 38) : armed ? (C.busy(foe) || empty ? 105 : 64) : 200;
-        const go = clear && d < reach && (crowdOk || d < 26 && (empty || b.likes)) || calm && z >= 0 && (few && zd < (b.likes ? 62 : 46) && (b.likes || thin || (b.w.id.length + b.hand + z) % 3 === 0) || empty && zd < 60);      // (one or two tikis aren't worth a bullet; with nothing left there's no choice)
+        const it = L.find(q => q !== w.inv.hand && C.meleeOf(q)); if (!it) return; const empty = rounds(w) === 0, all = rounds(w) + spare(w), thin = all < (g.magSize || g.cap || 6) * 1.5, others = men.filter(m => m !== b && !out(m.w) && W(m.w)).length, crowdOk = others < 1;
+        const clear = d < 1e8 && C.open(w.x, w.y, foe.x, foe.y), sure = clear && d < 58 && empty && now > (b.swapT || 0) && L.some(q => q !== w.inv.hand && C.gunOf(q) && gunLoaded(q)); if (sure) { swap(b); b.stnT = now + 1; return; }
+        const reach = !b.likes ? (empty ? all ? 34 : 48 : 0) : armed ? (empty ? 60 : C.busy(foe) ? 52 : 24) : 75;
+        const go = clear && d < reach && (crowdOk || d < 26 && empty) || calm && z >= 0 && (few && zd < (b.likes ? 62 : 46) && (b.likes || thin || (b.w.id.length + b.hand + z) % 3 === 0) || empty && zd < 60);      // (one or two tikis aren't worth a bullet; with nothing left there's no choice)
         if (!go) return;
         if (C.hold(it)) { b.gunIt = L.find(q => C.gunOf(q) && q !== it && gunLoaded(q)) || null; b.lastR = undefined; b.stnT = now + rnd(1.6, 2.6); if (d < 1e8) { b.duty = 'rush'; b.until = now + 4; b.goal = b.path = null; b.spot = null; } }
-      } else if (M && b.role !== 'brute') {
+      } else if (M) {
         const it = L.find(q => q !== w.inv.hand && C.gunOf(q) && (gunLoaded(q) || C.gunOf(q).mag && w.inv.mags(C.gunOf(q).mag).some(m => m.it.rounds > 0))); if (!it) return;
-        const keep = d < (armed ? 105 : 250) || calm && z >= 0 && few && zd < 75; if (keep) { b.farT = 0; return; } if (!b.farT) { b.farT = now; return; } if (now - b.farT < (d < 1e8 ? 0.35 : 1.8)) return;
+        const keep = b.role === 'brute' ? d < (armed ? 85 : 260) || d > 1e8 : d < (armed ? b.likes ? 50 : 36 : b.likes ? 100 : 48) || calm && z >= 0 && few && zd < 75; if (keep) { b.farT = 0; return; } if (!b.farT) { b.farT = now; return; } if (now - b.farT < (d < 1e8 ? 0.35 : 1.8)) return;
         C.letGo(); if (C.hold(it)) { b.farT = 0; b.dry = false; b.lastR = undefined; b.stnT = now + rnd(1.2, 2); if (b.duty === 'rush') { b.duty = 'base'; b.spot = null; } }
       }
     }
@@ -614,6 +615,10 @@
       if (b.aid && !foe) { const v = b.aid.w, e = dist(w, v), near1 = M ? 22 : 62; if (e > near1 && !(!M && e < 150 && b.zed >= 0 && C.open(w.x, w.y, v.x, v.y) && lane(b, C.horde.x[b.zed], C.horde.y[b.zed]))) { setGoal(b, v.x, v.y, {near: near1 - 4, run: e > 90, brave: true}); if (b.path) { walk(b, dt, D); if (!beast) { C.trigger(false); face(b, v.x, v.y); } turn(b, dt, D); return; } } }
       lookOut(b); if (b.duty !== 'fort' && defuse(b, foe, beast)) { turn(b, dt, D); return; }
       ACTS[b.duty] ? ACTS[b.duty](b, dt, D, foe, beast) : ACTS.base(b, dt, D, foe, beast);
+      // too close for a gun: back off, shooting, along whatever way is free. Somebody storming in with a shotgun doesn't, nor does whoever holds a house
+      if (!M && foe && !foe.down && !beast && b.duty !== 'finish' && b.duty !== 'rescue' && b.duty !== 'heal' && b.duty !== 'fort') {
+        const d = dist(w, foe), f = fitOf(w), keepOff = f.near * (b.duty === 'rush' ? 0.6 : C.meleeOf(foe.inv.hand) ? 1.5 : 1) * (0.85 + 0.3 * b.patience / 1.7); if (d < keepOff) { const a0 = Math.atan2(w.y - foe.y, w.x - foe.x); let go = null; for (const s of [0, 0.7, -0.7, 1.3, -1.3]) { const a = a0 + s * b.hand; if (!C.blocked(w.x + Math.cos(a) * 14, w.y + Math.sin(a) * 12) && !C.blocked(w.x + Math.cos(a) * 26, w.y + Math.sin(a) * 22)) { go = a; break; } } if (go !== null) { D.x = Math.cos(go); D.y = Math.sin(go); D.sprint = false; if (b.goal && b.duty !== 'flank') b.goal = b.path = null; } }
+      }
       // something of ours is about to land over there: wait for it
       { const Z = ev.zone; if (Z && now < Z.until && !(Z.by === b && w.nade)) { const e = Math.hypot(w.x - Z.x, w.y - Z.y); if (e < Z.r * 1.02 && !beast && C.open(Z.x, Z.y, w.x, w.y)) { const l = e || 1, ax = (w.x - Z.x) / l, ay = (w.y - Z.y) / l; D.sprint = false; if (!C.blocked(w.x + ax * 9, w.y + ay * 8)) { D.x = ax; D.y = ay; } else { D.x = -ay * b.hand; D.y = ax * b.hand; } } } if (Z && now < Z.until && (D.x || D.y)) { const nx = w.x + D.x * 22, ny = w.y + D.y * 22, d1 = Math.hypot(nx - Z.x, ny - Z.y); if (d1 < Z.r * 1.05 && d1 < Math.hypot(w.x - Z.x, w.y - Z.y)) { D.x = D.y = 0; D.sprint = false; } } }
       // a friend is in the way of the shot: a step to the side
@@ -724,7 +729,7 @@
           const bare = openAhead(b), safe = !exposed(w); if (bare > 1 && safe && now - ev.cover > 0.9 && men.some(m => m !== b && !out(m.w) && m.duty === 'base') && now < b.waitT) { if (now > (ev.barT || 0)) barrage(rnd(2.5, 4), 5); stop(b); face(b, K.x, K.y); if (rounds(w) < (G(w) ? (G(w).magSize || 6) * 0.6 : 0)) reload(b); return; }
           if (bare > 4 && safe && screen(b, K)) return; const run = (bare > 0 || exposed(w)) && !(foe && dist(w, foe) < 70); b.goal.run = run && !beast; walk(b, dt, D); if (!run) fight(b, foe, beast, false); else { C.trigger(false); b.want = null; } return;
         }
-        b.arr = true; if (now - K.t < 4 && (b.aggr > 0.45 || K.busy) && f.push > 0.3 && Math.hypot(K.x - w.x, K.y - w.y) < 150 && R() < dt * (0.4 + b.aggr)) { b.duty = 'rush'; b.until = now + 5; b.goal = null; return; } hold(b, dt, D, foe, beast, true);
+        b.arr = true; if (now - K.t < 4 && (b.aggr > 0.8 || K.busy && b.aggr > 0.5) && f.push > 0.3 && Math.hypot(K.x - w.x, K.y - w.y) < 150 && R() < dt * 0.5 * b.aggr) { b.duty = 'rush'; b.until = now + 5; b.goal = null; return; } hold(b, dt, D, foe, beast, true);
       },
       rush(b, dt, D, foe, beast) {
         const w = b.w, K = lead; if (!K) return ACTS.search(b, dt, D, foe, beast); const f = fitOf(w), d = Math.hypot(K.x - w.x, K.y - w.y); if (!foe && d < 150 && d > 60 && C.outdoors(w.x, w.y) !== C.outdoors(K.x, K.y) && flash(b, K)) return;
