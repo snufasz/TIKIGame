@@ -1,5 +1,6 @@
 /*
  * lines.js — what people say. LINES.foe: enemy survivors, by what they are doing (talk.js notices it and picks). LINES.chat: whole exchanges between two of them when nothing is going on.
+ * LINES.hu: the same in Hungarian ({dir}: északra, keletre ...); a squad speaks one or the other. There's strong language in all of them.
  * LINES.me: your own character, about what matters: ammunition, hunger, wounds. Every line there is stands here once; none comes back before the others of its kind have been used.
  * {dir}: north, south ... {name}: who it's about. {hat}, {gun}: what somebody wears or carries. Keep them short: they are typed out over somebody's head.
  */
@@ -182,6 +183,229 @@
     tired: `Need to catch my breath.|My arms are heavy.|Can't swing any more.`,
     pills: `The painkillers are wearing off.|It's starting to hurt again.`,
   };
+  // ---------------------------------------------------------------- mouths that were never washed out with soap
+  const rough = {
+    contact: `Fuck, {dir}! He's right there!|Shit, somebody's here! {dir}!|There's the bastard! {dir}!|Who the hell is that?!|Oh shit, live one! {dir}!|Get your ass over here, {dir}!`,
+    ack: `Yeah, I see the fucker.|Got the son of a bitch.|Shit, yeah. I see him.|Damn right I'm on him.`,
+    lost: `Where the fuck did he go?|Shit, I lost him.|Oh, for fuck's sake. Gone.|He was right fucking there!|Bastard's gone.`,
+    lostre: `Well, find him, dumbass.|Oh, brilliant. Fucking brilliant.|You had one goddamn job.|Shut up and look.|Then open your damn eyes.`,
+    search: `Come out, you little shit.|Where are you, fucker...|This place smells like ass.|I'm too old for this shit.|Nothing. Goddamn nothing.|Come on out, asshole. I'm bored.`,
+    flank: `Going round his ass!|Keep the bastard busy!|I'll fuck him from the side. Up. I said up.|Don't shoot me in the ass, I'm moving!`,
+    cover: `Move your ass!|Go, go, fucking go!|Run, you idiot!|I've got you, get your ass moving!`,
+    rush: `Get the fucker!|Fuck it, I'm going in!|Come here, you bastard!|Eat shit!|Let's fucking go!|Tear his ass up!`,
+    pour: `Fuck him up!|Shoot the shit out of it!|Give that bastard everything!|Light his ass up!`,
+    pinned: `Fuck, fuck, fuck!|Shit! I'm stuck!|I can't move my damn head!|Somebody shoot that asshole!|This is bullshit!`,
+    reload: `Shit, empty!|Fucking mag, get in there!|Reloading, for fuck's sake, cover me!|Hold on, hold on, shit!`,
+    reloadre: `Then hurry the hell up!|Load it, damn it!|Any fucking day now!`,
+    lowammo: `Shit, last mag.|I'm nearly out. Fuck.`,
+    dry: `I'm out! Fuck!|Shit, nothing left!|Well, I'm fucked.`,
+    nade: `Eat this, asshole!|Present for you, fucker!|Fire in the fucking hole!|Catch, dickhead!`,
+    nadere: `Holy shit!|Warn me next time, damn it!|Jesus, that was close!`,
+    incoming: `Oh shit, grenade!|Fuck, move, move!|Get the fuck away from it!|Shit shit shit!`,
+    hit: `Ow! Fuck!|Son of a bitch, I'm hit!|Shit! My arm!|Argh, you bastard!|Fuck, that hurts!|He shot me! The asshole shot me!`,
+    hitre: `Walk it off, you big baby.|Shit, how bad?|Stop bitching, you'll live.|Damn. Get behind something!`,
+    badly: `Oh fuck... that's a lot of blood.|I'm fucked up pretty bad...|Shit... I can't feel my legs.|Somebody... goddamn it... help.`,
+    heal: `Hold still, you stupid arm.|Shit, that stings!|Bleeding like a damn pig here.|Give me a fucking minute!`,
+    healre: `Don't bleed on my damn boots.|Hurry your ass up.`,
+    rescue: `Get up, you lazy bastard!|Don't you fucking die on me!|I've got you, you dumb shit.`,
+    thanks: `Holy shit. I'm alive.|Fuck me, that hurt.`,
+    mandown: `Fuck! They got {name}!|{name}'s dead! Shit!|No, no, no! Fuck!|Bastard killed {name}!`,
+    anger: `You're fucking dead!|I'll rip his damn head off!|Motherfucker!|You piece of shit!|I'll kill that son of a bitch!`,
+    last: `All right, asshole. You and me.|Everybody's dead. Fuck. Fuck!|Come on then, you bastard!`,
+    kill: `Got the fucker!|Down goes the asshole!|Eat dirt, bastard.|Ha! Fuck you!`,
+    killre: `About fucking time.|Hell yes!|Nice one, you crazy bastard.`,
+    zed: `Oh, fuck off. Zombie!|Rotten bastard, {dir}!|Shit, that thing's fast!|Get the hell away from me!|Ugh, it stinks like shit!`,
+    horde: `Holy fuck, look at them all!|Shit, shit, that's a lot!|We're so fucked!|Oh hell no!`,
+    grabbed: `Get this fucking thing off me!|Shit, it's biting!|Get off, get off, you ugly bastard!`,
+    grabre: `Hold still, damn it!|Oh shit, hold on!`,
+    run: `Fuck this, run!|Move your asses!|Screw it, I'm leaving!|Run, you idiots!`,
+    burning: `Fuck! I'm on fire!|Shit, shit, hot, hot!`,
+    blind: `Fuck, my eyes!|I can't see shit!`,
+    ffire: `What the fuck, man?!|Are you blind, asshole?!|You shot me, you idiot!`,
+    ffirere: `Shit! Sorry!|Then get out of the damn way!`,
+    taunt: `Come out, you chickenshit!|I'm gonna kick your ass!|Fuck you and your little hat!|You shoot like shit!|Your mother misses less, asshole!|Hey, dickhead! Over here!|Come get some, bitch!|I've seen dead ones with more balls!|Is that all you've got, you prick?|Go home and cry, asshole!`,
+    idle: `This place is a shithole.|My ass hurts from sitting.|I'd kill for a fucking beer.|Who farted?|Boots are full of shit. Actual shit, I think.|What a crap day.|I haven't slept for shit.|If I smell any worse, the dead will take me for one of them.|Damn mosquitoes.|I need to take a piss.|God, I'm so fucking bored.`,
+    scared: `We're all fucked, you know that?|I hate this shit. I really do.|What the fuck was that?`,
+    regroupre: `Here. Pissed off, but here.|Still alive, dammit.`,
+    preload: `He's empty, get the bastard!|He's loading, fuck him up!`,
+    prun: `Look at that coward run! Ha!|Come back here, you bastard!`,
+    lampout: `Shit, who killed the light?|Great. Now I can't see a damn thing.`,
+    heckle: `Shut the fuck up!|Blah, blah, blah. Asshole.|Go fuck yourself!|Kiss my ass!`,
+    greetre: `Hi. Now fuck off.|Hello, dead man.`,
+    begre: `Ha! Fuck no.|Please yourself, asshole.`,
+    insultre: `The fuck did you say?!|Say that to my face, asshole!|Right back at you, dickhead!|You kiss your mother with that mouth?`,
+    askre: `None of your damn business!|How the fuck should I know?`,
+    laughre: `The hell is so funny?|Laugh while you've still got teeth, asshole!`,
+    callre: `Yeah, yeah, get off my ass.|What the hell do you want now?`,
+    lootre: `Hands off, that's mine, asshole.|Greedy bastard.`,
+    eat: `Tastes like shit. I'll take two.|What the hell is even in this?`,
+    rain: `Fucking rain.|I'm wet to my damn ass.`,
+    dark: `I can't see shit.|Which of you bastards has the torch?`,
+    hatre: `Fuck off, it's a good hat.`,
+    gunre: `Touch it and I'll break your fingers.`,
+  };
+  // longer ones: they stay together, turn to each other and talk it through. 1: 2: 3: who says it, where it isn't simply in turns
+  const talks = `Can I ask you something?>No.>It's about your sister.>Definitely no.>She still owe me forty bucks?>...She's dead, man.>Shit. Sorry.>She's not dead. She just doesn't want to pay you.>You asshole.
+Who ate my beans?>What beans?>The can with my name on it.>It said "beans" on it.>Under that. In pencil. "Mine. Fuck off."
+You ever think about before?>All the time.>What did you do?>Sold insurance.>Against what?>Not this. I checked.>Shit.
+How many rounds have you got?>Enough.>That's not a number.>It's more than you.>So none, then.>...Can I have some?
+I had the dream again.>The one with the beach?>Yeah. And the dead were there, but they were just... sunbathing.>That's fucked up.>It was kind of nice, actually.
+Listen. If I turn, you shoot me. Right?>Sure.>You could think about it for a second.>I did. Last week.>What did I do last week?>You sang.
+1:We should go north.>2:What's north?>1:Not here.>3:I vote not here.>2:It's just as shit up there.>1:Yeah, but it's new shit.>3:He's got a point.
+1:Who's on watch tonight?>2:Not me, I had it yesterday.>3:You slept through it yesterday.>2:With one eye open!>3:You were snoring, man.>1:Fine, I'll do it. Useless bastards.
+Your boots are untied.>I'm not falling for that.>No, really.>Last time I looked down you took my cigarettes.>And they were awful. Tie your damn boots.
+What's the first thing you'll eat when this is over?>Steak.>Medium?>Bloody.>You see blood every day.>Not on a plate. With fries.>Oh God. Fries.
+My knee's killing me.>Something will.>You're a real comfort, you know that?>I try.>Try less.
+Do the dead shit?>What?>I mean, they eat. Where does it go?>I hate that you made me think about that.>I've been thinking about it since Thursday.
+You're pointing that thing at me again.>Safety's on.>That gun doesn't have a safety.>Huh.>Put it the fuck down, please.
+I miss my dog.>What was he called?>Kevin.>Who calls a dog Kevin?>My ex. That was her new boyfriend's name.>...That's cold.>He was a good dog. The other one wasn't.
+How much do you think they pay us?>Who?>The boss.>We have a boss?>Then who the hell have I been listening to?>Me. I just talk loud.
+You snore, you know.>I do not.>Last night three of them came to the fence to listen.>So I have fans.>Dead ones.>Still counts.
+Give me one good reason to get up tomorrow.>Breakfast.>There is no breakfast.>Spite, then.>Yeah. Okay. Spite works.
+I think I'm getting used to it.>To what?>The smell.>That's you, man. That's not them.>...How long?>Since about March.
+1:Truth or dare?>2:We're standing guard, you idiot.>1:Truth, then.>2:Fine. I lost the map.>3:You WHAT?>2:See, this is why I don't play.
+1:Cards tonight?>2:You cheat.>1:I'm just better.>3:You had five aces.>1:It was a good hand!>3:From a deck of four, asshole.
+You were married, right?>Twice.>What happened?>The first one left. The second one bit me.>Shit. Zombie?>No. Hungry.
+Ever been to the sea?>Once. Got sunburnt and robbed.>Sounds terrible.>Best week of my life.
+Is it infected?>Let me see. Oh. Oh, fuck.>What? What?!>Nothing. It's a mosquito bite, you big baby.>I hate you so much.
+What's in the bag?>Nothing.>It's moving.>It's a chicken.>You've had a chicken this whole time?!>Her name's Brenda and nobody's eating her.
+I counted them last night.>The dead?>Stopped at two hundred.>That many?>No, I fell asleep. It's like sheep. Works great.
+Would you rather fight one big zombie or ten small ones?>How small?>Knee high.>...Do they bite?>Of course they fucking bite.>Big one, then. I need my ankles.
+You think anyone's coming for us?>Like who?>The army.>You're wearing the army's trousers.>Yeah, he didn't need them any more.>So there you go.
+Hey. Thanks for yesterday.>What did I do?>You came back for me.>I came back for my lighter.>...Still.>Yeah. Still.
+Say something nice.>Your aim's shit but your heart's in the right place.>That's half nice.>It's the half you're getting.
+I found a radio.>Does it work?>One station.>What's on?>Some guy crying.>...Leave it on a bit.
+You hear about the guys at the warehouse?>What about them?>Opened the big gate to see what was knocking.>Idiots.>They'd run out of beer. You'd have done the same.>Fuck. I would have.
+Rate this place, one to ten.>Two.>That high?>There's a roof.>There's half a damn roof.>That's why it's not a three.
+Your turn to cook.>I cooked yesterday.>You opened a can.>And I warmed it. With my own hands.>That explains the hair.
+Did you wash?>It rained.>That doesn't count.>I had soap in my pocket.>...That's actually kind of smart.
+Stop humming.>I'm not humming.>Someone's humming.>...Oh, I really don't like that.>Me neither. Walk closer.`;
+  // ---------------------------------------------------------------- magyarul: some squads speak Hungarian among themselves. {dir}: északra, keletre ...
+  const hu = {
+    contact: `Ott van, {dir}!|Megvan, {dir}!|Basszus, valaki van ott! {dir}!|Hé, ez él! {dir}!|Ellenség, {dir}!|Látom! {dir}!|Na, megjött a vendég.|Ott a rohadék! {dir}!|Mi a fasz, ki ez?!|Fegyveres, {dir}!|Ez nem a mienk!|Mozgás, {dir}!|Ez nem zombi, bazmeg! Ez lő!|Ott, ott, ott! {dir}!|Fegyvert elő, {dir}!|Rossz utcába jöttél, haver!|Kurva élet, társaságunk van!|Kapjátok el, {dir}!`,
+    ack: `Látom.|Megvan a kis geci.|Rajta vagyok.|Vettem.|Megyek veled.|Mögötted vagyok.|Jól van, jól van, látom.|Na végre.|Az enyém.|Csak szólj, mikor.|Ne veszítsd szem elől!|Lövöm, ha kidugja a fejét.`,
+    lost: `Hova a picsába tűnt?|Elvesztettem.|Az előbb még itt volt!|Látja valaki?|Eltűnt a rohadék.|Na, ezt jól megcsináltuk.|{dir} láttam utoljára.|Elbújt valahova.|Bazmeg, hova lett?|Pislogtam egyet, és sehol.|Csend van. Nem tetszik.`,
+    lostre: `Akkor keresd meg!|Nézd meg a sarkokat.|Egy dolgod volt, bazmeg.|Nem mehetett messzire.|Szóródjatok szét.|Nyisd ki a szemed!|Lassan. Hallgatózz.|Figyeld az ajtókat.|Tőlem se látszik.|Én nem megyek be elsőnek.`,
+    search: `Gyere elő, nem bántunk. Nagyon.|Itt tiszta.|Itt sincs senki.|Hol vagy, te szemét...|Valaki járt itt nemrég.|Kurva nagy a csend.|Bújj elő, unatkozom.|Nézzük meg még egyszer.|Figyeld a hátam.|Én is ide bújnék.|Na, merre vagy, kisöreg?|Büdös van itt, mint a fene.`,
+    flank: `Megkerülöm!|Én oldalról megyek!|Kösd le addig!|{dir} kerülök!|Fedezz, megyek!|Mögé kerülök a szarházinak!|Ne engem lőj, megyek át!|Tartsd ott, mindjárt a hátában vagyok!|Hosszabb út, de megéri.`,
+    cover: `Menj, fedezlek!|Futás, futás!|Told a segged!|Lövöm, menj már!|Tiszta, mehetsz!|Lent tartom!|Gyorsan, fogy a lőszer!|Háromra. Három!`,
+    rush: `Rohanjuk le!|Most! Gyerünk!|Kapd el a rohadékot!|Leszarom, bemegyek!|Gyere ide, te gyökér!|Elég volt ebből!|Üsd, vágd, nem apád!|Nyomjuk, nyomjuk!|Most szopsz, haver!|Berúgom, menjünk!`,
+    watch: `Én figyelem a hátsó ajtót.|Itt ugyan ki nem jön.|Fogom ezt az oldalt.|Ha erre fut, megvan.|Nekem jó itt.|Küldd csak felém.`,
+    base: `Itt maradok.|Jó fedezék, itt jó lesz.|Innen lövöm.|Jöjjön ő ide.|Van időnk.|Senki ne hősködjön.|Megvagyok.`,
+    pour: `Lőjétek szarrá!|Mindenki, tűz!|Ne hagyd abba!|Add neki, add neki!|Szét kell lőni azt a sarkot!|Olcsó a golyó, nyomjad!|Hadd szóljon, bazmeg!`,
+    pinned: `Nem tudok mozdulni!|Kurva életbe, rám lő!|Lőjön már vissza valaki!|Fel se tudok nézni!|Bazmeg, bazmeg, bazmeg!|Itt ragadtam!|Valaki szedje le rólam!|Ez a fejem mellett ment el!`,
+    pinnedre: `Maradj lent!|Megyek már, várj!|Húzd be a fejed, te marha!|Mindjárt leszedem!|Tarts ki!`,
+    reload: `Tárazok!|Üres! Fedezz!|Tárcsere!|Picsába, kifogyott!|Menj már bele, te szar!|Egy pillanat, töltök!|Töltök, töltök!`,
+    reloadre: `Fedezlek.|Siess már, bazmeg!|Megvan, töltsd nyugodtan.|Ma még meglesz?|Addig tartom.`,
+    lowammo: `Fogy a tár.|Ez az utolsó tár.|Alig van már lőszerem.|Kurva kevés maradt.`,
+    lowre: `Nekem is.|Majd leszeded valakiről.|Akkor célozz is, ne csak lőj.|Kapd el!`,
+    dry: `Kifogytam! Teljesen!|Nincs több lőszer!|Na, most aztán basztuk.|Üres minden, bazmeg!`,
+    blade: `Akkor késsel.|Közelről is jó lesz.|Na gyere, régimódian.|Megváglak, te szemét!`,
+    nade: `Gránát!|Ezt kapd el, köcsög!|Ajándék, seggfej!|Vigyázz, repül!|Tessék, egyél!`,
+    nadere: `Szép dobás!|Hasra!|Bazmeg, szólj előbb!|Ne mellém, te állat!`,
+    smoke: `Füst megy!|Füstöt neki!|Amit nem lát, azt nem lövi.`,
+    flash: `Villanó! Csukd be a szemed!|Ne nézz oda!`,
+    burnout: `Égesd ki!|Meggyújtottam, dobom!|Süljön meg a rohadék!`,
+    spore: `Spóra megy, ne szívd be!|Gombát neki!`,
+    incoming: `Gránát! Futás!|Bazmeg, tűnés onnan!|Mindjárt robban!|Kurva anyád, gránát!|El innen, el innen!`,
+    hit: `Eltaláltak!|Aú, bazmeg!|A kurva anyját, ez fáj!|A karom! Te rohadék!|Megsebesültem!|Áh! Belém lőtt!|Hogy rohadnál meg!|Baszki, vérzek!`,
+    hitre: `Tudsz mozogni?|Ne nyafogj, túléled.|Mennyire gáz?|Menj fedezékbe!|Katonadolog.|Szorítsd le!`,
+    badly: `Baj van... nagy baj...|Ez kurva sok vér...|Nem bírom... sokáig...|Segítsen már valaki...|Bassza meg... nem érzem a lábam...`,
+    heal: `Bekötöm, egy perc!|Vérzek, mint a disznó.|Tartsd már magad, te hülye kar.|Aú, ez csíp!|Adjatok egy kurva percet!|Kötözök, fedezzetek!`,
+    healre: `Nyugi, tartjuk.|Siess azért.|Ne a csizmámra vérezz.|Segítsek?`,
+    rescue: `Megyek érted, tarts ki!|Kelj fel, te lusta dög!|Meg ne dögölj itt nekem!|Foglak, foglak!`,
+    thanks: `Élek. Azt a kurva.|Jövök neked eggyel.|Mi történt?|Köszi, testvér.`,
+    mandown: `{name} elesett!|Megölték! Bazmeg, megölték!|Ne! {name}!|A rohadék megölte!|Emberünk van a földön!`,
+    anger: `Ezért megdöglesz!|Kinyírom! Kinyírom!|Te utolsó szemétláda!|Kitekerem a nyakát!|Kurva anyádat!|Nincs kegyelem, bazmeg!`,
+    last: `Akkor most ketten maradtunk.|Mindenki meghalt. Bassza meg...|Na gyere, te mocsok!|Csak én maradtam?`,
+    kill: `Megvan!|Kifeküdt a rohadék!|Na, ennyi volt.|Ezt benyelte!|Egyél földet, köcsög!`,
+    killre: `Szép volt!|Na végre, bazmeg.|Én is eltaláltam!|Ideje volt már.`,
+    down: `Fekszik, fejezd be!|Még él!|Nézd, hogy kúszik.`,
+    zed: `Tiki! {dir}!|Zombi, vigyázz!|Hogy ez milyen büdös, bazmeg!|Egy hulla, {dir}!|Tűnj innen, te rohadt fa!|Még egy ilyen dög.|Fejbe, fejbe lődd!|A picsába, ez gyors!`,
+    horde: `Ez kurva sok!|Rohadt sokan vannak!|Azt a büdös picsa, nézd mennyi!|Az egész falu jön!|Na, most basztuk!`,
+    grabbed: `Elkapott! Szedd le!|Vedd le rólam, vedd le!|Harap! Bazmeg, harap!|Engedj el, te dög!`,
+    grabre: `Ne mozogj, leszedem!|Tartsd el magadtól!|Rúgd meg!`,
+    run: `Vissza, vissza!|Futás, bazmeg!|Húzzunk innen!|Ennyi volt, én lelépek!|Itt nem maradhatunk!`,
+    back: `Jól van, megvagyok. Vissza.|Na, hol tartottunk?|Kifújtam magam.`,
+    burning: `Égek! Égek!|Oltsatok el, bazmeg!|Forró, forró, forró!`,
+    blind: `Nem látok!|A szemem, a kurva életbe!|Minden fehér!`,
+    spored: `Valami nő rajtam!|Viszket mindenem, bazmeg.`,
+    sniper: `Mesterlövész! Hasra!|Messziről lő a köcsög!|Ne menjetek ki a nyíltra!`,
+    fort: `Be a házba, gyorsan!|Itt kitartunk.|Mindenki befelé!`,
+    board: `Add a szögeket.|Bedeszkázom.|Ez majd megfogja. Talán.`,
+    shut: `Csukd be az ajtót!|Zárva.|Csukd már be, bazmeg!`,
+    breach: `Berúgom!|Megyünk befelé!|Kopp, kopp, seggfej!`,
+    trap: `Vigyázz, csapda!|Ide ne lépj!|Valaki itt hagyott egy meglepit.`,
+    voice: `Hallod? Valaki beszél.|Hangok, {dir}.|Valaki nem tudja befogni a száját.`,
+    noise: `Mi a franc volt ez?|Lövések, {dir}.|Hallottátok?`,
+    noisere: `Hallottam.|Patkány, biztos.|Nézd meg te.|Ne is mondd.`,
+    dark: `Egy szart se látok.|Kinél van lámpa?|Sötét van, mint a seggemben.`,
+    rain: `Rohadt eső.|Tiszta víz vagyok.|Tele a csizmám vízzel.`,
+    loot: `Na, mi van itt?|Ez jól jön még.|Neki már úgysem kell.|Ez most az enyém.`,
+    lootre: `Van valami jó?|A fele az enyém!|Mohó dög.|Oszd meg, ne legyél bunkó.`,
+    eat: `Már megint hideg bab.|Egy gulyásért ölni tudnék.|Mi a franc van ebben?`,
+    ffire: `Hé, ez én vagyok!|Normális vagy?!|Engem lősz, te barom!`,
+    ffirere: `Bocs! Bocs!|Minek állsz elém?|Hoppá.`,
+    taunt: `Gyere elő, te gyáva szar!|Szétrúgom a segged!|Nagyanyám jobban lő!|Ennyit tudsz, köcsög?|Hé, seggfej! Itt vagyok!|Sírjál csak, senki se hallja!|Na mi van, beszartál?|Ma jól megszívtad, barátom!|Gyere, kapsz egy pofont is!`,
+    idle: `Ez egy porfészek.|Fáj a lábam.|Egy hideg sörért ölni tudnék.|Unatkozom, bazmeg.|Mikor eszünk?|Három napja nem aludtam.|Hiányzik a kávé.|Hugyoznom kell.|Ki fingott?|Szar egy nap ez is.|Anyám mondta, hogy tanuljak.|Rohadt szúnyogok.|Otthon most szüret lenne.|Még egy konzerv, és hányok.|Valaki elvette a zoknimat.|Büdösebb vagyok, mint a hullák.`,
+    scared: `Itt fogunk megdögleni.|Én haza akarok menni.|Az a dög most rám nézett?|Utálom ezt a szart.`,
+    regroup: `Hozzám!|Mindenki megvan?|Gyertek ide, számoljunk.`,
+    regroupre: `Itt vagyok.|Megvagyok.|Élek, sajnos.|Itt. Bár ne lennék.`,
+    preload: `Tölt! Most!|Üres a tára, gyerünk!`,
+    pheal: `Kötözi magát! Kapd el!|Ne hagyd, hogy bekösse!`,
+    prun: `Fut a gyáva!|Utána!|Gyere vissza, te szarházi!`,
+    pmelee: `Kés van nála!|Ne engedd közel!`,
+    phat: `Azon egy {hat} van?|Szép az a {hat}! Rajtam jobban állna!|Lődd azt, akin a {hat} van!`,
+    lampout: `Ki lőtte ki a lámpát?|Remek, most egy szart se látok.`,
+    heckle: `Fogd be a pofád!|Kit érdekel, bazmeg?|Dumálj csak, úgyis megdöglesz!|Menj a picsába!`,
+    overheard: `Hallod? Beszél valaki.|Csss. Figyelj.|Hangok, {dir}.`,
+    greetre: `Szia. És viszlát.|Szevasz, halott ember.|Csá! Dobd el a fegyvert!`,
+    begre: `Bocs, haver. Nehéz idők.|Ne könyörögj, kínos.|Hát persze, hogy nem.`,
+    insultre: `Mit mondtál, te gyökér?!|Anyád!|Na gyere ide, mondd a szemembe!|Te meg a hülye fejed!`,
+    askre: `Mi közöd hozzá?|Honnan a faszból tudjam?|Majd elmondom a sírodnál.`,
+    laughre: `Min röhögsz, seggfej?|Nevess, amíg van fogad!`,
+    call: `{name}, figyeld az ajtót.|{name}, van még lőszered?|{name}, ne kószálj el.|{name}, ébren vagy?`,
+    callre: `Jól van már.|Miért mindig én?|Mondjad.|Szállj le rólam.|Megvagyok, kösz.`,
+    hatme: `Jó ez a sapka. Honnan van?|Azzal a cuccal a fejeden messziről látszol.`,
+    hatre: `Találtam. Volt még benne fej.|Irigy vagy?|Kopj le, meleg.`,
+    gunme: `Még mindig azt a {gun} fegyvert hordod?|Na, bírja még a {gun}?`,
+    gunre: `Lő. Nekem ennyi elég.|El a kezekkel.|Jobban bírja, mint te.`,
+  };
+  const huTalks = `Kérdezhetek valamit?>Ne.>A húgodról van szó.>Akkor végképp ne.>Tartozik nekem negyven euróval.>...Meghalt, bazmeg.>Úristen. Bocs.>Nem halt meg. Csak nem akar fizetni.>Te rohadék.
+Ki ette meg a babomat?>Milyen babot?>Amin rajta volt a nevem.>Azon az volt, hogy "bab".>Alatta. Ceruzával. "Enyém, kopj le."
+Te mit csináltál régen?>Biztosítást árultam.>Mi ellen?>Ez ellen nem. Megnéztem.>Baszki.
+Hány golyód van?>Elég.>Az nem szám.>Több, mint neked.>Szóval egy se.>...Adsz pár darabot?
+Mit eszel először, ha vége?>Anyám töltött káposztáját.>Tejföllel?>Nem, puszta kézzel. Persze, hogy tejföllel!>Hagyd abba, mert sírok.
+Hiányzik a kutyám.>Hogy hívták?>Béla.>Ki hív egy kutyát Bélának?>Az exem. Így hívták az új pasiját.>...Ez kemény.>A kutya rendes volt. A másik nem.
+Ha átváltozom, lelősz, ugye?>Persze.>Gondolkozhatnál rajta egy kicsit.>Múlt héten már végiggondoltam.>Mit csináltam múlt héten?>Énekeltél.
+1:Menjünk északra.>2:Mi van ott?>1:Nem ez.>3:Nekem elég.>2:Ott is ugyanilyen szar minden.>1:De az legalább új szar.>3:Ebben van valami.
+1:Ki őrködik ma?>2:Én tegnap voltam.>3:Tegnap végigaludtad.>2:Fél szemmel figyeltem!>3:Horkoltál, bazmeg.>1:Jó, majd én. Semmirekellők.
+1:Kártyázunk este?>2:Csalsz.>1:Csak jobb vagyok.>3:Öt ászod volt.>1:Jó lapom volt!>3:Négy van a pakliban, te hülye.
+Ki van kötve a cipőd.>Ezt nem veszem be.>De tényleg.>Múltkor lenéztem, és eltűnt a cigim.>Szar is volt. Kösd már be.
+Büdös van.>Az én vagyok.>Tudom. Udvarias akartam lenni.>Először sikerült volna.
+Fáj a térdem.>Majd elmúlik. Vagy te.>Kurva jó vigasztaló vagy.>Köszönöm, igyekszem.
+Szerinted a hullák szarnak?>Mi van?>Hát esznek. Hova lesz?>Utállak, hogy ezen kell gondolkodnom.>Én csütörtök óta ezen gondolkodom.
+Már megint rám célzol.>Be van biztosítva.>Ezen nincs biztosító.>Ja.>Tedd már le, a kurva életbe.
+Te horkolsz, tudod?>Nem horkolok.>Tegnap hárman jöttek a kerítéshez hallgatni.>Akkor vannak rajongóim.>Halottak.>Az is számít.
+Voltál már a Balatonon?>Egyszer. Leégtem, és elvitték a biciklimet.>Szar lehetett.>Életem legjobb hete volt.
+Szerinted jön értünk valaki?>Ki?>A katonaság.>Rajtad van a nadrágjuk.>Hát, neki már nem kellett.>Na látod.
+Köszi a tegnapit.>Mit csináltam?>Visszajöttél értem.>Az öngyújtómért jöttem vissza.>...Akkor is.>Ja. Akkor is.
+Mi van a zsákban?>Semmi.>Mozog.>Egy tyúk.>Végig volt egy tyúkod?!>Marikának hívják, és senki nem eszi meg.
+Ne dúdolj.>Nem dúdolok.>Valaki dúdol.>...Ez nekem kurvára nem tetszik.>Nekem se. Gyere közelebb.
+Te jössz a főzéssel.>Tegnap én főztem.>Kinyitottál egy konzervet.>Meg is melegítettem. A saját kezemmel.>Ezért volt benne szőr.
+Nős voltál, nem?>Kétszer.>Mi lett velük?>Az első elhagyott. A második megharapott.>Azta. Zombi?>Nem. Éhes volt.
+Egytől tízig, milyen ez a hely?>Kettes.>Olyan jó?>Van teteje.>Fél teteje van, bazmeg.>Ezért nem hármas.
+Elfertőződött?>Mutasd. Úristen. A picsába.>Mi az? Mi az?!>Semmi. Szúnyogcsípés, te nagy baba.>Annyira utállak.
+Egy nagy zombi vagy tíz kicsi?>Mekkora kicsi?>Térdig ér.>...Harap?>Hát persze, hogy harap, bazmeg.>Akkor a nagy. Kell a bokám.
+Mi volt a jeled matekból?>Hármas. Miért?>Oszd el négyfelé a két konzervet.>Fél-fél.>Hármas? Te zseni vagy.
+Tudsz egy viccet?>Két zombi megy az utcán.>És?>Ennyi. Rohadtul félelmetes volt.>Ez nem vicc.>Nem is nevettem.
+Hiányzik a foci.>A miénk?>Dehogy. A rendes.>Mi legalább nem kaptunk ki már két éve.>Mert nincs kitől, bazmeg.
+1:Felelsz vagy mersz?>2:Őrségben vagyunk, te hülye.>1:Akkor felelsz.>2:Jó. Elhagytam a térképet.>3:MIT csináltál?>2:Na látod, ezért nem játszom.
+Holnap mosakszom.>Ezt mondtad múlt héten is.>Akkor is holnap volt.>...Ezzel nem tudok vitatkozni.
+Mondj valami szépet.>Szarul lősz, de jó ember vagy.>Ez csak félig szép.>A másik felét majd a temetéseden.`;
   const cut = O => Object.fromEntries(Object.entries(O).map(([k, v]) => [k, v.split('|')]));
-  global.LINES = {NAMES: 'Miko|Vito|Lenny|Oskar|Dima|Petra|Jo|Tamas|Rudi|Bela|Kolo|Sasha|Nina|Igor|Marta|Yuri|Zoli|Greta|Hank|Olga|Pavel|Rosa|Stan|Tibor|Ursa|Vera|Walt|Xenia|Yana|Zeno|Andor|Bruno|Clara|Dora|Emil|Fritz|Gabor|Hugo|Ilka|Janko|Karl|Lena|Milo|Nora|Otto|Piet|Radu|Selma|Toma|Ulla|Viktor|Wanda|Anton|Bert|Csaba|Dina|Edda|Felix|Gina|Henk|Ivan|Joska|Kati|Laci|Magda|Nico'.split('|'), foe: cut(foe), me: cut(me), chat: chat.split('|').map(q => q.split('>'))};
+  const both = cut(foe), loud = cut(rough); for (const k in loud) both[k] = (both[k] || []).concat(loud[k]);
+  /** an exchange: [[who (0, 1, 2), what], ...] */
+  const chats = L => L.filter(Boolean).map(q => q.split('>').map((t, i) => { const m = /^([123]):(.*)$/.exec(t); return m ? [m[1] - 1, m[2]] : [i % 2, t]; }));
+  global.LINES = {NAMES: 'Miko|Vito|Lenny|Oskar|Dima|Petra|Jo|Tamas|Rudi|Bela|Kolo|Sasha|Nina|Igor|Marta|Yuri|Zoli|Greta|Hank|Olga|Pavel|Rosa|Stan|Tibor|Ursa|Vera|Walt|Xenia|Yana|Zeno|Andor|Bruno|Clara|Dora|Emil|Fritz|Gabor|Hugo|Ilka|Janko|Karl|Lena|Milo|Nora|Otto|Piet|Radu|Selma|Toma|Ulla|Viktor|Wanda|Anton|Bert|Csaba|Dina|Edda|Felix|Gina|Henk|Ivan|Joska|Kati|Laci|Magda|Nico'.split('|'), foe: both, me: cut(me), chat: chats(chat.split('|')).concat(chats(talks.split('\n'))), hu: {foe: cut(hu), chat: chats(huTalks.split('\n')), DIRS: ['keletre', 'délkeletre', 'délre', 'délnyugatra', 'nyugatra', 'északnyugatra', 'északra', 'északkeletre']}};
 })(typeof window !== 'undefined' ? window : globalThis);

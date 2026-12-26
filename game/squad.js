@@ -134,7 +134,7 @@
       if (home) for (let q = 0; q < 2; q++) { const [k, n] = pick(HOMEBAG); inv.add(I.make(k, n)); } if (home && R() < 0.5) inv.add(I.make(pick(HOME.brute)));
       if (D.med) { inv.add(I.make('medkit')); inv.add(I.make('defib')); inv.add(I.make('bandage', 4)); inv.add(I.make('bloodbag')); if (R() < 0.6) inv.add(I.make('splint', 1)); }
       // something to throw: usually what the job calls for, then whatever they've picked up along the way
-      const bag = new Set(); if (R() < 0.85) bag.add(pick(D.bag)); if (R() < 0.6) bag.add(pick(['grenade', 'impact', 'smoke', 'flashbang', 'dynamite', 'molotov', 'molotov', 'incendiary', 'sporebomb', 'sporebomb'])); if (R() < (role === 'demo' ? 0.9 : 0.3)) bag.add(pick(['grenade', 'impact', 'flashbang', 'dynamite'])); for (const b of bag) inv.add(I.make(b, b === 'dynamite' ? 1 : 1 + (R() < 0.4 ? 1 : 0)));
+      const bag = new Set(); if (R() < 0.85) { const k = pick(D.bag); if (k !== 'smoke' || R() < (role === 'medic' ? 0.55 : 0.35)) bag.add(k); } if (R() < 0.6) bag.add(pick(['grenade', 'impact', 'grenade', 'flashbang', 'dynamite', 'molotov', 'molotov', 'incendiary', 'sporebomb', 'sporebomb'])); if (R() < (role === 'demo' ? 0.9 : 0.3)) bag.add(pick(['grenade', 'impact', 'flashbang', 'dynamite'])); for (const b of bag) inv.add(I.make(b, b === 'dynamite' ? 1 : 1 + (R() < 0.4 ? 1 : 0)));
       for (const [k, q] of [['beans', 1], ['soda', 1], ['energybar', 2], ['bottle', 1], ['pills', 1], ['tape', 1], ['scrap', 2], ['battery', 1], ['matches', 1], ['coconut', 1], ['ration', 1], ['jerky', 1], ['chocolate', 1], ['tuna', 1], ['energydrink', 1]]) if (R() < 0.17) inv.add(I.make(k, q));
       inv.ver++; return inv;
     }
@@ -596,7 +596,8 @@
       // ---- things that can't wait
       if (dodge(b, D)) { turn(b, dt, D); return; }
       if (b.run && flight(b, dt, D, foe, z, zd)) { turn(b, dt, D); return; }
-      if (w.use) { const hot = foe && dist(w, foe) < 90 || zd < 32; if (hot) C.cancelUse(); else { if (w.use.who) face(b, w.use.who.x, w.use.who.y); else if (w.use.at) face(b, ...w.use.at); else if (lead) face(b, lead.x, lead.y); turn(b, dt, D); return; } }
+      if (w.use && !w.use.at && !w.use.who) { if (mending(b, dt, D, foe, zd)) { turn(b, dt, D); return; } }
+      else if (w.use) { const hot = foe && dist(w, foe) < 90 || zd < 32; if (hot) C.cancelUse(); else { if (w.use.who) face(b, w.use.who.x, w.use.who.y); else if (w.use.at) face(b, ...w.use.at); else if (lead) face(b, lead.x, lead.y); turn(b, dt, D); return; } }
       if (w.nade) { face(b, b.toss[0], b.toss[1]); b.aim = Math.atan2(b.toss[1] - w.y, b.toss[0] - w.x); turn(b, dt, D); D.tx = b.toss[0]; D.ty = b.toss[1]; 
         // the arm goes back, and waits for friends to be clear of it. If they never are, the pin goes back in (a burning fuse can't wait that long)
         if (w.nade.ready && b.off < 0.25 && !w.nade.go) { b.waitN = (b.waitN || 0) + dt; const k = w.nade.kind; if (!risky(b, k, b.toss[0], b.toss[1]) || w.nade.lit && w.nade.fuse < 1.7) { w.nade.go = true; b.back = true; if (k !== 'smoke') ev.zone = {x: b.toss[0], y: b.toss[1], r: reachR(k), until: now + (w.nade.lit ? w.nade.fuse + 0.3 : w.nade.K.fuse + 0.9), by: b}; } else if (b.waitN > 3.5 && !w.nade.lit) { C.putBack(); ev.zone = null; b.tossAt = 0; b.cool = rnd(3, 6); } } return; }
@@ -650,8 +651,23 @@
       if (!fight(b, foe, beast, sup && b.out)) { if (s.fort) { const a = Math.atan2(s.out[1], s.out[0]) + Math.sin(b.errW * 0.45) * 0.75; face(b, w.x + Math.cos(a) * 80, w.y + Math.sin(a) * 80); } else if (lead) face(b, lead.x, lead.y); }
       if (!b.out && !foe && !act0 && idleHeal(b)) return;
     }
+    const zdOf = b => b.zed >= 0 && C.horde.alive[b.zed] ? Math.hypot(C.horde.x[b.zed] - b.w.x, C.horde.y[b.zed] - b.w.y) : 1e9;
+    /** is this a place to see to a wound? 0: yes, 1: somebody might see him there, 2: they're on to him right now */
+    function peril(b, foe, zd) {
+      const w = b.w; if (zd < 48 || foe && !foe.down && (C.gunOf(foe.inv.hand) || dist(w, foe) < 130) || now - (b.hitT || -9) < 0.9 || C.sup(w) > 0.55 || C.foul(w.x, w.y, 7)) return 2;
+      for (const f of C.folk) if (f.team !== MINE && !f.down && !f.hid && !(f.safeT > 0) && dist(w, f) < 150 && C.open(w.x, w.y, f.x, f.y)) return 2;          // (somebody that close is heard, whichever way he looks)
+      return zd < 100 || foe && !foe.down || lead && !lead.w.down && now - lead.t < 9 && exposed(w) ? 1 : 0;
+    }
+    /** bandaging, swallowing, injecting: he goes on walking to somewhere safer, and drops it when it gets hot (unless it's as good as done). False: dropped, get on with the fight */
+    function mending(b, dt, D, foe, zd) {
+      const w = b.w, u = w.use, left = Math.max(0, (u.dur || 2) - (u.t || 0)), p = peril(b, foe, zd); if (p === 2 && left > 0.45 || p === 1 && left > 2.2 && now - (b.menT || 0) > 1.5 && exposed(w)) { C.cancelUse(); b.fixT = now + rnd(1.4, 2.6); b.menS = null; if (b.duty === 'heal') { b.spot = null; b.hideT = 0; } return false; }
+      C.trigger(false); if (p || b.duty === 'heal' && !b.arr) { if (!b.menS && budget > 0) { budget--; b.menS = b.duty === 'heal' && b.spot || hide(b); } } const s = b.menS; if (s && Math.hypot(s.x - w.x, s.y - w.y) > 9) { setGoal(b, s.x, s.y, {shy: 2, near: 7}); if (b.path) walk(b, dt, D); else b.menS = null; D.sprint = false; }
+      if (lead && now - lead.t < 12) face(b, lead.x, lead.y); else if (!D.x && !D.y) face(b, ...ahead(b, null)); return true;
+    }
+    /** something to put right, and a quiet moment for it */
+    function treat(b, foe) { const w = b.w; if (w.use || now < (b.fixT || 0) || now - (b.hitT || -9) < 1.3 || peril(b, foe, zdOf(b))) return false; const r = C.remedy(w); if (!r) return false; b.menS = null; b.menT = now; b.arr = false; return C.use(r) !== false; }
     /** a minute behind cover and something wrong with them: see to it */
-    function idleHeal(b) { const w = b.w; if (w.use || now < (b.fixT || 0)) return false; b.fixT = now + 0.6; if (w.vit.hp < 70 || w.bleeding > 0.05 || C.ill(w)) { const r = C.remedy(w); if (r) return C.use(r); } return false; }
+    function idleHeal(b) { const w = b.w; if (w.use || now < (b.fixT || 0)) return false; b.fixT = now + 0.6; if (peril(b, b.foe && b.foe !== true ? b.foe : null, zdOf(b))) return false; b.menS = null; b.menT = now; if (w.vit.hp < 70 || w.bleeding > 0.05 || C.ill(w)) { const r = C.remedy(w); if (r) return C.use(r); } return false; }
     const ACTS = {
       /** shoulder to shoulder against the dead: hold the place in the line, shoot what comes. Falling back, one half walks while the other half keeps shooting */
       line(b, dt, D, foe, beast) {
@@ -750,9 +766,9 @@
         b.arr = true; if (s.door) { b.out = true; hold(b, dt, D, foe, beast, false); return; } hold(b, dt, D, foe, beast, fitOf(w).sup > 0.4);
       },
       heal(b, dt, D, foe, beast) {
-        const w = b.w; if (!b.spot && budget > 0) { budget--; b.spot = lead ? hide(b) : {x: w.x, y: w.y}; if (b.spot && lead && exposed(w) && dist(w, lead) < 200) screen(b, lead); } const s = b.spot; if (!s) return ACTS.base(b, dt, D, foe, beast); const d = Math.hypot(s.x - w.x, s.y - w.y);
-        if (d > 10) { setGoal(b, s.x, s.y, {run: !(foe && dist(w, foe) < 50), shy: 2, near: 7}); if (!b.path) { b.spot = null; return; } walk(b, dt, D); if (foe && dist(w, foe) < 90) fight(b, foe, beast, false); else C.trigger(false); return; }
-        if (foe && dist(w, foe) < 200) { if (!hideOk(b, foe) && now > (b.hideT || 0)) { b.hideT = now + 2; b.spot = null; } fight(b, foe, beast, false); return; } if (beast) { fight(b, foe, beast, false); return; } if (brace(b, dt, D, foe) || !w.use && shutIn(b, dt, D)) return; const r = C.remedy(w); if (r) C.use(r); else b.until = 0; if (lead) face(b, lead.x, lead.y);
+        const w = b.w; if (!b.spot && budget > 0) { budget--; b.spot = lead ? hide(b) : {x: w.x, y: w.y}; if (b.spot && lead && exposed(w) && dist(w, lead) < 200 && R() < 0.4) screen(b, lead); } const s = b.spot; if (!s) return ACTS.base(b, dt, D, foe, beast); const d = Math.hypot(s.x - w.x, s.y - w.y);
+        if (d > 10) { setGoal(b, s.x, s.y, {run: !(foe && dist(w, foe) < 50), shy: 2, near: 7}); if (!b.path) { b.spot = null; return; } walk(b, dt, D); if (foe && dist(w, foe) < 90) fight(b, foe, beast, false); else { C.trigger(false); if (!foe && !beast && b.path && !openAhead(b)) treat(b, foe); } return; }          // (nobody can see him, now or in the next few steps: he starts on it while he walks)
+        if (foe && dist(w, foe) < 200) { if (!hideOk(b, foe) && now > (b.hideT || 0)) { b.hideT = now + 2; b.spot = null; } fight(b, foe, beast, false); return; } if (beast) { fight(b, foe, beast, false); return; } if (brace(b, dt, D, foe) || !w.use && shutIn(b, dt, D)) return; if (lead && now - lead.t < 9 && exposed(w) && now > (b.hideT || 0)) { b.hideT = now + 2; b.spot = null; return; } if (!C.remedy(w)) b.until = 0; else treat(b, foe); if (lead) face(b, lead.x, lead.y);
       },
       rescue(b, dt, D, foe, beast) {
         const w = b.w, f = b.who, v = f && f.w; if (!v || !v.down || v.down.dead && f.gone || !C.folk.includes(v)) { b.until = 0; b.duty = 'base'; b.spot = null; return; } const d = dist(w, v), dangerous = exposed(v) && lead && now - lead.t < 7, need = C.has(w, v.down.dead ? 'defib' : 'salts');
@@ -773,6 +789,8 @@
         const w = b.w, K = lead; if (foe || beast) { if (foe) { b.duty = 'base'; b.until = 0; b.spot = null; } fight(b, foe, beast, false); return; }
         if (G(w) && rounds(w) < (G(w).magSize || G(w).cap || 6) * 0.75 && !foe) reload(b); if (brace(b, dt, D, foe) || idleHeal(b)) return;
         if (!K && now < (b.hushT || 0)) { stop(b); face(b, w.x + Math.cos(b.hushA) * 60, w.y + Math.sin(b.hushA) * 60); return; }
+        // talking to one of the others (talk.js): together, turned to whoever is speaking
+        if (b.chatW && performance.now() / 1000 < (b.chatE || 0) && (!K || now - K.t > 12) && !out(b.chatW)) { const e = dist(w, b.chatW); if (e > 46) { setGoal(b, b.chatW.x, b.chatW.y, {near: 34, shy: 0.5}); if (b.path) walk(b, dt, D); } else { b.goal = b.path = null; stop(b); } face(b, b.chatW.x, b.chatW.y); return; }
         // with nobody left to hunt they stand about as much as they walk
         if (!K && !b.goal && now < (b.srT || 0)) { face(b, ...ahead(b, null)); return; }
         if (!b.goal || now > (b.srT || 0)) {
@@ -798,7 +816,7 @@ function ahead(b, K) {
     }
 
     // ------------------------------------------------------------ explosives: rarely, and for a reason
-    function lob(b, kind, x, y) { const w = b.w, it = [...w.inv.all()].find(q => C.Inv.def(q).boom === kind); if (!it || w.nade || C.gun().act || w.use) return false; b.main = w.inv.hand; if (!C.hold(it)) return false; b.toss = [x, y]; b.tossAt = now + 4.5; ev.boom = now; ev.kind = kind; if (kind !== 'smoke') ev.zone = {x, y, r: reachR(kind), until: now + 6, by: b};      // (everybody else hears of it now and keeps clear)
+    function lob(b, kind, x, y) { const w = b.w, it = [...w.inv.all()].find(q => C.Inv.def(q).boom === kind); if (!it || w.nade || C.gun().act || w.use || kind === 'smoke' && now < (ev.smokeT || 0)) return false; if (kind === 'smoke') ev.smokeT = now + rnd(45, 80);          /* (once in a while for all of them together, not a wall of smoke in every fight) */ b.main = w.inv.hand; if (!C.hold(it)) return false; b.toss = [x, y]; b.tossAt = now + 4.5; ev.boom = now; ev.kind = kind; if (kind !== 'smoke') ev.zone = {x, y, r: reachR(kind), until: now + 6, by: b};      // (everybody else hears of it now and keeps clear)
       C.trigger(false); return true; }
     /** would it catch one of ours: where they are, or where they'll be when it goes off? */
     const danger = (x, y, r) => C.folk.some(m => m.team === MINE && !dead(m) && [0, 0.7].some(t => { const mx = m.x + m.vx * t, my = m.y + m.vy * t, d = Math.hypot(mx - x, my - y); return d < r && (d < r * 0.8 || C.open(x, y, mx, my)); }));
@@ -819,7 +837,7 @@ function ahead(b, K) {
         const sat = now - K.still, d = Math.hypot(K.x - w.x, K.y - w.y), leaning = b.out || !b.spot || b.spot.open || b.duty !== 'base';
         if (!foe && sat > 2.4 && (now - K.t < 12 || ev.murk) && leaning) { put('grenade', K.x, K.y, 3); put('dynamite', K.x, K.y, C.outdoors(K.x, K.y) ? 2 : 4); if (C.reach(w.x, w.y, K.x, K.y) > d - 6) put('impact', K.x, K.y, 2.2); put('flashbang', K.x, K.y, C.outdoors(K.x, K.y) ? 2 : 3); put('incendiary', K.x, K.y, 3.4); put('sporebomb', K.x, K.y, C.outdoors(K.x, K.y) ? 1.8 : 3.4); if (C.reach(w.x, w.y, K.x, K.y) > d - 6) put('molotov', K.x, K.y, 3); }      // sitting behind something
         if (foe && (sat > 1.6 || K.busy) && R() < 0.5) { put('impact', foe.x + foe.vx * 0.4, foe.y + foe.vy * 0.4, 3); put('molotov', foe.x + foe.vx * 0.4, foe.y + foe.vy * 0.4, 2.4); put('sporebomb', foe.x, foe.y, 2); put('grenade', foe.x, foe.y, 1.6); put('flashbang', foe.x, foe.y, b.likes || fitOf(w).push > 0.7 ? 2.6 : 1.4); }      // standing there in plain sight
-        if (foe && C.gunOf(foe.inv.hand) && C.sup(w) > 0.5 && d > 100) { const k = Math.min(0.55, 90 / d); put('smoke', w.x + (foe.x - w.x) * k, w.y + (foe.y - w.y) * k, 4); }                                                               // being shot to pieces out here
+        if (foe && C.gunOf(foe.inv.hand) && C.sup(w) > 0.65 && d > 120 && now > (ev.smokeT || 0) && R() < 0.4) { const k = Math.min(0.55, 90 / d); put('smoke', w.x + (foe.x - w.x) * k, w.y + (foe.y - w.y) * k, 4); }                                                               // being shot to pieces out here
       }
       // a crowd of the dead
       const c = C.pack(w.x, w.y, 215, 5); if (c && !(foe && dist(w, foe) < 110)) { put('grenade', c[0], c[1], 3.5); put('dynamite', c[0], c[1], c[2] > 8 ? 5 : 2.5); put('impact', c[0], c[1], 3); put('molotov', c[0], c[1], 4); put('incendiary', c[0], c[1], 4); put('flashbang', c[0], c[1], 1.5); put('sporebomb', c[0], c[1], c[2] > 7 ? 6 : 4); }
@@ -827,7 +845,7 @@ function ahead(b, K) {
     }
     function flash(b, K) { if (now - ev.boom < 4 || !C.has(b.w, 'flashbang') || R() > 0.75 * Lv().wit || !C.throwable(b.w.x, b.w.y, K.x, K.y)) return false; return lob(b, 'flashbang', K.x, K.y); }
     /** smoke between you and them, to get across open ground */
-    function screen(b, K) { const w = b.w; if (now - ev.boom < 3.5 || now < (b.smT || 0) || !C.has(w, 'smoke')) return false; b.smT = now + 4; if (R() > Lv().wit) return false; const d = Math.hypot(K.x - w.x, K.y - w.y), k = Math.min(0.55, 100 / d); return lob(b, 'smoke', w.x + (K.x - w.x) * k, w.y + (K.y - w.y) * k); }
+    function screen(b, K) { const w = b.w; if (now - ev.boom < 3.5 || now < (b.smT || 0) || !C.has(w, 'smoke')) return false; b.smT = now + 9; if (now < (ev.smokeT || 0) || R() > Lv().wit * 0.5) return false; const d = Math.hypot(K.x - w.x, K.y - w.y), k = Math.min(0.55, 100 / d); return lob(b, 'smoke', w.x + (K.x - w.x) * k, w.y + (K.y - w.y) * k); }
     /** standing in fire or in a cloud of spores: straight out, the shortest way that's open. True while they're at it */
     function hop(b, D) {
       const w = b.w; if (!C.foul(w.x, w.y, 6)) { b.hopA = undefined; return false; }

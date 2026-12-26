@@ -147,7 +147,7 @@
       this.doorNear = new Uint8Array(c); this.extra = new Float32Array(c); this.doorTiles = new Map(); this.lowMap = new Uint8Array(c); this._mapping = true;
       for (const d of this.doors ? this.doors.doors : []) this.link(d, true); this._mapping = false;
       this.cellStart = new Int32Array(c); this.cellEnd = new Int32Array(c); this.used = new Int32Array(this.max + 1); this.nUsed = 0;
-      if (this._w) this._tellMap();
+      if (this._w) this._tellMap(); this._gen0 = this._gen || 0;
       this.count = 0;
     }
     _field() { const n = this.gw * this.gh; return {dist: new Float32Array(n).fill(Infinity), fx: new Float32Array(n), fy: new Float32Array(n), W: {ox: 0, oy: 0, gw: this.gw, gh: this.gh}, key: '', t: 0, alias: false}; }
@@ -195,9 +195,10 @@
       };
       try { this._w = go(this.workerUrl || 'pathfield.js'); } catch (e) { this._w = null; } if (this._w && this.nb) this._tellMap(); return this._w;
     }
-    _tellMap() { this._gen = (this._gen || 0) + 1; this._wOn = false; const w = this._w; if (w) w.postMessage({gen: this._gen, map: {mw: this.mw, nb: this.nb, near: this.nearWall, extra: this.extra, comp: this.comp}}); }
+    _tellMap() { this._gen = (this._gen || 0) + 1; if (this._gen0 === undefined) this._gen0 = this._gen; this._wOn = false; const w = this._w; if (w) w.postMessage({gen: this._gen, map: {mw: this.mw, nb: this.nb, near: this.nearWall, extra: this.extra, comp: this.comp}}); }
     _done(q) {
-      if (q.ready !== undefined) { if (q.ready === this._gen) this._wOn = true; return; } if (q.gen !== this._gen) return; const f = this.F[q.job]; f.busy = false; if (!q.ok) { f.key = ''; return; }
+      if (q.ready !== undefined) { if (q.ready === this._gen) this._wOn = true; return; } if (!(q.gen >= this._gen0)) return;          /* (another map's) */ const f = this.F[q.job]; if (!f) return; f.busy = false;         /* (what was asked for just before some furniture went to pieces is still good. It used to be thrown away, and that way was never asked for again: the zombies stood about where you had been) */
+      if (!q.ok) { f.key = ''; return; }
       f.spare = {dist: f.dist, fx: f.fx, fy: f.fy, density: q.density}; f.dist = q.dist; f.fx = q.fx; f.fy = q.fy; f.W = q.W; this.stats.fieldMs = q.ms; this.stats.fieldBuilds++; this.stats.away = (this.stats.away || 0) + 1;
     }
     /** Paths to those tiles from everywhere. `avoid` makes tiles near a point expensive (for wide flanking), `crowdCost` crowded ones */
@@ -305,7 +306,7 @@
     }
     /** nobody there yet: keep the main way fresh, on the other core only */
 /** the other core hears of it once in a while, not for every single chair */
-    tellOpened(dt) { if (!this._wide || (this._wideT = (this._wideT || 0) - dt) > 0) return; this._wide = false; this._wideT = 0.6; if (this._w) this._tellMap(); }
+    tellOpened(dt) { if (!this._wide || (this._wideT = (this._wideT || 0) - dt) > 0) return; this._wide = false; this._wideT = 0.6; if (this._w) { const on = this._wOn; this._tellMap(); this._wOn = on; } }          // (it does one thing after the other: what's asked from now on goes by the new map)
     warm(players) { if (!players.length || !this._worker() || !this._wOn) return; const B = this.behaviours; this.behaviours = false; this._updateFields(players, 0.4); this.behaviours = B; }
     /** Build the fields right away (call after setMap, before spawning). */
     prime(players) { for (const f of this.F) { f.key = ''; f.t = 0; } this._priming = true; this._updateFields(players, 0); this._priming = false; this._rebuildHash(); }
@@ -829,7 +830,7 @@
           else { ix = Math.cos(this.wanA[i]); iy = Math.sin(this.wanA[i]); if (!this._clear(x[i], y[i], x[i] + ix * 18, y[i] + iy * 18)) { this.wanA[i] += (i & 1 ? 1 : -1) * step * 5; } }
         } else if (has) {
           const ring = R + 8;
-          if (pd <= CLOSE_TILES || dd < 40) {
+          if (pd <= CLOSE_TILES || dd < 40 || pd === Infinity && dd < 420 && near && this._clear(x[i], y[i], Px, Py)) {          // (no way worked out there, but in plain sight: straight at him)
             close = true; unseen = dd < 120 && !this._sees(x[i], y[i], P.x, P.y);         // near you, but with a wall or a door in between
             const th = Math.atan2(y[i] - Py, x[i] - Px);
             const tth = th + Math.max(-0.7, Math.min(0.7, wrapAngle(this.slot[i] - th)));

@@ -1,7 +1,7 @@
 {
-"v": 25,
-"date": "2026-12-26 12:01",
-"label": "No more frame drops walking through a huge city; moving lights without delay",
+"v": 26,
+"date": "2026-12-26 13:22",
+"label": "Zombies keep chasing, enemies talk to each other (English and Hungarian), heal on the move, fewer smoke bombs, speech always one size",
 "files": {
 "accessories.js": [
 "f32568ab731b11302913ed6d789b4d3f2417dd7bf7b5f202034ff19db96611a7",
@@ -36,8 +36,8 @@
 4184
 ],
 "changelog.js": [
-"b9ada0336d55cc6bdbbbc13ee835a88aa1b79c624eea24bb524a23a252c7df72",
-5969
+"151acdc4e57eed4a2799a7bcd2c9d85a9de9254ecd79223f0940318ad8d5197a",
+6649
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -212,8 +212,8 @@
 2968
 ],
 "game.js": [
-"559fa3bf8743962f5641f6223bb578a4a7381156eb6e9040ffd1163a14a13082",
-750151
+"8ab58602294577cd33d6b734af597c594383ccf626fd0d8538ab4f8745de4579",
+750811
 ],
 "glsprites.js": [
 "47ce5833c4b65514289409f68b3646e6383f875546ef27f7390876bfdef8abf9",
@@ -248,8 +248,8 @@
 11633
 ],
 "horde.js": [
-"262c168bdf5dc982b09b207391b3aa9c0fa7e89f11a9e08e67c090f4662dfde5",
-84779
+"5d0220ff3f843c6a647948a97a790a72251e2db60a1ec72d94b8615383c347ec",
+85405
 ],
 "host.js": [
 "73880bbe41448e385b82eadf4960d49b30e645885eee6f283188d3ddbadc4b9e",
@@ -280,8 +280,8 @@
 33657
 ],
 "lines.js": [
-"551917736326757a3bb82fabd0d7ff2d5ffdea525e3ecce66b94758ca8cf8203",
-49447
+"1b559c65b97dd91aaec29ca21bd1372cc4fb39f2f44aef307ba66c3ed776a41a",
+74826
 ],
 "looks.js": [
 "3f532f4603675d5df9b1bf77afa8c24693294f3b40316a6635e06ef95fb50d53",
@@ -376,16 +376,16 @@
 4385637
 ],
 "speech.js": [
-"d4ff58454cd8ae2d3f6feba35ead273b3ff2d08672b694a00ce2b5f0d094e1f1",
-16621
+"a71607c1872062c1d5a1a241b688793847fe44c27924320d52afbf9a2bc2e60b",
+17101
 ],
 "sprites.js": [
 "f6bdf4c97239305e00be71a6b2fe7f7abe71e2fa5b68ae5aa096f752f5438c30",
 4304653
 ],
 "squad.js": [
-"972489dca3ec67062e7c9972467ba5689e9e1d73e4a6190e47ca72e9f769be0b",
-150400
+"e998d645085b83a0818eea2c04b6fbe16ff8462d4c32b2ad19d08b0287541baa",
+153802
 ],
 "stains.js": [
 "65fffdfa1e93b81073d528815b71dd0b107fd273c31ad5734ca6c8c4d0adf4ab",
@@ -400,8 +400,8 @@
 80673
 ],
 "talk.js": [
-"40de03b8b26801a864c074c29a1bf59c964726c09ac167ca96dec7f4b4dfb10b",
-26142
+"ba989bb5e17cc3e2263ccb3f4e420d5bf3731231d4c2f543647eb46cc68969eb",
+27961
 ],
 "title.js": [
 "428117e4f713ccf47a415a7ffcb26980e187577ab3fecb5364f6c4728ce3576c",

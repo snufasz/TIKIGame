@@ -2,6 +2,15 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 26, date: '26 December 2026', list: [
+      'Zombies no longer give up a chase: they could lose the way for good when furniture was smashed near them',
+      'Enemies have real conversations: they come together, turn to each other and take turns, sometimes three of them',
+      'Some squads speak Hungarian. And all of them swear now',
+      'What people say is always the same size, whatever the font and however loud it is',
+      'Enemies no longer patch themselves up where you can shoot them. They do it on the move, and drop it when you turn up',
+      'Far fewer smoke bombs',
+      'Console: language <mixed, english, hungarian> sets what enemies speak',
+    ]},
     {v: 25, date: '26 December 2026', list: [
       'Frame drops while walking through a big city and moving the camera fixed: the ground is now painted ahead on another processor core',
       'Flashlights, muzzle flashes, bullets and everything else that moves and shines lights up without any delay',
