@@ -108,14 +108,14 @@
       const c = b.owner && b.owner.char, on = () => b.onHit(h); if (b.onHit && (c && this.run ? this.run(c, on) : on()) === false) { b.seen.delete(key); b.count--; }
     }
     _scan(b) {
-      const H = this.horde, R = (b.shape === 'arc' || b.shape === 'circle' ? b.r : b.len + Math.max(b.w, b.r)) + 14;
+      const H = this.horde, R = (b.shape === 'arc' || b.shape === 'circle' ? b.r : b.len + Math.max(b.w, b.r)) + (H.kindBy && H.kindBy.size ? 26 : 14);
       const team = b.owner && b.owner.char ? b.owner.char.team : b.owner && b.owner.agent !== undefined ? (b.owner.team === undefined ? 1 : b.owner.team) : null, beast = !!b.owner && b.owner.agent !== undefined;
       if (b.agents && H.count && (!beast || H.odd > 0)) {
         const n = H.query(b.x - R, b.y - R, b.x + R, b.y + R, this.buf), found = [];
         for (let k = 0; k < n; k++) {
           const i = this.buf[k]; if (!H.alive[i] || b.seen.has(H.uid[i]) || beast && H.uid[i] === b.owner.agent || team !== null && H.team && H.team[i] === team) continue;
           this.stats.checks++;
-          const t = this._touch(b, H.x[i], H.y[i], H.down && H.down[i] ? H.radius + 6 : H.radius); if (t < 0) continue;      // (lying down it's longer)
+          const t = this._touch(b, H.x[i], H.y[i], H.kind && H.kind[i] === 1 ? 17 : H.down && H.down[i] ? H.radius + 6 : H.radius); if (t < 0) continue;      // (lying down it's longer)
           if (!b.through && this.wallBetween(b.ox, b.oy, H.x[i], H.y[i])) continue;
           found.push([H.uid[i], i, t]);
         }

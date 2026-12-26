@@ -4,7 +4,7 @@
   const S = window.SPRITES, M = window.MOVE;
   // several computers, one world (sync.js). Alone, all of these say yes and do nothing
   const NET = window.Sync ? window.Sync.create() : {role: '', replay: false, on: () => false, may: () => true, mayZ: () => true, owned: () => true, who: () => null, by: (w, f) => f(), world: f => f(), zed: f => f(), hit: (w, tag, f) => f(), clawed: () => false, spot: () => null, push() {}, paint() {}, follow() {}, did() {}, tell() {}, hurt() {}, wound() {}, sever() {}, fell() {}, took() {}, step() {}, bind() {}};
-  const hpOff = (i, d) => { if (NET.role) return NET.hp(i, d); horde.hp[i] -= d; return true; };
+  const hpOff = (i, d) => { if (horde.kind[i] === 1) { d /= horde.tough[i]; if (NET.role) { if (!NET.hp(i, d)) return false; } else horde.hp[i] -= d; horde.hp[i] = Math.max(1, horde.hp[i]); kans.hurt(i, d); return true; } if (NET.role) return NET.hp(i, d); horde.hp[i] -= d; return true; };
   let VW = 480, VH = 270; const VIEW = [VW, VH];                  // how much of the world is in the picture: 480x270 at 4x is exactly 1920x1080, layout() makes it as much as fills the window
   const TILE = 16, WALL_H = 18;
   const rng = window.MAPS.rng;
@@ -487,7 +487,7 @@
     newGround();
     pl.x = MAP.spawn[0] * TILE + 8; pl.y = MAP.spawn[1] * TILE + 8; pl.vx = pl.vy = 0; pl.state = 'idle';
     cam.x = pl.x; cam.y = pl.y - 16;
-    fx.clear(); rag.clear(); horde.clear(); resetStains();
+    fx.clear(); rag.clear(); kans.clear(); horde.clear(); resetStains();
     horde.doors = doors; horde.setMap(solid, MW, MH);
     horde.prime([ME]);
     if (mode === 'horde') horde.spawn(1000, pl.x, pl.y, 260);
@@ -641,6 +641,7 @@
   }
   /** a wound where it was hit: a hole in the sprite with raw flesh, blood down the body, and it keeps bleeding */
   function woundZombie(i, hx, hy, power = 1, part = null) {
+    if (horde.kind[i] === 1) return;
     if (NET.role && !NET.replay) { if (!NET.mayZ(i)) return; NET.wound(i, hx, hy, power, part); }
     const slot = zombieStain(i); if (slot < 0) return;
     const view = M.dirOf(hx - horde.x[i], hy - horde.y[i]), m = SIL.zomb && SIL.zomb[view];
@@ -654,6 +655,7 @@
   }
   /** cut a part off: gone from the sprite in every frame, flies away as a gib, the stump pumps blood */
   function severZombie(i, part, hx, hy) {
+    if (horde.kind[i] === 1) return;
     const bit = 1 << PBIT[part];
     if (horde.miss[i] & bit || !NET.replay && !NET.mayZ(i)) return false;
     const slot = zombieStain(i); if (slot < 0) return false; if (NET.role && !NET.replay) NET.sever(i, PBIT[part]);
@@ -1684,11 +1686,11 @@
     panel: (x, y, dx, dy, len, b) => { const q = doors.ray(x, y, dx, dy, len, true); const w = works.list.length && works.ray(x, y, dx, dy, q ? q.t : len) || q; return MAP.thing && decorRay(x, y, dx, dy, w ? w.t : len, b) || w; },
     panelHit: (b, p, x, y) => NET.role ? NET.by(bullets.by[b], () => panelHit(b, p, x, y)) : panelHit(b, p, x, y),
     query: (x0, y0, x1, y1, out, b) => {
-      let n = horde.count ? horde.query(x0, y0, x1, y1, out) : 0;
+      const wide = kans.by.size ? 14 : 0; let n = horde.count ? horde.query(x0 - wide, y0 - wide, x1 + wide, y1 + wide, out) : 0;
       if (b !== undefined) for (let k = 0; k < folk.length && n < out.length; k++) { const w = folk[k]; if (w.x > x0 - 6 && w.x < x1 + 6 && w.y > y0 - 6 && w.y < y1 + 6 && shotCanHit(b, w)) out[n++] = PID + k; }
       return n;
     },
-    body: (i, b) => i >= PID ? (b !== undefined && folk[i - PID] && shotCanHit(b, folk[i - PID]) ? (w => w.down ? [w.x, w.y, 7] : [w.x, w.y - 2, 5])(folk[i - PID]) : null) : horde.alive[i] ? [horde.x[i], horde.y[i], 6.5] : null,
+    body: (i, b) => i >= PID ? (b !== undefined && folk[i - PID] && shotCanHit(b, folk[i - PID]) ? (w => w.down ? [w.x, w.y, 7] : [w.x, w.y - 2, 5])(folk[i - PID]) : null) : horde.alive[i] ? horde.aloft[i] > 0 ? null : horde.kind[i] === 1 ? [horde.x[i], horde.y[i] - 5, 16] : [horde.x[i], horde.y[i], 6.5] : null,
     hit: (b, i, x, y, dx, dy, dmg) => NET.role ? NET.by(bullets.by[b], () => bulletHit(b, i, x, y, dx, dy, dmg)) : bulletHit(b, i, x, y, dx, dy, dmg),
     wall: (b, x, y, nx, ny, kind) => bulletHitsWall(b, x, y, nx, ny, kind),
     listener: () => pl.down ? null : [pl.x, pl.y],
@@ -2229,9 +2231,16 @@
     }
     if (pl === ME) for (const w of folk) if (rival(w) && !(w.down && w.down.dead) && seeK(w.x, w.y) && Math.hypot(w.x - gun.aim[0], w.y - gun.aim[1]) < 9) gun.enemy = true;
   }
+  /** a shot goes into the Kan Tiki: his mask turns some of them, the rest is only flesh, and there's a lot of it */
+  function bulletHitsKan(b, i, x, y, dx, dy, dmg) {
+    const G = bullets.gun[b], own = bullets.owner[b] === 0, a = Math.atan2(dy, dx), head = Math.random() < 0.2 + (own ? gun.adsK * 0.12 : 0), front = kans.look(i).view !== 'u'; if (!NET.mayZ(i)) return;
+    if (head && front && Math.random() < 0.4) { fx.emit('chips', x, y, {z: 38, dir: a + 3.14, colors: ['#8c4a26', '#5a2c1c', '#e4d9b8'], count: [5, 9]}); Snd.play('woodcrack', {x, y, vol: 0.9, rate: 0.9, merge: 0.03}); hpOff(i, dmg * 0.7); }
+    else { hpOff(i, dmg * (head ? Math.min(2.2, G.head) : 1)); gore.spray(horde.x[i], horde.y[i], head ? 40 : 14 + Math.random() * 18, a, 0.8 + Math.min(1.2, dmg / 40), 0.6); fx.emit('fleshbits', horde.x[i], horde.y[i], {z: 24, dir: a}); if (dmg > 50) gore.mist(horde.x[i], horde.y[i], 24, 0.3); Snd.play('bullethitbody', {x, y, vol: 1.1, rate: 0.8, merge: 0.02}); }
+    if (own) { gun.hit = 1; gun.hitHead = head; gun.hitKill = false; }
+  }
   /** what the shot did to a zombie: where it hit, how much, knockback, wounds, death */
   function bulletHitsZombie(b, i, x, y, dx, dy, dmg) {
-    if (!horde.alive[i]) return; if (!NET.mayZ(i)) { const a = Math.atan2(dy, dx); gore.spray(horde.x[i], horde.y[i], 16, a, 0.8, 0.55); fx.emit('fleshbits', horde.x[i], horde.y[i], {z: 16, dir: a}); if (dmg > 50) gore.mist(horde.x[i], horde.y[i], 16, 0.3); Snd.play('bullethitbody', {x, y, merge: 0.02}); if (dmg > 60) Snd.play('gore', {x, y, vol: 0.6, merge: 0.1}); return; }          // (somebody else's: what it does is for him to say)
+    if (!horde.alive[i]) return; if (horde.kind[i] === 1) { bulletHitsKan(b, i, x, y, dx, dy, dmg); return; } if (!NET.mayZ(i)) { const a = Math.atan2(dy, dx); gore.spray(horde.x[i], horde.y[i], 16, a, 0.8, 0.55); fx.emit('fleshbits', horde.x[i], horde.y[i], {z: 16, dir: a}); if (dmg > 50) gore.mist(horde.x[i], horde.y[i], 16, 0.3); Snd.play('bullethitbody', {x, y, merge: 0.02}); if (dmg > 60) Snd.play('gore', {x, y, vol: 0.6, merge: 0.1}); return; }          // (somebody else's: what it does is for him to say)
     const G = bullets.gun[b], own = bullets.owner[b] === 0, knock = bullets.knock[b];
     const r = Math.random(), headP = 0.13 + (own ? gun.adsK * 0.1 : 0);
     let part = r < headP ? 'head' : r < headP + 0.52 ? 'torso' : r < headP + 0.74 ? (Math.random() < 0.5 ? 'armL' : 'armR') : (Math.random() < 0.5 ? 'legL' : 'legR');
@@ -2340,7 +2349,7 @@
   }
   /** knock zombie i down, thrown along (dx, dy). bowl = how many others it can take with it. False if it can't fall now */
   function fellZombie(i, dx, dy, power = 1, bowl = 0) {
-    if (i < 0 || !NET.replay && !NET.mayZ(i)) return false; if (!horde.alive[i] || horde.down[i] || horde.downCd[i] > 0 && !NET.replay || !opts.ragdolls || downed.size >= (NET.replay ? 400 : 60)) return false;
+    if (i < 0 || !NET.replay && !NET.mayZ(i) || horde.kind[i] === 1 || horde.aloft[i] > 0) return false; if (!horde.alive[i] || horde.down[i] || horde.downCd[i] > 0 && !NET.replay || !opts.ragdolls || downed.size >= (NET.replay ? 400 : 60)) return false;
     if (horde.arm[i]) { if (!NET.replay && tikiSoak(i, 'torso') && Math.random() < 0.5) return false; tikiStrip(i); }        // plates keep it on its feet, half the time
     const x = horde.x[i], y = horde.y[i], uid = horde.uid[i];
     horde._dropAttack(i); horde.shv[i] = 0; horde.slamT[i] = 0; horde.down[i] = 1;
@@ -2724,6 +2733,8 @@
   // ---------------------------------------------------------------- building (build.js): the hammer, the plan that follows your mouse, and what traps do to people and to the dead
   const BD = window.Build; let lastBuilt = null; const hammerIn = it => !!it && !!window.Inv.def(it).build; let plan = null;      // plan: {key, up, a, turned}: what you're about to put down
   const uid2i = uid => hb._index(uid), DART = Object.assign({}, GN.DEFS.nailgun, {key: 'dart', name: 'Dart', damage: 13, range: 130, falloff: [90, 0.7], loud: 60, quiet: true});
+  /** the Kan Tiki (kan.js): what he needs from the world */
+  const kans = new window.Kans(KANW()); horde.kindBy = kans.kinds; horde.giant = (i, dt, players) => kans.think(i, dt, players);
   const works = new BD.Works({
     at, doors, get folk() { return folk; }, open: open2, get me() { return pl; }, get mw() { return MW; }, get horde() { return horde; }, light: {add: o => light.add(o), remove: id => light.remove(id)}, index: uid2i, make: k => window.Inv.make(k), hammer: w => w.brain || hammerIn(w.inv.hand),
     changed: q => doors.hooks.changed(q), snd: (k, o) => Snd.play(k, o), fx: (n, x, y, o) => fx.emit(n, x, y, o), burning: (x, y) => boom.fires.length > 0 && !!boom.burning(x, y),
@@ -2756,6 +2767,53 @@
     /** an alarm went off: whoever put it there looks that way */
     rang: (p, v) => { if (brains && brains.rang) brains.rang(p, v); },
   });
+  function KANW() {
+    const V = () => works.C, grit = (x, y) => groundDust(x, y) || ['#e8d5a0', '#cdb37a', '#a98e58', '#8c7446'], wood = p => { const f = CF.furniture(p); return !f || !f.metal; }, who = v => v.w ? v : v;
+    const near = (x, y, r) => { const L = []; for (const p of works.list) if (!p.D.flat && (p.low || p.B) && Math.abs(p.cx - x) < r + 12 && Math.abs(p.cy - y) < r + 10) L.push(p); return L; };
+    return {
+      horde, doors, get folk() { return folk; }, index: (uid, h) => hb._index(uid, h), open: (x, y, a, b) => open2(x, y, a, b), mine: v => works.C.mine(v),
+      hurt: (v, o) => V().hurt(who(v), o), fell: (v, dx, dy, p) => V().fell(v, dx, dy, p), bleed: (v, k) => V().bleed(v, k), snd: (k, o) => Snd.play(k, o),
+      tell: m => { if (NET.role === 'server' || NET.role === 'client' && m[1] === 'got') NET.tell('kn', m); },
+      guards: (w, x, y) => { if (w._ === undefined && w !== ME && NET.role === 'client') return false; let g = false; as(w, () => { if (pl.down) return; const dx = pl.x - x, dy = pl.y - y, l = Math.hypot(dx, dy) || 1; g = !!melee.guard({dx: dx / l, dy: dy / l, x: pl.x, y: pl.y, kind: 'char', ent: pl}, true); }); return g; },
+      held: w => as(w, () => { cancelUse(); if (gun.act) cancelGunAct(); gun.trig = false; pl.vx = pl.vy = 0; }),
+      wallAhead: (x, y, dx, dy, len) => { const W = GN.castWall(x, y, dx, dy, len, TILE, wallAt); return W ? W.t : len; },
+      lumpNear: (x, y, r) => { let b = null, bd = r; decorNear(x, y, r + 10, e => { if (e.gone || !e.B || !e.p || e.p.wall || e.p.hang || e.p.small || e.p.w > 40 || e.p.h > 46 || e.p.w < 11 || !madeOf(e)) return; const d = Math.hypot(e.x - x, e.y - y); if (d < bd) { bd = d; b = e; } }); return b; },
+      lift: n => { const e = MAP.decor && MAP.decor[n]; if (!e || !e.p) return null; if (NET.role !== 'client') furnGone(e, 'lift'); Snd.play(wood(e.p) ? 'woodcrack' : 'clankbig', {x: e.x, y: e.y, vol: 1.1, rate: 0.8}); return e.p; },
+      crumble: (p, x, y) => { const w = wood(p); Snd.play(w ? 'woodbreak' : 'clankbig', {x, y, vol: 1.3, rate: 0.85}); for (let k = 0; k < 3; k++) fx.emit('chips', x, y, {z: 10, dir: Math.random() * 6.283, colors: w ? ['#8a5a30', '#b98348', '#5e3a1c'] : ['#8f989e', '#5d666c', '#c3ccd1'], count: [10, 16]}); },
+      smashDoor: (d, x, y, dx, dy) => { if (d.D) { works.hurt(d, 500, {x: d.cx, y: d.cy, dx, dy, by: 'zombie'}); return; } doors.strike(d, {by: 'zombie', kind: 2, dmg: 1e4, dx, dy, x: d.cx, y: d.cy, power: 1.6}); if (d.shut) doors.strike(d, {by: 'zombie', kind: 2, dmg: 1e4, dx, dy, x: d.cx, y: d.cy, power: 1.6}); },
+      smashAhead: (x, y, r, dmg) => { let n = 0; for (const p of near(x, y, r)) { works.hurt(p, dmg * 1.4, {x: p.cx, y: p.cy, dx: p.cx - x, dy: p.cy - y, by: 'zombie'}); n++; } const L = []; decorNear(x, y, r + 24, e => { if (e.gone || !e.B) return; const ex = Math.max(e.B[0] - x, 0, x - e.B[2]), ey = Math.max(e.B[1] - y, 0, y - e.B[3]); if (Math.hypot(ex, ey) < r) L.push(e); }); for (const e of L) if (madeOf(e)) { hurtDecor(e, dmg); n++; } return n; },
+      rattle: (x, y, r) => { for (const w of doors.windows) if (w.glass) { const wx = w.tx * TILE + 8, wy = w.ty * TILE + 8, e = Math.hypot(wx - x, wy - y); if (e < r) later(e / 900, () => breakGlass(w, wx, wy, (wx - x) / e, (wy - y) / e)); } },
+      call: (id, x, y, r) => { const c = horde.calls.get(id) || {}; c.x = x; c.y = y; c.till = horde.time + 7; horde.calls.set(id, c); const i = hb._index(id.uid); if (i < 0) return; for (let j = 0; j < horde.count; j++) if (horde.alive[j] && !horde.kind[j] && horde.team[j] === horde.team[i] && Math.hypot(horde.x[j] - horde.x[i], horde.y[j] - horde.y[i]) < r) horde.callT[j] = 6; },
+      shakeAt: (x, y, k, r) => { const n = near01(x, y, r); if (n > 0) cam.trauma = Math.min(0.92, cam.trauma + k * n); },
+      dust: (x, y, n) => fx.emit('impactdust', x, y, {z: 2, dir: Math.random() * 6.283, count: [n, n + 4], colors: grit(x, y)}), grit: (x, y) => fx.emit('skid', x, y, {z: 1, count: [1, 3], dir: -1.57, colors: grit(x, y)}),
+      ring: (x, y, r) => slashes.push({kind: 'ring', x, y: y + 13, t: 0, life: 0.34, r, flat: true, col: '#e9e2cf'}), spit: (x, y, a, z) => { fx.emit('ember', x, y, {z, count: [1, 3]}); fx.emit('fleshbits', x, y, {z, dir: a}); }, swipe: (x, y, a) => slashes.push({kind: 'claw', x, y, a, t: 0, life: 0.2, flip: 1}),
+      crash: (x, y, r, p) => {
+        slashes.push({kind: 'crack', x, y, t: 0, life: 1.1, seed: Math.random() * 6.28}, {kind: 'ring', x, y, t: 0, life: 0.32, r, flat: true, col: '#e9e2cf'}); const n = Math.round(12 + 24 * p), col = grit(x, y);
+        for (let k = 0; k < n; k++) { const a = k / n * 6.283, q = r * (0.3 + 0.35 * Math.random()); fx.emit('impactdust', x + Math.cos(a) * q, y + Math.sin(a) * q * 0.7, {z: 2, dir: a, count: [5, 9], colors: col}); fx.emit('skid', x + Math.cos(a) * q * 0.6, y + Math.sin(a) * q * 0.45, {count: [2, 4], dir: a, colors: col}); } fx.emit('debris', x, y, {count: [Math.round(8 + 12 * p), Math.round(12 + 18 * p)]});
+        Snd.play('explosionsmall', {x, y, vol: 0.7 + 0.8 * p, rate: 0.62}); Snd.play('blockbreak', {x, y, vol: 1 + 0.6 * p, rate: 0.6}); Snd.play('boomsub', {x, y, vol: 0.9 + p, rate: 0.9}); Snd.play('boomdirt', {x, y, vol: 0.8, delay: 0.18}); const near = near01(x, y, 420); cam.trauma = Math.min(1, cam.trauma + (0.35 + 0.65 * p) * near);
+      },
+      hitWall: (x, y) => { Snd.play('wallslam', {x, y, vol: 1.6, rate: 0.7}); Snd.play('blockbreak', {x, y, vol: 1.4, rate: 0.75}); for (let k = 0; k < 4; k++) fx.emit('impactdust', x + (Math.random() - 0.5) * 16, y, {z: 6 + k * 6, dir: Math.random() * 6.283, count: [5, 9]}); fx.emit('debris', x, y, {count: [8, 14]}); cam.trauma = Math.min(1, cam.trauma + 0.6 * near01(x, y, 300)); },
+      gush: (x, y) => { gore.pool(x, y, 2.2, 1.4); for (let k = 0; k < 5; k++) gore.spray(x + (Math.random() - 0.5) * 20, y, 10, Math.random() * 6.283, 1, 1.4); },
+      /** (only where he's run) that was him: what he had on him is left lying there */
+      dies: i => { const x = horde.x[i], y = horde.y[i], had = horde.onDeath; horde.onDeath = null; const L = []; try { horde.killOne(i, L, true); } finally { horde.onDeath = had; } if (NET.role !== 'client') NET.world(() => { for (const [k, n] of [['maskshard', 12], ['maskshard', 8], ['bones', 10], ['leather', 4], ['steelplate', 1], ['morphine', 1], ['ammo556', 40], ['shells12', 12], ['grenade', 2]]) if (window.Inv.DEFS[k]) { const a = Math.random() * 6.283; spawnItem(window.Inv.make(k, Math.min(n, window.Inv.DEFS[k].stack || 1)), x, y, {z: 12, vx: Math.cos(a) * 60, vy: Math.sin(a) * 44, vz: 110, va: 8}); } }); },
+    };
+  }
+  /** a special one, as told by the server */
+  const kindIn = (uid, kind) => { kans.kinds.set(uid, kind); const i = hb._index(uid); if (i >= 0 && !horde.kind[i]) { horde.kind[i] = kind; if (kind === 1) kans.make(i); } };
+  // ---- how he's drawn: his pictures go into the atlas one by one, when they're first needed
+  const KANA = window.KANART, KANIMG = KANA ? (() => { const i = new Image(); i.src = KANA.img; return i; })() : null; let kanCv = null;
+  function kanSlot(key, a, flip) {
+    let q = AT.kan.by.get(key); if (!q) { const S1 = AT.kan; q = S1.L.find(e => !e.key); if (!q) { q = S1.L.reduce((m, e) => e.used < m.used ? e : m); S1.by.delete(q.key); } q.key = key; S1.by.set(key, q); kanCv = kanCv || document.createElement('canvas'); kanCv.width = S1.w; kanCv.height = S1.h; const g = kanCv.getContext('2d'); g.save(); if (flip) { g.translate(a[2], 0); g.scale(-1, 1); } g.drawImage(KANIMG, a[0], a[1], a[2], a[3], 0, 0, a[2], a[3]); g.restore(); glr.updateAtlas(q.x, q.y, kanCv); }
+    q.used = ++slotT; return q;
+  }
+  const kanPic = q => { const F = KANA.at[q.hurt + q.view][q.anim]; return F[Math.min(F.length - 1, q.f)]; };
+  /** his picture at (x, y): put(u or image, ...) */
+  function drawKanGL(r, q, x, y, cxf, cyf, d, L) { if (!KANIMG || !KANIMG.complete || !AT.kan) return; const a = kanPic(q), s = kanSlot(q.hurt + q.view + q.anim + q.f + (q.flip ? 'f' : ''), a, q.flip), k = q.tint || 1; r.sprite(x + (q.flip ? -a[4] - a[2] : a[4]) - cxf, y + a[5] - cyf, a[2], a[3], s.x, s.y, d, null, k === 1 ? L : (L || [1, 1, 1]).map(v => v * k)); }
+  function drawKanCell(g, q, x, y, camX, camY) { if (!KANIMG || !KANIMG.complete) return; const a = kanPic(q), X = Math.round(x + (q.flip ? -a[4] - a[2] : a[4]) - camX), Y = Math.round(y + a[5] - camY); if (q.flip) { g.save(); g.translate(X + a[2], Y); g.scale(-1, 1); g.drawImage(KANIMG, a[0], a[1], a[2], a[3], 0, 0, a[2], a[3]); g.restore(); } else g.drawImage(KANIMG, a[0], a[1], a[2], a[3], X, Y, a[2], a[3]); }
+  const kanCorpse = c => ({hurt: 2, view: c.view, flip: c.flip, anim: 'die', f: 8});
+  /** furniture he holds up or has thrown: cb(picture, x, y (its middle), foot) */
+  function kanThings(cb) { for (const k of kans.by.values()) if (k.got && k.got.k) cb(k.got.k, k.x, k.y - 8 - (k.got.z || 0) - k.got.k.h / 3, k.y + 1); for (const f of kans.air) if (f.k) { const T = [f.k, picTurned(f.k, 1), f.k, picTurned(f.k, 3)]; cb(T[Math.floor(f.t * 11) & 3] || f.k, f.x, f.y - f.z, f.y + 1); } }
+  const picTurned = (p, r) => { const k = p.k.split('@')[0]; return PROPK()[k + '@' + r] || p; };
   // ---- with others in the world: whoever puts something up, breaks it or steps into it does so at once, and the others are told the same (sync.js). What it holds comes out on the server
   const workState = p => ({h: Math.round(p.hp * 10) / 10, s: p.st, f: p.left, b: p.bomb || 0, e: p.bombEnd || 0, z: p.wait > 0 ? Math.round(p.wait * 10) / 10 : 0, q: p.lit > 0 ? p.lit : 0, ...(p.veil !== undefined ? {v: p.veil} : 0), ...(p.st === 'on' && p.howl ? {o: Math.round(p.howl)} : 0)}), workOut = p => ({i: p.id, k: p.k, x: p.x, y: p.y, u: p.up ? 1 : 0, tx: p.tx, ty: p.ty, a: p.a, l: p.lift, w: p.win ? [p.win.tx, p.win.ty] : 0, d: p.door ? doorKey(p.door) : 0, sd: p.side || 0, ...(p.map ? {m: 1} : 0), ...workState(p)});
   function workSet(p, q) { p.hp = q.h; p.st = q.s; if (q.f !== undefined) p.left = q.f; p.bomb = q.b || null; if (q.v !== undefined) p.veil = q.v; if (q.o) p.howl = q.o; p.bombEnd = q.e; p.wait = q.z; if (q.q && !(p.lit > 0)) works._boomNow(p, q.q); if (q.s === 'set') works.letGo(p); works.ver++; }
@@ -2967,7 +3025,7 @@
       x = Math.round(x - camX); y = Math.round(y - camY); if (heat) { if (down) { const w = warmDown(who); if (w) g.drawImage(w.c, w.x - camX, w.y - camY); } else if (c) g.drawImage(c, x - Math.round(S.w / 2), y - S.foot); return; }
       if (v < 9) return; const col = q === 2 ? '#ff7a4a' : '#ffd24a', d = Math.round(Math.hypot(x + camX - pl.x, y + camY - pl.y) / TILE); bracket(g, x - 11, y - (down ? 12 : 35), x + 10, y + 3, col); if (d > 2) tiny(g, d + 'm', x + 13, y - (down ? 12 : 35), col);
     };
-    if (horde.count) { const n = horde.query(camX - 16, camY - 6, camX + VW + 18, camY + VH + 42, zbuf2); for (let k = 0, m = 0; k < n; k++) { const i = zbuf2[k]; if (!horde.alive[i]) continue; const down = !!horde.down[i]; if (!heat && ++m > 40) break; put(1, horde.x[i], horde.y[i], down, heat && !down ? shapeOf('heat', 'z' + horde.variant[i], ZOMB[horde.variant[i]], agentCol(i, performance.now() / 1000), horde.face[i]) : null, Math.hypot(horde.vx[i], horde.vy[i]), i); } }
+    if (horde.count) { const n = horde.query(camX - 16, camY - 6, camX + VW + 18, camY + VH + 42, zbuf2); for (let k = 0, m = 0; k < n; k++) { const i = zbuf2[k]; if (!horde.alive[i] || horde.kind[i] === 1 && heat) continue; const down = !!horde.down[i]; if (!heat && ++m > 40) break; put(1, horde.x[i], horde.y[i], down, heat && !down ? shapeOf('heat', 'z' + horde.variant[i], ZOMB[horde.variant[i]], agentCol(i, performance.now() / 1000), horde.face[i]) : null, Math.hypot(horde.vx[i], horde.vy[i]), i); } }
     for (const w of folk) { if (w.x < camX - 20 || w.x > camX + VW + 20 || w.y < camY - 10 || w.y > camY + VH + 44 || w.down && w.down.dead && w.down.t > 60) continue; if (!heat && w === ME) continue; let c = null; if (heat && !w.down) as(w, () => { c = shapeOf('heat', 'p' + plSheetN, plSheet || SURV, S.seq[pl.anim][0] + pl.frame, pl.face); }); put(2, w.x, w.y, !!w.down, c, Math.hypot(w.vx, w.vy), w); }
     if (heat) for (const f of boom.fires) { g.fillStyle = 'rgba(255,170,60,.5)'; g.beginPath(); g.ellipse(f.x - camX, f.y - camY - 3, 26, 16, 0, 0, 7); g.fill(); }
   }
@@ -3274,6 +3332,7 @@
     L.sort((a, b) => a[0] - b[0]); let torn = 0, bits = 0, fell = 0;
     for (const [d, uid] of L) {
       const i = hb._index(uid); if (i < 0 || !horde.alive[i]) continue; const f = force(K, d), zx = horde.x[i], zy = horde.y[i], a = d > 1 ? Math.atan2(zy - y, zx - x) : Math.random() * 6.283, nx = Math.cos(a), ny = Math.sin(a), soak = horde.arm[i] ? tikiSoak(i, 'torso') * 0.018 : 0, dmg = K.dmg * f * (0.85 + Math.random() * 0.3) * (1 - soak); if (soak) tikiStrip(i);
+      if (horde.kind[i] === 1) { hpOff(i, dmg * 1.15); gore.spray(zx, zy, 20, a, 1, 1); continue; }
       if (horde.hp[i] - dmg <= 0) {
         if (opts.ragdolls && f > 0.93 && torn < 4) { torn++; tearApart(i, x, y, P); continue; }
         // an arm, a leg or two go flying; the rest follows
@@ -3289,6 +3348,7 @@
   }
   const boomBuf = new Int32Array(1400);
   function tearApart(i, x, y, P) {
+    if (horde.kind[i] === 1) return;
     deadBuf.length = 0; horde.killOne(i, deadBuf, true); pl.life.kills++; if (NET.role) for (const d of deadBuf) NET.tell('ta', Math.round(d.x), Math.round(d.y), d.variant, d.miss, Math.round(x), Math.round(y), P); inPieces(deadBuf, x, y, P);
   }
   function inPieces(L, x, y, P) {
@@ -4583,7 +4643,7 @@
     if (now > marked.t) {
       marked.t = now + 90; marked.L.length = 0; const a = Math.atan2(gun.aim[1] - pl.y, gun.aim[0] - pl.x), c = Math.cos(a), s = Math.sin(a), cc = Math.cos(M.cone);
       const sees = (x, y) => { const dx = x - pl.x, dy = y - pl.y, d = Math.hypot(dx, dy); return d < M.R && d > 4 && (dx * c + dy * s) / d > cc && open2(pl.x, pl.y, x, y) && (heat || !(boom.clouds.length && boom.hidden(x, y - 6)) && (lightMode === 'day' || litAt(x, y) > 0.16)); };
-      if (horde.count) { const n = horde.query(camX - 10, camY - 4, camX + VW + 12, camY + VH + 40, zbuf); for (let k = 0; k < n && marked.L.length < 70; k++) { const i = zbuf[k]; if (horde.alive[i] && sees(horde.x[i], horde.y[i])) marked.L.push(i); } }
+      if (horde.count) { const n = horde.query(camX - 10, camY - 4, camX + VW + 12, camY + VH + 40, zbuf); for (let k = 0; k < n && marked.L.length < 70; k++) { const i = zbuf[k]; if (horde.alive[i] && horde.kind[i] !== 1 && sees(horde.x[i], horde.y[i])) marked.L.push(i); } }
       for (const w of folk) if (w !== pl && !(w.down && w.down.dead) && (heat || rival(w)) && sees(w.x, w.y)) marked.L.push(w);
     }
     if (!marked.L.length) return; const K = Math.min(1, (gun.adsK - 0.35) / 0.5);
@@ -5303,7 +5363,7 @@
     const prx = Math.round(pl.x * RP) / RP, pry = Math.round(pl.y * RP) / RP;
     const left = prx + Math.round((cam.x - VW / 2 - pl.x + gun.camKick[0] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 6) * FX) / FX;
     cam.left = left; const top = cam.top = pry + Math.round((cam.y - VH / 2 - pl.y + gun.camKick[1] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 5) * FX) / FX;
-    plDraw.x = prx; plDraw.y = pry + pl.limpY;
+    plDraw.x = prx; plDraw.y = pry + pl.limpY - (pl.aloft || 0);
     const seen = !(pl.safeT > 0 && Math.floor(pl.safeT * 11) % 3 === 0);     // just respawned: blinking, nothing can touch you yet
     const ox = Math.floor(left), oy = Math.floor(top), camX = ox - 1, camY = oy - 1; camSeen[0] = camX; camSeen[1] = camY;
     const gleft = Math.floor(left * PX + 1e-6) / PX, gtop = Math.floor(top * PX + 1e-6) / PX, cxf = gleft - 1, cyf = gtop - 1;
@@ -5394,7 +5454,9 @@
       // in the dark a shadow fades with the light it would be cast by
       const shA = (x, y) => { if (!lit) return 1; const s = light.sample(x, y); return Math.min(1, (s[0] + s[1] + s[2]) * 0.4); };
       if (!pl.down) { r.shadow(plDraw.x - cxf - 9, plDraw.y - cyf - 3, 18, 6, AT.shadow, AY, shA(pl.x, pl.y)); drawDirRing(r, cxf, cyf); }
-      for (let k = 0; k < nAg; k++) { const i = qBuf[k]; if (horde.alive[i]) r.shadow(horde.x[i] - cxf - 9, horde.y[i] - cyf - 3, 18, 6, AT.shadow, AY, shA(horde.x[i], horde.y[i])); }
+      for (let k = 0; k < nAg; k++) { const i = qBuf[k]; if (horde.alive[i]) { if (horde.kind[i] === 1) r.shadow(horde.x[i] - cxf - 23, horde.y[i] - cyf - 8, 46, 15, AT.shadow, AY, shA(horde.x[i], horde.y[i])); else r.shadow(horde.x[i] - cxf - 9, horde.y[i] - cyf - 3, 18, 6, AT.shadow, AY, shA(horde.x[i], horde.y[i])); } }
+      for (const c of kans.dead) if (c.x > camX - 60 && c.x < camX + CW + 60 && c.y > camY - 60 && c.y < camY + CH + 60 && seeK(c.x, c.y)) drawKanGL(r, kanCorpse(c), c.x, c.y, cxf, cyf, dep(c.y - 6 - cyf), LT(c.x, c.y - 2));
+      if (AT.props) { kanThings((p, x, y, foot) => r.sprite(Math.round(x - p.w / 2) - cxf, Math.round(y - p.h / 2) - cyf, p.w, p.h, AT.props[0] + p.x, AT.props[1] + p.y, dep(foot - cyf), null, LT(x, foot))); for (const f of kans.air) r.shadow(f.x - cxf - 11, f.y - cyf - 4, 22, 8, AT.shadow, AY, 0.8); }
       drawDoorsGL(r, cxf, cyf, dep, lit || hideOn, WL, LTd, camX, camY); drawWorksGL(r, cxf, cyf, dep, LTd, camX, camY, shA);
       if (AT.props) seenDecor(camX, camY, e => { const sk = hideOn ? seeThing(e) : 1; if (!sk) return; const L = hideOn ? shaded(LT0(e.x, e.y + 3), sk) : LT(e.x, e.y + 3), d = dep(e.sort - cyf); if (e.sign) { const q = SIGNS.at[e.t]; r.sprite(Math.round(e.x - q[2] / 2) - cxf, e.y - e.up - q[3] - cyf, q[2], q[3], AT.signs[0] + q[0], AT.signs[1] + q[1], d, null, L); return; } const p = e.p; r.sprite(Math.round(e.x - p.w / 2) - cxf, Math.round(e.y - e.up) - p.h + 1 - cyf, p.w, p.h, AT.props[0] + p.x, AT.props[1] + p.y, d, null, e.out ? shaded(L, 0.5) : L); });
       for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) {
@@ -5416,7 +5478,7 @@
         r.sprite(bx - 4, by - 29, 9, 30, AT.torch, AY, dep(by), null, LT(bx + cxf, by + cyf + 2));
       }
       const person = () => {
-      const mine = pl === ME; if (!mine) { plDraw.x = pl.x; plDraw.y = pl.y + pl.limpY; if (!pl.down) r.shadow(pl.x - cxf - 9, pl.y - cyf - 3, 18, 6, AT.shadow, AY, shA(pl.x, pl.y)); }
+      const mine = pl === ME; if (!mine) { plDraw.x = pl.x; plDraw.y = pl.y + pl.limpY - (pl.aloft || 0); if (!pl.down) r.shadow(pl.x - cxf - 9, pl.y - cyf - 3, 18, 6, AT.shadow, AY, shA(pl.x, pl.y)); }
       if (!pl.down && (seen || !mine)) {
         const LY = mine ? AT.plY : lookCell(seq[pl.anim][0] + pl.frame); if (LY === -1) return;
         const col = seq[pl.anim][0] + pl.frame, x = plDraw.x - cxf - S.w / 2, y = plDraw.y - cyf - S.foot, d = dep(pl.y - cyf);
@@ -5457,7 +5519,7 @@
       }
       };
       person(); for (const w of folk) if (w !== ME) { if (w.x > camX - 40 && w.x < camX + CW + 40 && w.y > camY - 20 && w.y < camY + CH + 60 && seeK(w.x, w.y) > 0) try { as(w, person); } catch (e) { NET.lastError = 'drawing ' + w.name + ': ' + (e && e.stack || e); } else w._.lgs = null; }
-      plDraw.x = prx; plDraw.y = pry + pl.limpY;
+      plDraw.x = prx; plDraw.y = pry + pl.limpY - (pl.aloft || 0);
       const gb = S.items.gbox;
       for (const e of items) {
         if (e.x < camX - 24 || e.x > camX + CW + 24 || e.y < camY - 24 || e.y > camY + CH + 48 || !seeK(e.x, e.y, 3)) continue;
@@ -5466,8 +5528,9 @@
         if (gb[o + 2] > gb[o]) r.sprite(e.x - cxf - GC / 2 + gb[o], e.y - e.z - cyf - GC / 2 - 1 + gb[o + 1], gb[o + 2] - gb[o], gb[o + 3] - gb[o + 1], ai * GC + gb[o] + itemU(row), itemV(row) + gb[o + 1], dep(e.y - cyf) + 0.0005, null, LT(e.x, e.y));
       }
       for (let k = 0; k < nAg; k++) {
-        const i = qBuf[k], col = agentCol(i, time), f = horde.face[i];
-        const x = horde.x[i] - cxf - S.w / 2 + jolt(i), y = horde.y[i] - cyf - S.foot;
+        const i = qBuf[k]; if (horde.kind[i] === 1) { drawKanGL(r, kans.look(i), horde.x[i], horde.y[i], cxf, cyf, dep(horde.y[i] - cyf), LT(horde.x[i], horde.y[i] - 2)); continue; }
+        const col = agentCol(i, time), f = horde.face[i];
+        const x = horde.x[i] - cxf - S.w / 2 + jolt(i), y = horde.y[i] - cyf - S.foot - horde.aloft[i];
         const d = dep(horde.y[i] - cyf) + (horde.alive[i] ? 0 : 0.012);
         let st = null; const zs = horde.stain[i];
         const ty = horde.arm[i] ? tikiSlot(i) : -1, zy = ty >= 0 ? ty : AT.zombieY[horde.variant[i]];
@@ -5514,7 +5577,8 @@
         g.drawImage(RING, u, v, S.ring.w, S.ring.h, Math.round(pl.x - camX - S.ring.w / 2), Math.round(pl.y - camY - S.ring.h / 2), S.ring.w, S.ring.h);
         g.globalAlpha = 1;
       }
-      for (let k = 0; k < nAg; k++) { const i = qBuf[k]; if (horde.alive[i]) g.drawImage(SH_P, Math.round(horde.x[i] - camX - 9), Math.round(horde.y[i] - camY - 3)); }
+      for (let k = 0; k < nAg; k++) { const i = qBuf[k]; if (horde.alive[i]) { if (horde.kind[i] === 1) g.drawImage(SH_P, Math.round(horde.x[i] - camX - 23), Math.round(horde.y[i] - camY - 8), 46, 15); else g.drawImage(SH_P, Math.round(horde.x[i] - camX - 9), Math.round(horde.y[i] - camY - 3)); } }
+      for (const c of kans.dead) drawKanCell(g, kanCorpse(c), c.x, c.y, camX, camY);
       boom.drawLow(g, camX, camY); fx.draw(g, camX, camY, 'low'); if (lit) fx.draw(g, camX, camY, 'high', false);
       let n = 0;
       for (let ty = ty0; ty <= ty1; ty++) for (let tx = tx0; tx <= tx1; tx++) if (fixedAt(tx, ty)) keyBuf[n++] = Math.floor((ty + 1) * TILE * 8) * SHIFT + ID_WALL + ty * MW + tx;
@@ -5569,7 +5633,7 @@
       for (let k = 0; k < n; k++) {
         const id = list[k] % SHIFT;
         if (id >= ID_DOOR) { const q = doorCells[id - ID_DOOR]; if (q[1] === 'gun') { if (typeof q[0].lateGun === 'function') q[0].lateGun(); } else if (q[1] === 'work') drawWorkCell(g, q[0], camX, camY); else if (q[1] === 'decor') { const e = q[0], p = e.p; if (e.sign) { if (!SIGNS) SIGNS = CT.signSheet((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }); const a = SIGNS.at[e.t]; g.drawImage(SIGNS.canvas, a[0], a[1], a[2], a[3], Math.round(e.x - a[2] / 2 - camX), Math.round(e.y - e.up - a[3] - camY), a[2], a[3]); } else g.drawImage(PROPG, p.x, p.y, p.w, p.h, Math.round(e.x - p.w / 2) - camX, Math.round(e.y - e.up) - p.h + 1 - camY, p.w, p.h); } else drawDoorCell(g, q, camX, camY); }
-        else if (id >= ID_MATE) { as(folk[id - ID_MATE], () => { plDraw.x = pl.x; plDraw.y = pl.y + pl.limpY; if (!pl.down) g.drawImage(SH_P, Math.round(pl.x - camX - 9), Math.round(pl.y - camY - 3)); personCanvas(); }); plDraw.x = prx; plDraw.y = pry + pl.limpY;
+        else if (id >= ID_MATE) { as(folk[id - ID_MATE], () => { plDraw.x = pl.x; plDraw.y = pl.y + pl.limpY - (pl.aloft || 0); if (!pl.down) g.drawImage(SH_P, Math.round(pl.x - camX - 9), Math.round(pl.y - camY - 3)); personCanvas(); }); plDraw.x = prx; plDraw.y = pry + pl.limpY - (pl.aloft || 0);
         } else if (id >= ID_GIB) {
           const gbt = gore.gibs[id - ID_GIB], ai = Math.floor(gbt.a) % S.parts.angles;
           const src = gbt.src === 1 ? pPartsCanvas : PARTS, v = gbt.src === 1 ? gbt.part * PC : (gbt.variant * NPARTS + gbt.part) * PC;
@@ -5604,8 +5668,8 @@
           if (!wallAt(tx - 1, ty)) { g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x, y - WALL_H, 1, TILE); }
           if (!wallAt(tx + 1, ty)) { g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(x + TILE - 1, y - WALL_H, 1, TILE + WALL_H); }
         } else {
-          const i = id, col = agentCol(i, time);
-          const x = Math.round(horde.x[i] - camX - S.w / 2 + jolt(i)), y = Math.round(horde.y[i] - camY - S.foot);
+          const i = id; if (horde.kind[i] === 1) { drawKanCell(g, kans.look(i), horde.x[i], horde.y[i], camX, camY); continue; } const col = agentCol(i, time);
+          const x = Math.round(horde.x[i] - camX - S.w / 2 + jolt(i)), y = Math.round(horde.y[i] - camY - S.foot - horde.aloft[i]);
           const zk = horde.arm[i] ? tikiArmour(i) : null, zim = zk && tikiSheet(zk, i) || ZOMB[horde.variant[i]];
           if (horde.stain[i] >= 0) drawStained(g, [zim], ZUV, col, horde.face[i], x, y, horde.stain[i]);
           else drawFrame(g, zim, col, horde.face[i], x, y);
@@ -5760,7 +5824,7 @@
     { const per = Math.floor(c.width / (PC * S.parts.angles)); AT.bits = []; for (let k = 0; k < per * 2; k++) AT.bits.push({x: (k % per) * PC * S.parts.angles, y: AT.bitsY + Math.floor(k / per) * PC * NPARTS, who: null, ver: '', used: 0}); AT.looksY = AT.bitsY + 2 * PC * NPARTS; }
     AT.work = null; if (workArt()) { AT.work = [0, AT.looksY]; AT.looksY += WART.canvas.height + 2; }
     AT.props = AT.signs = null; AT.skinY = 0; if (CT && PROPG && PROPG.complete && PROPG.naturalWidth) { AT.props = [140, AT.looksY]; if (!SIGNS) SIGNS = CT.signSheet((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }); AT.skinY = AT.looksY; AT.signs = [PROPG.naturalWidth + 144, AT.looksY]; AT.looksY += Math.max(PROPG.naturalHeight, (WALL_H + 1) * 15, SIGNS.canvas.height) + 2; }
-AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) - AT.looksY) / S.h))); AT.cols = []; c.height = AT.looksY + AT.lookRows * S.h;
+AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) - AT.looksY - 118) / S.h))); AT.cols = []; const kanY = AT.looksY + AT.lookRows * S.h; c.height = kanY + 118; AT.kan = {w: 98, h: 118, by: new Map(), L: Array.from({length: Math.floor(c.width / 98)}, (q, k) => ({x: k * 98, y: kanY, key: '', used: 0}))};
     // zombies in armour sit beside the plain ones, in the empty right half of their rows (with a second copy of their UV map beside the first)
     AT.tikiX = 2048; AT.tikis = c.width >= AT.tikiX + S.w * Z_COLS && S.w * Z_COLS <= AT.tikiX ? S.zombies.map((z, v) => zy0 + SH4 * v).concat([0, 1, 2].map(k => AT.partsY + k * SH4).filter(y => y + SH4 <= AT.ringY), AT.ppY).map(y => ({y, ver: '', used: 0, f: -1})) : [];
     const g = c.getContext('2d');
@@ -6106,7 +6170,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     goOff(k, x, y) { const n = lives.findIndex(e => e.live.by === pl && e.live.kind === k); if (n >= 0) { const e = lives[n]; lives.splice(n, 1); removeItem(e, true); } const who = pl; later(0, () => NET.world(() => blast(x, y, BM.K[k], k, who))); },
     lob(q) { const K = BM.K[q[1]], e = spawnItem(window.Inv.make(q[0]), q[2], q[3], {z: 14, vx: q[4], vy: q[5], vz: q[6]}); e.live = {kind: q[1], K, t: 0, fuse: 0, by: pl, pvx: e.vx, pvy: e.vy, snd: 0, trail: true}; lives.push(e); const G = gunOf(pl.inv.hand); gun.flashSeed = (Math.random() * 1e9) | 0; gun.flashA = q[7] / 1000; gun.flashT = FLASH_T; gun.kick = 3; if (G) gunSnd(G.snd.fire); },
     said: (w, b, s, l) => { if (voice) voice.said(w, b, s, l); }, noise(w, loud) { const r = 70 + 620 * loud * loud; if (w.hid || w.lugged) return; const call = (x, y, k) => { if (horde.count) horde.call(w, x, y, k); for (const q of squads.values()) if (q.men.length) q.voice(w, x, y, k); }; call(w.x, w.y, roofIn && roofIn[Math.floor(w.y / TILE) * MW + Math.floor(w.x / TILE)] ? r * 0.65 : r); w.noiseT = performance.now() + 2500; if (w.inv.hand && w.inv.hand.key === 'walkie') airNoise(w); }, airNoise: w => airNoise(w), air: (w, b) => voice ? voice.air(w, b) : 0, workIds: n => { works.seq = n; }, worksOut: WK.out, worksIn: q => WK.into(q), work: (k, a) => { if (WK[k]) WK[k](...a); }, boxFind, boxesOut, boxesIn: L => { for (const [k, S] of L) { const p = boxFind(k); if (!p || !p.slots) continue; for (let i = 0; i < p.slots.length; i++) p.slots[i] = S[i] || null; } }, treated: (d, part) => treated(d, part), lug: w => pickUpBody(w, true), putDown: g => putDownBody(g), throwOff: (v, c) => { if (pl.lug) throwBody(pl.lug, c, v); }, viewAt: () => [cam.x, cam.y, VW / 2, VH / 2], eyeAt: () => fly || watching() ? [cam.x, cam.y] : null, jolt: id => { const w = folk.find(q => q.nid === id); if (w) joltOf(w, true); }, blastSoon: (k, x, y) => later(0, () => NET.world(() => blast(x, y, BM.K[k], k))),
-    quiet() { SND.muted = true; fx.emit = () => {}; for (const k of ['spray', 'mist', 'chunks', 'drip', 'pool', 'gib', 'drop']) gore[k] = () => {}; casings.spawn = () => {}; }, sporeIn: () => sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05), shotBy, struckBy, bounce: q => bounceOff(pl, q[0], q[1], q[2]), fell: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b),
+    kans, kindIn, quiet() { SND.muted = true; fx.emit = () => {}; for (const k of ['spray', 'mist', 'chunks', 'drip', 'pool', 'gib', 'drop']) gore[k] = () => {}; casings.spawn = () => {}; }, sporeIn: () => sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05), shotBy, struckBy, bounce: q => bounceOff(pl, q[0], q[1], q[2]), fell: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b),
     woundLooks(i, hx, hy, p, part) { NET.replay = true; try { woundZombie(i, hx, hy, p, part || null); } finally { NET.replay = false; } }, severLooks(i, k) { const p = Object.keys(PBIT).find(q => PBIT[q] === k); if (p) { NET.replay = true; try { severZombie(i, p, horde.x[i], horde.y[i] - 4); } finally { NET.replay = false; } } }, deathLooks(a) { gore.pool(a[0], a[1], 0.8, 0.35); Snd.play('gore', {x: a[0], y: a[1], vol: 0.7, merge: 0.1}); },
     fellLooks: (i, dx, dy, p, b) => fellZombie(i, dx, dy, p, b || 0), lieAt(uid, x, y, dt) { for (let r = 0; r < rag.count; r++) if (rag.tag[r] === uid) { const p = r * 8, dx = x - rag.x[p + 3], dy = y - rag.y[p + 3], d = Math.hypot(dx, dy); if (d < 1.5) return; const k = d > 160 ? 1 : 1 - Math.exp(-dt * 7); for (let q = p; q < p + 8; q++) { rag.x[q] += dx * k; rag.px[q] += dx * k; rag.y[q] += dy * k; rag.py[q] += dy * k; } return; } }, riseLooks(i) { const uid = horde.uid[i]; for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); horde.down[i] = 0; const x = horde.x[i], y = horde.y[i]; fx.emit('stop', x, y, {count: [3, 5], colors: groundDust(x, y) || undefined}); Snd.play('scuff', {x, y, vol: 0.6}); }, lie(uid) { for (let r = rag.count - 1; r >= 0; r--) if (rag.tag[r] === uid) rag.remove(r); downed.delete(uid); }, apart: (d, x, y, P) => inPieces([d], x, y, P),
     attackLooks(i, k, ang) { horde.atkX[i] = Math.cos(ang); horde.atkY[i] = Math.sin(ang); horde.onAttack(i, k, 'live', ang); }, bite: (uid, w, seed) => { const i = hb._index(uid); if (i >= 0 && w.down) as(w, () => eatPlayer(i, seed)); },
@@ -6125,7 +6189,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     owLooks([ram, dir, z, how]) { dir /= 100; const x = pl.x, y = pl.y; if (how === 1) return; if (how === 2) { Snd.play('dropsoft', {vol: 1}); fx.emit('fibres', x - Math.cos(dir) * 4, y, {z, count: [3, 5]}); return; } Snd.play('bullethitbody', {vol: 1}); Snd.play('gore', {vol: ram ? 0.8 : 0.55, dur: 0.9}); if (ram) { Snd.play('maskbonk', {vol: 1}); fx.emit('splinter', x, y - 18); fx.emit('bump', x - Math.cos(dir) * 5, y - 16, {count: [5, 8]}); } gore.spray(x, y, z, dir, 0.5, 0.7); },
     kitOf: i => { const K = tikiArmour(i); return K && [K.set, K.hp]; }, kitIn(uid, q) { const was = tikiKit.get(uid), i = hb._index(uid), K = {set: q[0], hp: q[1], key: ''}; if (was && i >= 0) for (const p of WORN) if (was.hp[p] && !K.hp[p]) tikiDrop(i, was, p); if (WORN.some(p => K.hp[p])) tikiKit.set(uid, K); else { tikiKit.delete(uid); if (i >= 0) horde.arm[i] = 0; } }, itemOut, itemIn, itemsOut: () => items.filter(e => !e.live).map(e => { if (e.nid === undefined) { e.nid = NET.itemId(); e.told = true; } return itemOut(e); }), itemsIn: L => { items.length = 0; for (const q of L) itemIn(q); }, doorOut, doorsOut, doorsIn, light: () => lightMode, skyState, setEnv, paused: () => aiOff,
     mapNow: () => ({kind: mapAsk[0], size: mapAsk[1], style: mapAsk[2], decor: mapAsk[3], seed: MAP.seed}), decor: n => { decorAmount = Number.isFinite(n) ? n : 100; }, goMap(q) { decorAmount = Number.isFinite(q.decor) ? q.decor : 100; loadMap(q.kind, q.size, q.seed, q.style); syncToggles(); }, spawnPoint: spawnSpot, roundStart, lookAtMe() { cam.x = ME.x; cam.y = ME.y - 16; ME.vx = ME.vy = 0; pokeHud(); }, healTo(o) { ME.vit.hp = o.hp || 100; ME.vit.food = o.food; ME.vit.water = o.water; }, gunAim: () => gunOf(ME.inv.hand) ? gun.aim : mouse.inside ? [camLeft() + mouse.x, camTop() + mouse.y + 14] : [ME.x + ME.ax * 60, ME.y + ME.ay * 60],
-    respawn(at) { if (gone()) as(ME, () => respawn(at)); }, conSay: t => { if (con && t) con.say(t); }, runHere: t => con.exec(t), aimed, isAbout: n => ABOUT.has(n), runFor: t => { const m = /^\s*(\S+)/.exec(t); return m && ABOUT.has(m[1].toLowerCase()) ? as(ME, () => con.exec(t)) : ''; }, get con() { return con; }, lightFar: () => !!(light._on && light.pic && light.frame > 3), placesAt, home: () => { setFly(false); if (mm) mm.open(); }, zedsOut: () => { const L = []; for (let i = 0; i < horde.count; i++) if (horde.alive[i]) L.push([Math.round(horde.x[i]), Math.round(horde.y[i]), horde.variant[i], horde.arm[i] ? 1 : 0, horde.team[i]]); return L; }, zedsIn: L => { for (const q of L) { horde.newTeam = q[4] || 1; const i = horde.spawnAt(q[0], q[1]); if (i >= 0) { horde.variant[i] = q[2]; horde.arm[i] = q[3]; } } horde.newTeam = 1; }, anywhere: () => { for (let k = 0; k < 40; k++) { const tx = 2 + Math.floor(Math.random() * (MW - 4)), ty = 2 + Math.floor(Math.random() * (MH - 4)); if (!at(tx, ty) && Math.hypot(tx - MAP.spawn[0], ty - MAP.spawn[1]) > 28) return [tx * TILE + 8, ty * TILE + 8]; } return null; }, clearAll, toWorld: (x, y) => [x * TILE + 8, y * TILE + 8], dropFromInv(id) { const p = [...ME.inv.all()].find(q => q.id === id); if (p) { const at = as(ME, () => findPlace(p)); if (at) { ME.inv._put(at, null); ME.inv.ver++; } } }, clearLooks() { gore.clear(); fireOut(); boom.clear(); bullets.clear(); casings.clear(); hb.clear(); rag.clear(); lives.length = slashes.length = 0; }});
+    respawn(at) { if (gone()) as(ME, () => respawn(at)); }, conSay: t => { if (con && t) con.say(t); }, runHere: t => con.exec(t), aimed, isAbout: n => ABOUT.has(n), runFor: t => { const m = /^\s*(\S+)/.exec(t); return m && ABOUT.has(m[1].toLowerCase()) ? as(ME, () => con.exec(t)) : ''; }, get con() { return con; }, lightFar: () => !!(light._on && light.pic && light.frame > 3), placesAt, home: () => { setFly(false); if (mm) mm.open(); }, zedsOut: () => { const L = []; for (let i = 0; i < horde.count; i++) if (horde.alive[i]) L.push([Math.round(horde.x[i]), Math.round(horde.y[i]), horde.variant[i], horde.arm[i] ? 1 : 0, horde.team[i], horde.kind[i], horde.kind[i] ? Math.round(horde.hp[i]) : 0]); return L; }, zedsIn: L => { for (const q of L) { horde.newTeam = q[4] || 1; const i = horde.spawnAt(q[0], q[1]); if (i >= 0) { horde.variant[i] = q[2]; horde.arm[i] = q[3]; if (q[5] === 1) { kans.make(i, folk.length); if (q[6]) horde.hp[i] = q[6]; } } } horde.newTeam = 1; }, anywhere: () => { for (let k = 0; k < 40; k++) { const tx = 2 + Math.floor(Math.random() * (MW - 4)), ty = 2 + Math.floor(Math.random() * (MH - 4)); if (!at(tx, ty) && Math.hypot(tx - MAP.spawn[0], ty - MAP.spawn[1]) > 28) return [tx * TILE + 8, ty * TILE + 8]; } return null; }, clearAll, toWorld: (x, y) => [x * TILE + 8, y * TILE + 8], dropFromInv(id) { const p = [...ME.inv.all()].find(q => q.id === id); if (p) { const at = as(ME, () => findPlace(p)); if (at) { ME.inv._put(at, null); ME.inv.ver++; } } }, clearLooks() { gore.clear(); fireOut(); boom.clear(); bullets.clear(); casings.clear(); hb.clear(); rag.clear(); lives.length = slashes.length = 0; }});
 
   // ---------------------------------------------------------------- the console's commands (console.js is the console itself)
   // Everything there is to try things out with. Keys can be bound to any of them (bind); C and N are to begin with.
@@ -6173,12 +6237,12 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       const L = window.PROPS ? window.PROPS.list.filter(p => !p.side).map(p => [p.k, p.n]) : []; if (!all) return {bad: 'Place what? Start typing and pick from the list.'}; const f = C.find(L, all); if (f.hit === undefined) return {bad: f.many ? 'Which one: ' + f.many.slice(0, 14).join(', ') + (f.many.length > 14 ? '…' : '') : 'Nothing called ' + all}; const D = BD.propDef(f.hit); plan = {key: D.k, up: false, a: 0, turned: true}; return D.n + ': R turns it, click puts it down, right click stops';
     }, {whole: true}); add('chest', 'Building', '', 'Puts a chest or a shelf next to you', [], () => { putChest(); });
     // others
-    const WHO = [['zombie', 'Out of sight, unless you say where'], ['armoured', 'A tiki in armour'], ['enemy', 'Enemy survivors'], ['player', 'A fake second player']];
+    const WHO = [['zombie', 'Out of sight, unless you say where'], ['armoured', 'A tiki in armour'], ['kan', 'The Kan Tiki: a giant'], ['enemy', 'Enemy survivors'], ['player', 'A fake second player']];
     const WHERE = W => { const w = W[W.length - 2]; if (w === 'at') { const [x, y] = underMouse(); return [['mouse', 'Under the mouse'], [`${tileText(x)} ${tileText(y)}`, 'Where the mouse is now']]; } if (w === 'team') return TEAMS; return [['mouse', 'Where the mouse points'], ['at', 'At a place: at 12 8 (show coords tells you where that is)'], ['team', 'Whose side: team 0 is yours']]; };
     const TEAMS = [['0', 'You and other players'], ['1', 'Zombies'], ['2', 'Enemy survivors'], ['3', 'Against all of those']];
     const AMOUNT = W => W[2] ? [] : [['1', 'How many: any whole number'], ['5', ''], ['20', ''], ['100', '']];
     add('spawn', 'Others', '<who> <amount> [team 3] [mouse | at 12 8]', 'Zombies, survivors, a fake player or any item, anywhere', [() => WHO.concat(THINGS()), AMOUNT, WHERE, WHERE, WHERE, WHERE, WHERE], a => {
-      if (!a[0]) return {bad: 'Which one: zombie, armoured, enemy, player, or any item'}; let f = pickOf(WHO, a[0], 'kind'); if (f.bad) { f = C.find(THINGS(), a[0]); if (f.hit === undefined) return {bad: f.many ? 'Which one: ' + f.many.slice(0, 14).join(', ') : `Nothing called ${a[0]}. There is zombie, armoured, enemy, player, or any item.`}; } const k = f.hit, thing = I.DEFS[k]; let n = 1, team = {zombie: 1, armoured: 1, enemy: 2, player: 0}[k], spot = null; if (!/^\d+$/.test(a[1] || '') || +a[1] < 1) return {bad: `How many? A whole number comes right after it, like: spawn ${k} 5`}; n = +a[1];
+      if (!a[0]) return {bad: 'Which one: zombie, armoured, kan, enemy, player, or any item'}; let f = pickOf(WHO, a[0], 'kind'); if (f.bad) { f = C.find(THINGS(), a[0]); if (f.hit === undefined) return {bad: f.many ? 'Which one: ' + f.many.slice(0, 14).join(', ') : `Nothing called ${a[0]}. There is zombie, armoured, kan, enemy, player, or any item.`}; } const k = f.hit, thing = I.DEFS[k]; let n = 1, team = {zombie: 1, armoured: 1, kan: 1, enemy: 2, player: 0}[k], spot = null; if (!/^\d+$/.test(a[1] || '') || +a[1] < 1) return {bad: `How many? A whole number comes right after it, like: spawn ${k} 5`}; n = +a[1];
       for (let q = 2; q < a.length; q++) {
         const w = a[q].toLowerCase().replace(/,$/, ''); if (w === 'mouse') spot = underMouse(); else if (w === 'at') { if ((a[q + 1] || '').toLowerCase() === 'mouse') continue; const [x, y] = a.slice(q + 1, q + 3).map(v => Number(String(v).replace(/,$/, ''))); if (!Number.isFinite(x) || !Number.isFinite(y)) return {bad: 'At needs two numbers, like: at 12 8'}; if (x < 0 || y < 0 || x >= MW || y >= MH) return {bad: `This map goes from 0 0 to ${MW - 1} ${MH - 1}.`}; spot = [x * TILE + 8, y * TILE + 8]; q += 2; }
         else if (/^team\d*$/.test(w)) { const v = w.length > 4 ? w.slice(4) : a[++q]; if (!/^\d$/.test(v || '')) return {bad: 'A team is a number from 0 to 9.'}; team = +v; } else return {bad: `Not sure what ${a[q]} means there. Like: spawn enemy 3 team 0 at 12 8`};
@@ -6186,7 +6250,8 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       if (thing) {                                                              // on the ground: where you say, or at your feet
         n = Math.max(1, Math.min(500, n)); const L = spot ? placesAt(spot[0], spot[1], 1).slice(0, 9) : null; for (let left = n, q = 0; left > 0; q++) { const m = Math.min(left, thing.stack || 1), it = I.make(k, m); left -= m; if (!L) dropItem(it); else if (L.length) { const p = L[q % L.length]; spawnItem(it, p[0] + (q ? (Math.random() - 0.5) * 9 : 0), p[1] + (q ? (Math.random() - 0.5) * 7 : 0)); } } return thing.name + (n > 1 ? ' x' + n : '');
       }
-      const side = team === {zombie: 1, armoured: 1, enemy: 2, player: 0}[k] ? '' : `, team ${team}`; n = Math.max(1, Math.min({zombie: 5000, armoured: 50, enemy: 12, player: 1}[k], n));
+      const side = team === {zombie: 1, armoured: 1, kan: 1, enemy: 2, player: 0}[k] ? '' : `, team ${team}`; n = Math.max(1, Math.min({zombie: 5000, armoured: 50, kan: 4, enemy: 12, player: 1}[k], n));
+      if (k === 'kan') { const at0 = spot || (() => { const L = []; for (const r of [230, 180, 140, 100, 60]) for (let q = 0; q < 24; q++) { const a = Math.random() * 6.283, x = pl.x + Math.cos(a) * r, y = pl.y + Math.sin(a) * r * 0.8; if (!at(Math.floor(x / TILE), Math.floor(y / TILE)) && !at(Math.floor(x / TILE) + 1, Math.floor(y / TILE)) && open2(pl.x, pl.y, x, y)) return [x, y]; } return L[0] || (NET.role === 'server' && pl === ME ? WORLD.anywhere() : [pl.x + 30, pl.y]); })(); const L = placesAt(at0[0], at0[1], n); let m = 0; horde.newTeam = team; for (let q = 0; q < n && L.length; q++) { const i = horde.spawnAt(...L[(q * 3) % L.length]); if (i >= 0) { kans.make(i, folk.filter(w => w.team !== team && Math.hypot(w.x - at0[0], w.y - at0[1]) < 900).length); m++; } } horde.newTeam = 1; return many(m, 'Kan Tiki', 'Kan Tikis') + side; }
       if (k === 'zombie' || k === 'armoured') { const m = bringZombies(n, team, spot, k === 'armoured'); return (k === 'zombie' ? many(m, 'zombie', 'zombies') : many(m, 'tiki in armour', 'tikis in armour')) + side; }
       if (k === 'enemy') { const L = squadOf(team).spawn(n, null, spot ? placesAt(spot[0], spot[1], 1)[0] : null, NET.role !== 'server' ? null : pl !== ME ? pl : (q => q && {x: q[0], y: q[1]})(WORLD.anywhere())); return `${many(L.length, 'survivor', 'survivors')} (${brains.levelName})${side}`; }
       addMate(true); if (mate) { mate.team = team; if (spot) { const p = placesAt(spot[0], spot[1], 1)[0]; if (p) { mate.x = p[0]; mate.y = p[1]; } } } return 'Player 2' + side; });
@@ -6296,7 +6361,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     else if (lone) for (let k = 0; k < n; k++) { const p = WORLD.anywhere(); if (p) horde.spawnAt(p[0], p[1]); } else if (arm) for (let k = 0; k < n; k++) armouredTiki(); else if (n <= 20) for (let k = 0; k < n; k++) summonZombie(); else horde.spawn(n, pl.x, pl.y, 260);
     horde.newTeam = 1; if (arm) for (let i = had; i < horde.count; i++) horde.arm[i] = 1; return Math.max(0, horde.count - had);
   }
-  const clearHorde = () => { horde.clear(); rag.clear(); newGround(); fx.clear(); resetStains(); gore.field.clear(); }, clearBuilt = () => { if (NET.role === 'server') NET.tell('wc'); for (const p of works.list.slice()) works._gone(p); for (const d of doors.doors.slice()) if (d.built) doors.remove(d); };
+  const clearHorde = () => { kans.clear(); horde.clear(); rag.clear(); newGround(); fx.clear(); resetStains(); gore.field.clear(); }, clearBuilt = () => { if (NET.role === 'server') NET.tell('wc'); for (const p of works.list.slice()) works._gone(p); for (const d of doors.doors.slice()) if (d.built) doors.remove(d); };
   /** everything that isn't you, the map or something built: everybody of every team, bodies, things on the ground, bombs, fire, smoke, blood */
   function clearAll() {
     as(ME, () => putDownBody(false)); for (const q of squads.values()) q.clear(); dropMate(); for (const w of folk.slice()) if (w !== ME && !(w.net && !w.net.foe)) removePerson(w);
@@ -6571,7 +6636,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     /** the server's frame: everything that happens in the world, nothing to look at or listen to */
     worldFrame = dt => {
       updateDoors(dt); sky.update(dt, camSeen[0], camSeen[1]); windStep(dt); fx.clear(); NET.follow(dt); if (horde.count) { NET.zed(() => { horde.update(dt, chased()); settleSlams(); }); horde.events.length = 0; } else if (folk.length > 1 && (warmT -= dt) <= 0) { warmT = 0.4; horde.warm(chased()); }
-      works.update(dt); hb.update(dt); slashes.length = 0; rag.update(dt); updateDowned(dt); runLater(dt); updateBullets(dt); updateItems(dt); updateNades(dt); updateOthers(dt); holdBodies(dt); if (talk) try { talk.step(dt); } catch (e) { NET.lastError = 'talk: ' + (e && e.stack || e); } newThings(); NET.step(dt);
+      NET.zed(() => kans.update(dt)); works.update(dt); hb.update(dt); slashes.length = 0; rag.update(dt); updateDowned(dt); runLater(dt); updateBullets(dt); updateItems(dt); updateNades(dt); updateOthers(dt); holdBodies(dt); if (talk) try { talk.step(dt); } catch (e) { NET.lastError = 'talk: ' + (e && e.stack || e); } newThings(); NET.step(dt);
     };
     /** whatever goes wrong in one picture, the next one still comes. What went wrong is written down (the program keeps it in log.txt), and if the same thing goes wrong again and again, what flies about is thrown away: it's nearly always one of those */
     let wrongN = 0, wrongAt = 0; const wrong = (e, what) => { wrongN += 6; NET.lastError = what + ': ' + (e && e.stack || e); if (performance.now() - wrongAt > 4000) { wrongAt = performance.now(); console.error(NET.lastError); } if (wrongN > 90) { wrongN = 0; try { bullets.clear(); slashes.length = 0; laterQ.length = 0; ghosts.length = 0; pl.shove = null; if (gun.act) cancelGunAct(); } catch (x) { /* then without */ } } };
@@ -6597,7 +6662,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
         const [bx, by] = melee.m.act && melee.m.act.ghost && melee.m.act.t < melee.m.act.live + 0.05 ? [0, 0] : horde.collideBody(pl, 6);
         if (bx || by) move(pl, bx, by);
       }
-      lap('building'); theirs(() => works.update(frameDt)); notice(frameDt); updatePlan(); updateCraft(); horde.tellOpened(frameDt); lap('hits'); hb.update(frameDt); updateSlashes(frameDt); updateGhosts(frameDt);
+      lap('building'); if (guest) NET.zed(() => kans.update(frameDt)); else kans.update(frameDt); theirs(() => works.update(frameDt)); notice(frameDt); updatePlan(); updateCraft(); horde.tellOpened(frameDt); lap('hits'); hb.update(frameDt); updateSlashes(frameDt); updateGhosts(frameDt);
       lap('ragdolls'); rag.update(frameDt); theirs(() => updateDowned(frameDt));
       if (pl.throwT >= 0) { if (pl.inv.hand || pl.lug) pl.throwT += frameDt; else pl.throwT = -1; }
       updateUse(frameDt); updateVitals(frameDt);
@@ -6618,7 +6683,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
   }
 
   /** (tests/foe_half.py) one hit each on you, from him or from nobody */
-  const foeTest = {throwOver: (w, how) => as(w, () => { if (how === 'blast') { pl.downCd = 0; ragdollPlayer(pl.x - 12, pl.y - 5, 2.2, 170); } else if (how === 'fall') knockDown(1, 0, 0.8); else if (how === 'cold') goCold(5); else if (how === 'leg') knockDown(0.6, 0.8, 0.8); else die('bullet'); }), fresh() { ME.down = null; prag.clear(); HP.fresh(ME, 90, 90); ME.safeT = 0; ME.hitGrace = 0; ME.koCd = 99; }, shot(by, dmg) { const b = bullets.max - 1; bullets.gun[b] = GN.DEFS.ak47; bullets.by[b] = by; bullets.owner[b] = 1; bullets.dmg[b] = dmg; bullets.knock[b] = 60; bullets.low[b] = null; as(ME, () => bulletHitsPlayer(b, ME.x, ME.y, 1, 0, dmg)); }, blade(by, d) { const h = {dx: 1, dy: 0, x: ME.x, y: ME.y}; as(by || {...ME, brain: null, net: null, team: -9}, () => personHit(ME, h, {d, heavy: false, cut: true, dx: 1, dy: 0, push: 60, fell: 0, fellP: 0}, true)); }, bomb(by) { blast(ME.x + 34, ME.y, BM.K.grenade || BM.K[Object.keys(BM.K)[0]], 'grenade', by); }};
-  window.Game = {get ground() { return GROUND; }, get talk() { return talk; }, get chat() { return chat; }, get squads() { return squads; }, fit, capFps: n => { pref.cap = n; }, get framesDone() { return loopN; }, eco: v => { if (v !== undefined) { pref.gfx = v === 2 ? 'min' : v ? 'low' : 'full'; usePrefs(); } return least ? 2 : eco; }, foeTest, get defib() { return defibUI; }, NET, camLeft: () => camLeft(), camTop: () => camTop(), get ui() { return ui; }, get menu() { return menu; }, get world() { return WORLD; }, get host() { return HOST; }, get worldFrame() { return worldFrame; }, get watching() { return watching(); }, watchNext, voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, craft: {open: p => openCraft(p), make: craftMake, fix: craftFix, near: stationsNear, have: craftHave, apart: takeApart, mend: kitMend, table: openTable, sheetOf, salvage: salvageWork, smash: hurtDecor, down: decorDown, gone: goneDecor, get ui() { return menu && menu.craft; }, take: homeMade, step: updateCraft}, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, get mm() { return mm; }, feel, composeLook, get bloodySteps() { return bloodySteps; }};
+  const foeTest = {hurtZed: (i, d) => hurtZombie(i, d, 1, 0), throwOver: (w, how) => as(w, () => { if (how === 'blast') { pl.downCd = 0; ragdollPlayer(pl.x - 12, pl.y - 5, 2.2, 170); } else if (how === 'fall') knockDown(1, 0, 0.8); else if (how === 'cold') goCold(5); else if (how === 'leg') knockDown(0.6, 0.8, 0.8); else die('bullet'); }), fresh() { ME.down = null; prag.clear(); HP.fresh(ME, 90, 90); ME.safeT = 0; ME.hitGrace = 0; ME.koCd = 99; }, shot(by, dmg) { const b = bullets.max - 1; bullets.gun[b] = GN.DEFS.ak47; bullets.by[b] = by; bullets.owner[b] = 1; bullets.dmg[b] = dmg; bullets.knock[b] = 60; bullets.low[b] = null; as(ME, () => bulletHitsPlayer(b, ME.x, ME.y, 1, 0, dmg)); }, blade(by, d) { const h = {dx: 1, dy: 0, x: ME.x, y: ME.y}; as(by || {...ME, brain: null, net: null, team: -9}, () => personHit(ME, h, {d, heavy: false, cut: true, dx: 1, dy: 0, push: 60, fell: 0, fellP: 0}, true)); }, bomb(by) { blast(ME.x + 34, ME.y, BM.K.grenade || BM.K[Object.keys(BM.K)[0]], 'grenade', by); }};
+  window.Game = {get kans() { return kans; }, get ground() { return GROUND; }, get talk() { return talk; }, get chat() { return chat; }, get squads() { return squads; }, fit, capFps: n => { pref.cap = n; }, get framesDone() { return loopN; }, eco: v => { if (v !== undefined) { pref.gfx = v === 2 ? 'min' : v ? 'low' : 'full'; usePrefs(); } return least ? 2 : eco; }, foeTest, get defib() { return defibUI; }, NET, camLeft: () => camLeft(), camTop: () => camTop(), get ui() { return ui; }, get menu() { return menu; }, get world() { return WORLD; }, get host() { return HOST; }, get worldFrame() { return worldFrame; }, get watching() { return watching(); }, watchNext, voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, craft: {open: p => openCraft(p), make: craftMake, fix: craftFix, near: stationsNear, have: craftHave, apart: takeApart, mend: kitMend, table: openTable, sheetOf, salvage: salvageWork, smash: hurtDecor, down: decorDown, gone: goneDecor, get ui() { return menu && menu.craft; }, take: homeMade, step: updateCraft}, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, get mm() { return mm; }, feel, composeLook, get bloodySteps() { return bloodySteps; }};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

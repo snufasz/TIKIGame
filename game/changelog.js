@@ -2,6 +2,14 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 35, date: '27 December 2026', list: [
+      'The Kan Tiki: a giant with a carved mask, twice as big as anybody else. The ground shakes when he walks. For now he only comes when you call him: console, spawn kan 1',
+      'He punches, slams the ground with both fists, charges, and grabs people to throw them at others or into a wall. Whatever he throws lands like a small explosion',
+      'He also throws tikis, and tears crates, barrels and other things out of the ground to throw those',
+      'His roar rouses every tiki around him: they run faster and come for you, and he points at whom he wants',
+      'You can see each attack coming. If he charges into a wall he is dazed for a moment. Enough damage in a short time makes him stagger and drop whoever he is holding',
+      'He takes about 2600 damage alone and more when several of you fight him, gets angrier at two thirds and at one third, and leaves things behind when he falls',
+    ]},
     {v: 34, date: '26 December 2026', list: [
       'Depos: big stores out in the country with a fence, wire, barriers and sandbags round them. There are four kinds: weapons, medicine, food and supplies, armour and gear. Every shelf in them is full of what the sign says',
       'They are full of traps too. Many lie hidden under leaves, tarpaulins and boxes: stand still beside a heap for a moment and you notice if something is under it. Then you can take the trap up',

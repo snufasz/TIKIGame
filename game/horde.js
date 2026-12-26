@@ -116,6 +116,8 @@
       // at a door: which attack (1 claws, 2 running into it), its clock, which door, the wait before the next, the way it faces
       this.dAtk = new Uint8Array(n); this.dT = F32(); this.dId = new Int16Array(n); this.dCd = F32(); this.dX = F32(); this.dY = F32();
       this.mireT = F32(); this.mireK = F32();                // wading through wire, or with a bad leg: seconds left, and how fast it still goes (0..1)
+      // the special ones (0: an ordinary one, 1: the Kan Tiki, kan.js): how many times as much they take, held up over somebody's head, and how long they're roused for
+      this.kind = new Uint8Array(n); this.tough = F32().fill(1); this.aloft = F32(); this.rageT = F32(); this.kindBy = null; this.giant = null;
       this.lowAt = () => null; this.lowMap = null;           // fences put up by people (build.js)
       this.doors = null; this.onDoorHit = null;             // (doors.js; onDoorHit(i, door, kind, dx, dy) when a blow lands on one)
       this.count = 0;
@@ -302,6 +304,7 @@
     }
     /** spores have got to it: for `secs` it goes for whatever is nearest, its own kind too. stun: how long it stands there choking first */
     infect(i, secs, stun = 0) {
+      if (this.kind[i] === 1) return false;
       if (!this.alive[i] || !(secs > 0)) return false; const fresh = this.team[i] !== MAD; if (fresh) { this.home[i] = this.team[i]; this.team[i] = MAD; this.odd++; this.mad0[i] = 0; this.zf[i] = -1; if (this.atk[i]) this._dropAttack(i); }
       this.madT[i] = Math.max(this.madT[i], secs); this.mad0[i] = Math.max(this.mad0[i], secs); if (stun > 0) this.stun(i, stun); if (fresh && this.onMad) this.onMad(i, true); return fresh;
     }
@@ -430,7 +433,7 @@
         this.spRange[i] = 180 + Math.random() * 340; this.spStart[i] = 0.45 + Math.random() * 0.5; this.spStop[i] = 0.1;
         this.spRate[i] = 0.7 + Math.random() * 0.6; this.urgeT[i] = Math.random() * 2;
         this.braking[i] = 0; this.slowT[i] = 0; this.reroute[i] = 0; this.callT[i] = 0; this.stX[i] = 0; this.stY[i] = 0; this.qf[i] = 1; this.stain[i] = -1; this.miss[i] = 0; this.bleed[i] = 0; this.spurt[i] = 0; this.hp[i] = this.maxHp; this.stunT[i] = 0; this.stunCd[i] = 0;
-        this.team[i] = this.newTeam; this.gasT[i] = this.madT[i] = this.mad0[i] = this.madCd[i] = 0; this.zf[i] = -1; this.vsZ[i] = 0; if (this.newTeam !== 1) this.odd++; this.uid[i] = this.nextUid++; this.dAtk[i] = 0; this.dCd[i] = Math.random() * 0.5; this.atk[i] = 0; this.atkT[i] = 0; this.atkLive[i] = 0; this.atkCd[i] = 0.3 + Math.random() * 0.9; this.shv[i] = 0; this.shvT[i] = 0; this.slamT[i] = 0; this.mireT[i] = 0;
+        this.team[i] = this.newTeam; this.gasT[i] = this.madT[i] = this.mad0[i] = this.madCd[i] = 0; this.zf[i] = -1; this.vsZ[i] = 0; if (this.newTeam !== 1) this.odd++; this.uid[i] = this.nextUid++; this.dAtk[i] = 0; this.dCd[i] = Math.random() * 0.5; this.atk[i] = 0; this.atkT[i] = 0; this.atkLive[i] = 0; this.atkCd[i] = 0.3 + Math.random() * 0.9; this.shv[i] = 0; this.shvT[i] = 0; this.slamT[i] = 0; this.mireT[i] = 0; this.kind[i] = 0; this.tough[i] = 1; this.aloft[i] = 0; this.rageT[i] = 0;
         // personality: how late it reacts to you (chasers don't wait), how it weaves, how fast it turns, its stride
         this.react[i] = role === ROLE.CHASER ? 0 : 0.08 + Math.random() * 0.32;
         this.wobPh[i] = Math.random() * Math.PI * 2; this.wobF[i] = 1.1 + Math.random() * 1.8; this.wobA[i] = 0.1 + Math.random() * 0.26;
@@ -441,7 +444,7 @@
     /** what kind of one it is, for good: comes from its number, so it's the same one on every computer */
     nature(i) {
       let s = (this.uid[i] * 2654435761) >>> 0; const r = () => { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, pick1 = L => { let q = r(); for (const [v, w] of L) if ((q -= w) <= 0) return v; return L[L.length - 1][0]; };
-      r(); this.spd[i] = pick1(SPEED_MODS); let q = r(), role = 0; for (let k = 0; k < ROLE_MIX.length; k++) if ((q -= ROLE_MIX[k]) <= 0) { role = k; break; }
+      if (this.kindBy) this.kind[i] = this.kindBy.get(this.uid[i]) || 0; r(); this.spd[i] = pick1(SPEED_MODS); let q = r(), role = 0; for (let k = 0; k < ROLE_MIX.length; k++) if ((q -= ROLE_MIX[k]) <= 0) { role = k; break; }
       this.role[i] = role; this.slot[i] = r() * Math.PI * 2; this.side[i] = r() < .5 ? -1 : 1; this.sprinter[i] = r() < SPRINTER_SHARE ? 1 : 0; this.spRange[i] = 180 + r() * 340; this.spStart[i] = 0.45 + r() * 0.5; this.spRate[i] = 0.7 + r() * 0.6;
       this.react[i] = role === ROLE.CHASER ? 0 : 0.08 + r() * 0.32; this.wobPh[i] = r() * Math.PI * 2; this.wobF[i] = 1.1 + r() * 1.8; this.wobA[i] = 0.1 + r() * 0.26; this.gait[i] = 0.86 + r() * 0.28;
     }
@@ -457,7 +460,7 @@
         this.stamina, this.slowT, this.reroute, this.sprinter, this.sprinting, this.braking, this.stX, this.stY, this.qf,
         this.react, this.wobPh, this.wobF, this.wobA, this.hX, this.hY, this.gait, this.fX, this.fY,
         this.spRange, this.spStart, this.spStop, this.spRate, this.urgeT, this.miss, this.bleed, this.spurt, this.hp, this.stunT, this.stunCd,
-        this.gasT, this.madT, this.mad0, this.madCd, this.home, this.uid, this.team, this.zf, this.zfU, this.vsZ, this.dAtk, this.dT, this.dId, this.dCd, this.dX, this.dY, this.atk, this.atkT, this.atkCd, this.atkX, this.atkY, this.atkLive, this.mireT, this.mireK, this.shv, this.shvT, this.slamT, this.full, this.wanA, this.wanT, this.down, this.downCd, this.jolt, this.own, this.callT]) a[i] = a[j];
+        this.gasT, this.madT, this.mad0, this.madCd, this.home, this.uid, this.team, this.zf, this.zfU, this.vsZ, this.dAtk, this.dT, this.dId, this.dCd, this.dX, this.dY, this.atk, this.atkT, this.atkCd, this.atkX, this.atkY, this.atkLive, this.mireT, this.mireK, this.shv, this.shvT, this.slamT, this.full, this.wanA, this.wanT, this.down, this.downCd, this.jolt, this.own, this.callT, this.kind, this.tough, this.aloft, this.rageT]) a[i] = a[j];
     }
 
     _rebuildHash() {
@@ -543,7 +546,7 @@
 
     stagger(x, y, r, force) {
       for (let i = 0; i < this.count; i++) {
-        if (!this.alive[i] || this.down[i]) continue;
+        if (!this.alive[i] || this.down[i] || this.kind[i] === 1 || this.aloft[i] > 0) continue;
         const dx = this.x[i] - x, dy = this.y[i] - 8 - y, d = Math.hypot(dx, dy);
         if (d < r && d > 0) { this._dropAttack(i); if (this.stunT[i] <= 0 && !this.shv[i]) { this.anim[i] = A.HIT; this.animT[i] = 0; } this.vx[i] = dx / d * force * (1 - d / r); this.vy[i] = dy / d * force * (1 - d / r); }
       }
@@ -551,7 +554,7 @@
 
     /** one zombie struck by something (a thrown item): knocked back, plays its hit reaction */
     hit(i, vx, vy) {
-      if (!this.alive[i]) return;
+      if (!this.alive[i] || this.kind[i] === 1 || this.aloft[i] > 0) return;
       if (this.down[i]) { if (this.onDownHit) this.onDownHit(i, vx, vy); return; }
       if (this.steady && this.atk[i]) return;                                     // (this one isn't enough to stop it: melee.js)
       this._dropAttack(i);                                                       // (a hit breaks off its attack)
@@ -563,7 +566,7 @@
      *  stunned only tops it up a little, and once it comes round it can't be stunned again for a moment.
      *  Returns true if this started (or extended) a stun. */
     stun(i, t) {
-      if (!this.alive[i] || !(t > 0)) return false;
+      if (!this.alive[i] || !(t > 0) || this.kind[i] === 1) return false;
       if (this.stunT[i] > 0) { const top = t * 0.6; if (top <= this.stunT[i]) return false; this.stunT[i] = top; return true; }
       if (this.stunCd[i] > 0) return false;
       this._dropAttack(i);
@@ -576,7 +579,7 @@
     /** shove one zombie: whatever it was doing is over and its own speed is gone; it flies off at (vx, vy), then digs
      *  its heels in and brakes. Hitting a wall on the way slams it (see `slams`). */
     shove(i, vx, vy) {
-      if (!this.alive[i]) return false;
+      if (!this.alive[i] || this.kind[i] === 1 || this.aloft[i] > 0) return false;
       if (this.down[i]) { if (this.onDownHit) this.onDownHit(i, vx, vy); return false; }
       this._dropAttack(i);
       this.vx[i] = vx; this.vy[i] = vy; this.shv[i] = 1; this.shvT[i] = 0;
@@ -773,7 +776,8 @@
           x[i] += vx[i] * dt; y[i] += vy[i] * dt;
           continue;
         }
-        if (!this.own[i]) { if (this.jolt[i] > 0) this.jolt[i] -= dt; continue; }
+        if (this.rageT[i] > 0) this.rageT[i] -= dt; if (!this.own[i]) { if (this.jolt[i] > 0) this.jolt[i] -= dt; continue; }
+        if (this.aloft[i] > 0) { this.vx[i] = this.vy[i] = 0; continue; } if (this.kind[i] === 1 && this.giant) { this.giant(i, dt, players); continue; }
         roles[this.role[i]]++;
         if (this.gasT[i] > 0) this.gasT[i] = Math.max(0, this.gasT[i] - dt * 0.2); if (this.madCd[i] > 0) this.madCd[i] -= dt; if (this.madT[i] > 0 && (this.madT[i] -= dt) <= 0) this._sober(i);
         if (this.jolt[i] > 0) this.jolt[i] -= dt;
@@ -996,7 +1000,7 @@
         if (this.sprinting[i]) sprinting++;
         const lunging = this.lungeT[i] > 0;
         const surge = this.lively && !this.sprinting[i] ? 1 + 0.14 * Math.sin(this.time * this.wobF[i] * 0.45 + this.wobPh[i] * 1.7) : 1;
-        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? 0.55 : 1);
+        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? 0.55 : 1) * (this.rageT[i] > 0 ? 1.4 : 1);
         const sp = this.avoidance ? spFree * this.qf[i] : spFree;
         // ---- same movement rules as the player: accelerate, friction, and skid-brake when reversing fast
         const ux = vs0 ? vx[i] / vs0 : 0, uy = vs0 ? vy[i] / vs0 : 0;
