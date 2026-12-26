@@ -1,0 +1,2 @@
+The letters in this folder, all under the SIL Open Font License 1.1 (https://openfontlicense.org), unchanged except for being split by alphabet (from the @fontsource packages):
+Silkscreen (Jason Kottke), Press Start 2P (CodeMan38), VT323 (Peter Hull), Pixelify Sans (Stefie Justprince), Jersey 10 (Sarah Cadigan-Fried), Tiny5 (Stefan Schmidt), Micro 5 (Sarah Cadigan-Fried), DotGothic16 (Fontworks), Handjet (Rosetta), Jacquard 12, Jacquarda Bastarda 9 (Sarah Cadigan-Fried), Sixtyfour, Workbench (Jens Kutilek), Bitcount Single (Petr van Blokland)

@@ -3,63 +3,65 @@
  *   const T = Talk.create(A);  T.step(dt)  every frame;  T.mine(topic, data)  your own character has something to say about it;  T.got(w, q)  what somebody run elsewhere says
  * Enemies: nothing in squad.js talks. This looks at what each of them is doing a few times a second, and when that changes (sees you, loads, is hit, runs, a friend goes down) there's a line for it (lines.js); often
  * somebody near answers. Whoever runs them chooses the line, everybody else is only told which one it was. With nothing going on they chat. Nobody bothers if no player is near enough to read it.
+ * How it looks and sounds is in speech.js: every enemy has letters, a colour, a sound and a name of his own, the same on every screen.
  * You: about what you'd otherwise have to look up (ammunition, hunger, thirst, wounds). When it starts, and again now and then while it lasts; the worst first, one at a time.
  */
 (function (global) {
   'use strict';
-  const SOUNDS = [['tick', 'Soft tick', 0.05, (t, r) => Math.sin(6283 * 0.95 * t) * Math.exp(-t * 190) * 0.6], ['key', 'Typewriter', 0.06, (t, r) => r() * Math.exp(-t * 330) * 0.9 + Math.sin(6283 * 2.1 * t) * Math.exp(-t * 420) * 0.35], ['wood', 'Wood', 0.07, (t, r) => Math.sin(6283 * (0.52 + 0.2 * Math.exp(-t * 90)) * t) * Math.exp(-t * 95) * 0.8 + (t < 0.003 ? r() * 0.4 : 0)],
-    ['low', 'Mumble', 0.08, (t, r) => Math.sign(Math.sin(6283 * 0.13 * t)) * Math.exp(-t * 60) * 0.35], ['blip', 'Blip', 0.05, (t, r) => Math.sign(Math.sin(6283 * 0.62 * t)) * Math.exp(-t * 110) * 0.3], ['bubble', 'Bubble', 0.07, (t, r) => Math.sin(6283 * (0.36 + 6 * t) * t) * Math.exp(-t * 60) * 0.8],
-    ['chirp', 'Chirp', 0.06, (t, r) => Math.sin(6283 * (1.9 - 9 * t) * t) * Math.exp(-t * 80) * 0.5], ['pencil', 'Pencil', 0.06, (t, r) => r() * (0.4 + 0.6 * Math.sin(t * 900)) * Math.exp(-t * 55) * 0.4], ['drop', 'Drop', 0.08, (t, r) => Math.sin(6283 * (1.1 - 5 * t) * t) * Math.exp(-t * 50) * 0.6], ['bone', 'Bone', 0.06, (t, r) => (Math.sin(6283 * 1.32 * t) + Math.sin(6283 * 1.97 * t) * 0.6) * Math.exp(-t * 140) * 0.45]];
-  const KIND = Object.fromEntries(SOUNDS.map(s => [s[0], s])), DIRS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'], PART = {head: 'head', torso: 'chest', armL: 'right arm', armR: 'left arm', legL: 'right leg', legR: 'left leg'};
+  const V = global.Speech, DIRS = ['east', 'south-east', 'south', 'south-west', 'west', 'north-west', 'north', 'north-east'], PART = {head: 'head', torso: 'chest', armL: 'right arm', armR: 'left arm', legL: 'right leg', legR: 'left leg'};
   // what enemies talk about: p how pressing, cd seconds before anybody says something of the kind again, re what somebody may answer, k how likely
   const FOE = {contact: [4, 7, 'ack', 0.75], lost: [2, 14, 'lostre', 0.7], search: [1, 9, 'lostre', 0.25], flank: [2, 8, 'cover', 0.75], rush: [3, 7, 'cover', 0.4], watch: [1, 12, 'ack', 0.2], base: [1, 16, null, 0], pour: [3, 9, null, 0], pinned: [3, 9, 'pinnedre', 0.7], reload: [2, 6, 'reloadre', 0.55], lowammo: [2, 20, 'lowre', 0.7], dry: [3, 12, 'lowre', 0.4], blade: [2, 9, null, 0],
     nade: [4, 3, 'nadere', 0.6], smoke: [3, 4, 'cover', 0.3], flash: [4, 4, 'nadere', 0.3], burnout: [4, 4, 'nadere', 0.4], spore: [4, 4, 'nadere', 0.4], incoming: [5, 3, 'nadere', 0.2], hit: [3, 4, 'hitre', 0.45], badly: [4, 9, 'hitre', 0.6], heal: [2, 9, 'healre', 0.5], rescue: [4, 8, null, 0], thanks: [2, 5, 'hitre', 0.3], mandown: [5, 4, 'anger', 0.7], last: [4, 60, null, 0], kill: [4, 6, 'killre', 0.75], down: [3, 9, 'kill', 0],
     zed: [2, 8, 'ack', 0.2], horde: [4, 14, 'run', 0.35], grabbed: [5, 5, 'grabre', 0.75], run: [4, 7, 'back', 0], back: [2, 10, null, 0], burning: [5, 4, null, 0], blind: [4, 6, null, 0], spored: [2, 14, null, 0], sniper: [4, 16, 'ack', 0.4], fort: [2, 14, 'ack', 0.3], board: [1, 14, null, 0], shut: [1, 12, null, 0], breach: [3, 8, null, 0], trap: [2, 12, 'ack', 0.2], voice: [2, 12, 'noisere', 0.6], noise: [1, 20, 'noisere', 0.85],
-    dark: [0, 25, null, 0], rain: [0, 25, null, 0], loot: [1, 12, 'lootre', 0.5], eat: [0, 15, null, 0], ffire: [4, 5, 'ffirere', 0.8], taunt: [1, 13, null, 0], idle: [0, 6, null, 0], scared: [0, 30, null, 0], regroup: [2, 25, 'regroupre', 1]};
+    dark: [0, 25, null, 0], rain: [0, 25, null, 0], loot: [1, 12, 'lootre', 0.5], eat: [0, 15, null, 0], ffire: [4, 5, 'ffirere', 0.8], taunt: [1, 13, null, 0], idle: [0, 6, null, 0], scared: [0, 30, null, 0], regroup: [2, 25, 'regroupre', 1],
+    preload: [4, 11, 'rush', 0.35], pheal: [3, 14, 'ack', 0.3], prun: [3, 14, 'cover', 0.25], pmelee: [2, 45, null, 0], phat: [2, 40, 'ack', 0.3], lampout: [3, 18, 'dark', 0.4], heckle: [3, 5, null, 0], overheard: [2, 9, 'noisere', 0.6], greetre: [3, 6, null, 0], begre: [3, 6, null, 0], insultre: [3, 6, null, 0], askre: [3, 6, null, 0], laughre: [3, 6, null, 0], call: [0, 20, 'callre', 1], hatme: [0, 90, 'hatre', 1], gunme: [0, 70, 'gunre', 1]};
+  // how it's said, where that isn't clear from the words: speech.js, MOODS
+  const MOOD = {search: 'whisper', pinned: 'scared', incoming: 'scream', hit: 'pain', badly: 'weak', burning: 'scream', grabbed: 'scream', blind: 'scared', spored: 'wave', scared: 'scared', dark: 'whisper', noise: 'whisper', noisere: 'whisper', voice: 'whisper', overheard: 'whisper', anger: 'angry', last: 'angry', ffire: 'angry', insultre: 'angry', horde: 'scream', thanks: 'trail', trap: 'whisper'},
+    MYMOOD = {noammo: 'scared', hungry2: 'trail', hungry3: 'weak', thirsty2: 'trail', thirsty3: 'weak', bleed: 'pain', bleedbad: 'scared', artery: 'scream', bone: 'pain', joint: 'pain', sprain: 'pain', burn: 'pain', shrap: 'pain', infect: 'wave', spore: 'wave', head: 'wave', low: 'pain', dying: 'weak', fire: 'scream', tired: 'weak', cold: 'shiver', up: 'trail', friend: 'scared', heavy: 'trail'};
   function create(A) {
     const L = global.LINES, R = Math.random, now = () => performance.now() / 1000, said = new Map(), bags = new Map(), Q = [], rnd = (a, b) => a + R() * (b - a);
     /** the next line of a kind: all of them once, in a different order every time, before any comes back */
     function draw(set, topic, can) { const T = L[set][topic], k = set + topic; let B = bags.get(k); if (!B || !B.length) { B = T.map((_, i) => i); for (let i = B.length - 1; i > 0; i--) { const j = (R() * (i + 1)) | 0; [B[i], B[j]] = [B[j], B[i]]; } bags.set(k, B); } for (let i = B.length - 1; i >= 0; i--) if (can(T[B[i]])) return B.splice(i, 1)[0]; const any = T.map((_, i) => i).filter(i => can(T[i])); return any.length ? any[(R() * any.length) | 0] : -1; }
-    const textOf = q => { const s = q[0] === 'c' ? L.chat[q[1]] && L.chat[q[1]][q[2]] : L[q[0] === 'f' ? 'foe' : 'me'][q[1]] && L[q[0] === 'f' ? 'foe' : 'me'][q[1]][q[2]]; return s ? s.replace(/\{(\w+)\}/g, () => String(q[3] || '').slice(0, 24)).replace(/(^|[.!?] )([a-z])/g, (m, a, c) => a + c.toUpperCase()) : ''; };
+    const textOf = q => { if (q[0] === 't') return String(q[1] || '').slice(0, 160); const s = q[0] === 'c' ? L.chat[q[1]] && L.chat[q[1]][q[2]] : L[q[0] === 'f' ? 'foe' : 'me'][q[1]] && L[q[0] === 'f' ? 'foe' : 'me'][q[1]][q[2]]; return s ? s.replace(/\{(\w+)\}/g, () => String(q[3] || '').slice(0, 24)).replace(/(^|[.!?] )([a-z])/g, (m, a, c) => a + c.toUpperCase()) : ''; };
     const busy = w => { const b = said.get(w); return !!b && b.t < b.full; }, player = w => !w.brain && !(w.net && w.net.foe);
     // ---------------------------------------------------------------- over their heads
+    const nameOf = w => L.NAMES[Math.abs((w.nid || +String(w.id || '').replace(/\D/g, '') || 0) * 31 + 7) % L.NAMES.length], idOf = w => w.nid || +String(w.id || '').replace(/\D/g, '') || 0, styleOf = (w, q) => player(w) ? V.style(q[4]) : V.ofFoe(idOf(w));
     function put(w, q) {
-      const text = textOf(q); if (!text || !A.space) return; let b = said.get(w); if (b) b.el.remove(); const el = document.createElement('div'), a = document.createElement('span'), z = document.createElement('span'); el.className = 'tk-say' + (w === A.me() ? ' me' : player(w) ? '' : ' foe'); z.className = 'h'; z.textContent = text; el.append(a, z); el.hidden = true; A.space().prepend(el);
-      const typing = text.length / 34; b = {el, a, z, text, n: 0, t: 0, typing, full: typing + 0.25, end: typing + 1.3 + text.length * 0.045, at: '', kind: KIND[q[4]] ? q[4] : 'tick', rate: 0.8 + ((w.nid || (w.id || '').length * 7 || 3) * 37 % 40) / 100, tick: 0}; said.set(w, b);
+      const text = textOf(q); if (!text || !A.space) return; const b0 = said.get(w); if (b0) b0.el.remove(); const st = styleOf(w, q), mood = V.moodOf(text, q[0] === 'f' ? MOOD[q[1]] : q[0] === 'm' ? MYMOOD[q[1]] : q[0] === 't' ? q[2] : /\b(hm|la)( \1)+/i.test(text) ? 'bounce' : ''), B = new V.Bubble(text, st, mood, A.fine());
+      B.el.className = 'tk-say' + (w === A.me() ? ' me' : player(w) ? '' : ' foe'); B.el.hidden = true; A.space().prepend(B.el); said.set(w, {B, el: B.el, text, st, mood, n: 0, t: 0, typing: B.typing, full: B.typing + 0.25, end: B.typing + (q[0] === 't' ? 2.6 : 1.4) + text.length * 0.05, at: '', tick: 0, own: q[0] !== 't'});
     }
     function drawAll(dt) {
       for (const [w, b] of said) {
         b.t += dt; const dead = w.down && w.down.dead && w !== A.me() && b.t > 0.3; if (b.t > b.end || dead || !A.folk().includes(w)) { b.el.remove(); said.delete(w); continue; }
-        const see = A.sees(w), p = see ? A.place(w) : null, show = !!p; if (b.el.hidden === show) b.el.hidden = !show; const n = Math.min(b.text.length, Math.floor(b.t * 34));
-        if (n !== b.n) { const c = b.text.slice(b.n, n); b.n = n; if (show) { b.a.textContent = b.text.slice(0, n); b.z.textContent = b.text.slice(n); } if (/[^\s.,!?]/.test(c) && ++b.tick % 2) tickOf(w, b); }
+        const p = A.sees(w) ? A.place(w) : null, show = !!p; if (b.el.hidden === show) b.el.hidden = !show; let n = b.n; if (show) n = b.B.step(b.t); else while (n < b.text.length && b.B.when[n] <= b.t) n++;
+        if (n > b.n) { const c = b.B.L[n - 1]; b.n = n; if (c && /[^\s.,!?]/.test(c.ch) && ++b.tick % 2) tickOf(w, b, c.ch); }
         if (show) { const o = b.t > b.end - 0.35 ? Math.max(0, (b.end - b.t) / 0.35) : 1, at = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; if (at !== b.at) b.el.style.transform = b.at = at; if (o !== b.o) b.el.style.opacity = b.o = o; }
       }
     }
-    function tickOf(w, b) {
-      const S = A.snd; if (b.kind === 'off' || !S || !S.ctx || !S.make) return; const k = 'talk' + b.kind; if (!S.has(k)) { const s = KIND[b.kind]; S.make(k, w === A.me() ? 'ui' : 'mouth', s[2], s[3]); } const r = b.rate * (0.96 + R() * 0.09);
-      if (w === A.me()) S.play(k, {vol: 0.085, rate: r, cls: 'ui'}); else S.play(k, {x: w.x, y: w.y, vol: 0.3, rate: r, cls: 'mouth', merge: 0.02});
-    }
+    const tickOf = (w, b, ch) => V.tick(A.snd, b.st, b.mood, ch, w === A.me() ? null : w);
     /** w says q = [whose lines 'f' 'm' 'c', topic, which, what goes in the gap, typing sound], here and for everybody else */
     function say(w, q) { put(w, q); if (A.send) A.send(w, q); }
     // ---------------------------------------------------------------- enemies
     const dirTo = (w, x, y) => DIRS[((Math.round(Math.atan2(y - w.y, x - w.x) / (Math.PI / 4)) % 8) + 8) % 8], audience = w => A.players().some(p => Math.hypot(p.x - w.x, p.y - w.y) < 520), up = b => !b.w.down;
     function cue(S, b, topic, o = {}) {
       const T = FOE[topic]; if (!T || !audience(b.w)) return false; const t = now(), M = S.tk; if (!o.force) { if (t < (M.cd[topic] || 0) || t < M.next - (T[0] >= 4 ? 0.9 : T[0] >= 3 ? 0.4 : 0) || busy(b.w) && T[0] < 4) return false; }
-      const d = o.at ? dirTo(b.w, o.at[0], o.at[1]) : '', i = draw('foe', topic, s => !s.includes('{') || !!d); if (i < 0) return false; M.cd[topic] = t + T[1] * 0.7; M.next = t + 0.85; M.quiet = t; const len = L.foe[topic][i].length; say(b.w, ['f', topic, i, d, 'low']);
-      const re = T[2]; if (re && !o.last && R() < T[3]) { const c = S.men.filter(m => m !== b && up(m) && !busy(m.w) && Math.hypot(m.w.x - b.w.x, m.w.y - b.w.y) < 340).sort((p, q) => Math.hypot(p.w.x - b.w.x, p.w.y - b.w.y) - Math.hypot(q.w.x - b.w.x, q.w.y - b.w.y)), n = topic === 'regroup' ? 2 : 1; c.slice(0, n).forEach((m, k) => Q.push({t: t + len / 34 + rnd(0.35, 0.8) + k * 1.1, S, b: m, topic: re, at: o.at})); }
+      const near = S.men.filter(m => m !== b && up(m) && Math.hypot(m.w.x - b.w.x, m.w.y - b.w.y) < 420), G = {dir: o.at ? dirTo(b.w, o.at[0], o.at[1]) : '', name: o.to ? nameOf(o.to.w) : o.name || (near.length ? nameOf(near[(R() * near.length) | 0].w) : ''), hat: o.hat || '', gun: o.gun || ''}, hole = s => (/\{(\w+)\}/.exec(s) || [])[1], i = draw('foe', topic, s => { const h = hole(s); return !h || !!G[h]; }); if (i < 0) return false; const h1 = hole(L.foe[topic][i]), d = h1 ? G[h1] : ''; M.cd[topic] = t + T[1] * 0.7; M.next = t + 0.85; M.quiet = t; const len = L.foe[topic][i].length; say(b.w, ['f', topic, i, d]);
+      const re = T[2]; if (re && o.to) { Q.push({t: t + len / 34 + rnd(0.5, 1), S, b: o.to, topic: re, at: o.at}); return true; } if (re && !o.last && R() < T[3]) { const c = S.men.filter(m => m !== b && up(m) && !busy(m.w) && Math.hypot(m.w.x - b.w.x, m.w.y - b.w.y) < 340).sort((p, q) => Math.hypot(p.w.x - b.w.x, p.w.y - b.w.y) - Math.hypot(q.w.x - b.w.x, q.w.y - b.w.y)), n = topic === 'regroup' ? 2 : 1; c.slice(0, n).forEach((m, k) => Q.push({t: t + len / 34 + rnd(0.35, 0.8) + k * 1.1, S, b: m, topic: re, at: o.at})); }
       return true;
     }
     function chatter(S, t) {
       const M = S.tk, L1 = S.men.filter(b => up(b) && !busy(b.w) && audience(b.w)); if (!L1.length) return; const b = L1[(R() * L1.length) | 0], near = L1.filter(m => m !== b && Math.hypot(m.w.x - b.w.x, m.w.y - b.w.y) < 190), r = R(), P = A.players()[0];
       if (near.length && r < 0.5) { const free = L.chat.map((_, i) => i).filter(i => !M.told.has(i)); if (!free.length) M.told.clear(); const i = free.length ? free[(R() * free.length) | 0] : 0, m = near[(R() * near.length) | 0]; M.told.add(i); let at = t; L.chat[i].forEach((s, k) => { Q.push({t: at, S, b: k % 2 ? m : b, chat: [i, k], calm: true}); at += s.length / 34 + rnd(0.9, 1.5); }); M.idle = at + rnd(6, 14); return; }
-      const say1 = A.dark() && r < 0.62 ? 'dark' : A.rain(b.w) && r < 0.7 ? 'rain' : r > 0.93 ? 'scared' : r > 0.8 && P && Math.hypot(P.x - b.w.x, P.y - b.w.y) < 420 ? 'noise' : 'idle'; cue(S, b, say1, {at: P ? [P.x, P.y] : null}); M.idle = t + rnd(7, 16);
+      if (near.length && r < 0.76) { const m = near[(R() * near.length) | 0], hat = A.hatOf(m.w), gun = A.gunName(m.w), k = hat && R() < 0.4 ? 'hatme' : gun && R() < 0.4 ? 'gunme' : 'call'; if (cue(S, b, k, {to: m, hat, gun})) { M.idle = t + rnd(8, 15); return; } }
+      const say1 = A.dark() && R() < 0.4 ? 'dark' : A.rain(b.w) && R() < 0.4 ? 'rain' : r > 0.93 ? 'scared' : r > 0.8 && P && Math.hypot(P.x - b.w.x, P.y - b.w.y) < 420 ? 'noise' : 'idle'; cue(S, b, say1, {at: P ? [P.x, P.y] : null}); M.idle = t + rnd(7, 16);
     }
     const NADE = {smoke: 'smoke', flashbang: 'flash', molotov: 'burnout', incendiary: 'burnout', sporebomb: 'spore'}, DUTY = {flank: ['flank', 1], stalk: ['flank', 0.7], rush: ['rush', 1], watch: ['watch', 0.8], heal: ['heal', 0.9], rescue: ['rescue', 1], fort: ['fort', 0.7], search: ['search', 0.7], base: ['base', 0.4], loot: ['loot', 0.55], finish: ['down', 0.9]};
+    const gunIn = w => !!A.gunOf(w.inv.hand);
     function squad(S) {
       const t = now(), M = S.tk || (S.tk = {cd: {}, next: 0, idle: t + rnd(2, 6), told: new Set(), hot: false, seenT: -99, quiet: t}), K = S.lead, live = S.men.filter(up); let seen = false;
       for (const b of S.men) {
         const w = b.w, P = b.tk || (b.tk = {hp: w.vit.hp, duty: b.duty, foeT: -99, zedT: -99, down: !!w.down, meet: 0}), G = A.state(w); if (!G) continue; const g = G.gun;
-        if (w.down) { if (!P.down && live.length) { const q = live.slice().sort((p, r) => Math.hypot(p.w.x - w.x, p.w.y - w.y) - Math.hypot(r.w.x - w.x, r.w.y - w.y))[0]; if (Math.hypot(q.w.x - w.x, q.w.y - w.y) < 380 && w.down.dead) cue(S, q, 'mandown'); if (live.length === 1 && S.men.length > 1 && w.down.dead) Q.push({t: t + rnd(2.2, 3.6), S, b: q, topic: 'last'}); } P.down = true; continue; }
+        if (w.down) { if (!P.down && live.length) { const q = live.slice().sort((p, r) => Math.hypot(p.w.x - w.x, p.w.y - w.y) - Math.hypot(r.w.x - w.x, r.w.y - w.y))[0]; if (Math.hypot(q.w.x - w.x, q.w.y - w.y) < 380 && w.down.dead) cue(S, q, 'mandown', {name: nameOf(w)}); if (live.length === 1 && S.men.length > 1 && w.down.dead) Q.push({t: t + rnd(2.2, 3.6), S, b: q, topic: 'last'}); } P.down = true; continue; }
         if (P.down) { P.down = false; P.hp = w.vit.hp; Q.push({t: t + 1.4, S, b, topic: 'thanks'}); }
         const foe = b.foe && typeof b.foe === 'object' ? b.foe : null, zd = b.zed >= 0 && A.horde.alive[b.zed] ? Math.hypot(A.horde.x[b.zed] - w.x, A.horde.y[b.zed] - w.y) : 1e9;
         if (w.fire > 0) { if (!P.fire) cue(S, b, 'burning'); P.fire = true; } else P.fire = false; if (w.caught > 0) { if (!P.caught) cue(S, b, 'grabbed'); P.caught = true; } else P.caught = false; if (w.blindT > 0.6) { if (!P.blind) cue(S, b, 'blind'); P.blind = true; } else P.blind = false;
@@ -76,6 +78,11 @@
       if (!live.length) return; const some = live[(R() * live.length) | 0], ev = S.ev || {};
       if (ev.barrage && ev.barrage !== M.bar) { M.bar = ev.barrage; cue(S, some, 'pour'); } if (ev.snipe) { if (!M.snipe) cue(S, some, 'sniper', {last: false}); M.snipe = true; } else M.snipe = false; if (ev.voice && ev.voice !== M.voice) { if (!M.hot) cue(S, some, 'voice', {at: K ? [K.x, K.y] : null}); M.voice = ev.voice; }
       for (const p of A.players()) { const D = p.down, was = M.pl || (M.pl = new Map()), v = D ? D.dead ? 2 : D.ko ? 1 : 0 : 0; if (v && v !== was.get(p) && t - M.seenT < 9) { const q = live.slice().sort((a, b) => Math.hypot(a.w.x - p.x, a.w.y - p.y) - Math.hypot(b.w.x - p.x, b.w.y - p.y))[0]; if (Math.hypot(q.w.x - p.x, q.w.y - p.y) < 480) Q.push({t: t + 0.4, S, b: q, topic: v === 2 ? 'kill' : 'down'}); } was.set(p, v); }
+      if (M.hot) for (const p of A.players()) {
+        if (p.down || t - M.seenT > 1.5) continue; const o = (M.ps || (M.ps = new Map())).get(p) || {}; M.ps.set(p, o); const q = live.slice().sort((a, b) => Math.hypot(a.w.x - p.x, a.w.y - p.y) - Math.hypot(b.w.x - p.x, b.w.y - p.y))[0], d = Math.hypot(q.w.x - p.x, q.w.y - p.y); if (d > 430 || !(q.foe === p || live.some(m => m.foe === p))) { o.d = d; continue; } const at = {at: [p.x, p.y]};
+        const g = A.state(p), act = g && g.gun.act, load = !!act && /reload|load|cyl/.test(act.kind); if (load && !o.load && R() < 0.6) cue(S, q, 'preload', at); o.load = load; const use = p.use && p.use.d && p.use.d.use, heal = !!use && !/eat|drink|build/.test(use); if (heal && !o.heal && R() < 0.7) cue(S, q, 'pheal', at); o.heal = heal;
+        const v = o.d === undefined || !o.t ? 0 : (d - o.d) / Math.max(0.05, t - o.t); o.away = v > 45 ? (o.away || 0) + 1 : 0; if (o.away === 7 && d > 110 && R() < 0.8) cue(S, q, 'prun', at); o.d = d; o.t = t; if (d < 200 && A.meleeOf(p.inv.hand) && !gunIn(p)) { if (!o.blade && R() < 0.5) cue(S, q, 'pmelee', at); o.blade = true; } else o.blade = false; const hat = A.hatOf(p); if (hat && !o.hat && d < 300 && R() < 0.02) { o.hat = true; cue(S, some, 'phat', {at: at.at, hat}); }
+      }
       const bomb = A.bombs().find(e => live.some(b => Math.hypot(b.w.x - e.x, b.w.y - e.y) < 78)); if (bomb) { if (bomb !== M.bomb) { M.bomb = bomb; cue(S, live.slice().sort((a, b) => Math.hypot(a.w.x - bomb.x, a.w.y - bomb.y) - Math.hypot(b.w.x - bomb.x, b.w.y - bomb.y))[0], 'incoming'); } }
       if (M.hot && !seen && t - M.seenT > 4.5 && !M.lost) { M.lost = true; cue(S, some, 'lost', {at: M.where}); } if (M.hot && t - M.seenT > 14) { M.hot = false; if (live.length > 1) cue(S, some, 'regroup'); M.idle = t + rnd(9, 16); }
       if (!M.hot && t > M.idle && t - M.quiet > 3) chatter(S, t);
@@ -95,20 +102,30 @@
       const it = w.inv.hand, G = A.gunOf(it), g = A.state(w).gun; if (G && !g.act) { const n = A.loaded(it, G), more = A.spare(w, it, G); if (n <= 0 && (M.gun === it.id && M.n > 0 || M.n === undefined)) mine(more ? 'empty' : 'noammo'); if (n > 0 && !more && M.gun === it.id && M.act) mine('lastmag'); M.gun = it.id; M.n = n; } M.act = !!(g.act && /reload|load|cyl/.test(g.act.kind)) || !!(M.act && g.act);
       if (it && it.key === 'flashlight' && it.lit !== false) { const c = it.cell ? it.cell.charge : 0; if (c <= 0) mine('dead'); else if (c < 0.12) mine('battery'); } const st = A.stamina(); if (st < 0.06 && M.st > 0.2) mine('tired'); M.st = st;
       for (const p of A.players()) if (p !== w && p.team === w.team && p.name) { const v = p.down ? p.down.dead ? 2 : p.down.ko ? 1 : 0 : 0, o = M.fr || (M.fr = new Map()); if (v && v > (o.get(p) || 0) && Math.hypot(p.x - w.x, p.y - w.y) < 420) mine(v === 2 ? 'friend' : 'friendko', p.name); o.set(p, v); }
-      const b = said.get(w); if (want && t - M.last > (want.p >= 6 ? 0.8 : 2.6) && !(b && b.t < b.full && b.p >= want.p)) { const q = want; want = null; M.last = t; M.cd[q.topic] = t + (AGAIN[q.topic] || 20) * rnd(0.9, 1.3); const i = draw('me', q.topic, () => true); say(w, ['m', q.topic, i, q.gap, A.sound()]); const nb = said.get(w); if (nb) nb.p = q.p; }
+      const b = said.get(w); if (want && t - M.last > (want.p >= 6 ? 0.8 : 2.6) && !(b && b.t < b.full && b.p >= want.p)) { const q = want; want = null; M.last = t; M.cd[q.topic] = t + (AGAIN[q.topic] || 20) * rnd(0.9, 1.3); const i = draw('me', q.topic, () => true); if (b && !b.own && b.t < b.end - 0.5) return; say(w, ['m', q.topic, i, q.gap, A.style()]); const nb = said.get(w); if (nb) nb.p = q.p; }
       if (want && t - want.t > 6) want = null;
     }
     let sT = 0, yT = 0;
     return {
       step(dt) {
         const t = now(); if ((sT -= dt) <= 0) { sT = 0.12; if (A.runs()) for (const S of A.squads()) if (S.men.length) squad(S); } if ((yT -= dt) <= 0) { yT = 0.3; you(0.3); }
-        for (let i = Q.length - 1; i >= 0; i--) if (Q[i].t <= t) { const q = Q.splice(i, 1)[0]; if (!q.S.men.includes(q.b) || q.b.w.down && q.topic !== 'thanks') continue; if (q.chat) { if (q.S.tk.hot) continue; q.S.tk.quiet = t; if (audience(q.b.w)) say(q.b.w, ['c', q.chat[0], q.chat[1], '', 'low']); } else if (!busy(q.b.w)) cue(q.S, q.b, q.topic, {at: q.at, force: true, last: q.topic !== 'mandown' && q.topic !== 'kill'}); }
+        for (let i = Q.length - 1; i >= 0; i--) if (Q[i].t <= t) { const q = Q.splice(i, 1)[0]; if (!q.S.men.includes(q.b) || q.b.w.down && q.topic !== 'thanks') continue; if (q.chat) { if (q.S.tk.hot) continue; q.S.tk.quiet = t; if (audience(q.b.w)) say(q.b.w, ['c', q.chat[0], q.chat[1], '']); } else if (!busy(q.b.w)) cue(q.S, q.b, q.topic, {at: q.at, force: !q.soft, last: q.topic !== 'mandown' && q.topic !== 'kill'}); }
         drawAll(dt);
       },
-      mine, got(w, q) { if (w && Array.isArray(q)) put(w, q); }, SOUNDS: [...SOUNDS.map(s => [s[0], s[1]]), ['off', 'None']], try: k => { const w = A.me(); if (A.snd.unlock) A.snd.unlock(); if (k !== 'off') for (let i = 0; i < 7; i++) setTimeout(() => tickOf(w, {kind: k, rate: 1}), i * 60); },
+      mine, got(w, q) { if (w && Array.isArray(q)) put(w, q); }, nameOf, styleOf,
+      /** something typed: over his head, and whoever is near enough has an opinion about it */
+      typed(w, text, style, mood) { put(w, ['t', text, mood || '', '', style]); },
+      heardText(w, text, reach) {
+        const t = now(), s = text.toLowerCase(), k = /\b(hi|hey|hello|yo|howdy|szia|hell[oó]|cs[aá])\b/.test(s) ? 'greetre' : /\b(please|don'?t shoot|friend|peace|surrender|truce|mercy|sorry|help)\b/.test(s) ? 'begre' : /\b(idiot|stupid|dumb|ugly|loser|coward|trash|noob|moron|shit|fuck|bitch|bastard|ass)\w*/.test(s) ? 'insultre' : /\b(ha){2,}|\blol\b|\blmao\b|\brofl\b/.test(s) ? 'laughre' : /\?\s*$/.test(s) ? 'askre' : 'heckle';
+        for (const S of A.squads()) { if (!S.men.length || !S.tk) continue; const b = S.men.filter(m => up(m) && Math.hypot(m.w.x - w.x, m.w.y - w.y) < reach).sort((p, q) => Math.hypot(p.w.x - w.x, p.w.y - w.y) - Math.hypot(q.w.x - w.x, q.w.y - w.y))[0]; if (b && b.w.team !== w.team) Q.push({t: t + Math.min(1.6, text.length / 34) + rnd(0.3, 0.8), S, b, topic: S.tk.hot ? k : 'overheard', at: [w.x, w.y], soft: !S.tk.hot}); }
+      },
+      /** something happened there that anybody near would remark on */
+      saw(topic, x, y, r = 230) { for (const S of A.squads()) { if (!S.men.length || !S.tk) continue; const b = S.men.find(m => up(m) && Math.hypot(m.w.x - x, m.w.y - y) < r); if (b) Q.push({t: now() + rnd(0.3, 0.7), S, b, topic, at: [x, y], soft: true}); } },
+      /** as it would sound: the letters go to somebody else's canvas (the character page) */
+      sample: (text, st, mood, K, o) => { if (A.snd.unlock) A.snd.unlock(); const B = new V.Bubble(text, st, V.moodOf(text, mood), K, o), m = V.moodOf(text, mood); let n = 0, k = 0; return {B, el: B.el, end: B.typing + 1.6, step(t) { const q = B.step(t); if (q > n) { const c = B.L[q - 1]; n = q; if (/[^\s.,!?]/.test(c.ch) && ++k % 2) V.tick(A.snd, st, m, c.ch, null); } return t < B.typing; }}; },
       /** a tap on the shoulder: this enemy does something no look at him would show */
       cue: (w, topic) => { for (const S of A.squads()) { const b = S.men.find(m => m.w === w); if (b && S.tk) return cue(S, b, topic); } }, clear() { for (const b of said.values()) b.el.remove(); said.clear(); Q.length = 0; want = null; }, said, get queue() { return Q; }, textOf,
     };
   }
-  global.Talk = {create, SOUNDS: [...SOUNDS.map(s => [s[0], s[1]]), ['off', 'None']]};
+  global.Talk = {create, SOUNDS: V.SOUNDS};
 })(typeof window !== 'undefined' ? window : globalThis);

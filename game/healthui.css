@@ -108,5 +108,5 @@
 .bd-needs{display:flex;flex-direction:column;gap:6px}.bd-needs>div{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:10px;font-size:17px;min-height:40px}
 
 /* what people say, over their heads (talk.js) */
-.tk-say{position:absolute;left:0;top:0;width:max-content;max-width:460px;text-align:center;will-change:transform;transform:translate(-50%,-100%);color:#fff;font:700 21px/1.2 Silkscreen,monospace;pointer-events:none;text-shadow:0 2px 0 #000,2px 0 0 #000,-2px 0 0 #000,0 -2px 0 #000,2px 2px 0 #000,-2px 2px 0 #000,2px -2px 0 #000,-2px -2px 0 #000}
-.tk-say[hidden]{display:none}.tk-say .h{visibility:hidden}.tk-say.foe{color:#ffd9c9}
+.tk-say{position:absolute;left:0;top:0;pointer-events:none;will-change:transform;transform:translate(-50%,-100%)}
+.tk-say[hidden]{display:none}

@@ -2,6 +2,15 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 21, date: '26 December 2026', list: [
+      'Text chat: Enter. Nearby players read it over your head, with a walkie talkie you reach everybody who has one (Tab switches)',
+      'The dead write and talk to each other from anywhere',
+      'What you say looks like you say it: shouting shakes, whispering is small, fear trembles. Enemies too',
+      'Character: 28 typing sounds, 15 kinds of letters, 18 text colours and your voice\u2019s pitch, with a try-out',
+      'Speech is louder, with its own slider in the sound settings',
+      'Enemies have names, their own letters and hundreds of new lines. They answer when you write, and notice when you reload, run or wear a silly hat',
+      'Round furniture, barrels, plants and rocks redrawn',
+    ]},
     {v: 20, date: '26 December 2026', list: ['Character: everything is in lists now, with a picture of each. Point at something to see it on you, click to keep it']},
     {v: 19, date: '26 December 2026', list: [
       'Your character talks: out of ammo, hungry, bleeding and more. Turn it off or change the typing sound under Character, Speech',

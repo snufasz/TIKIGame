@@ -1,7 +1,7 @@
 {
-"v": 20,
-"date": "2026-12-25 23:51",
-"label": "Character page: lists with pictures in place of the arrows",
+"v": 21,
+"date": "2026-12-26 01:14",
+"label": "Text chat, speech with letters that shake, more fonts, colours and sounds, enemies with names and more lines, round decorations redrawn",
 "files": {
 "accessories.js": [
 "f32568ab731b11302913ed6d789b4d3f2417dd7bf7b5f202034ff19db96611a7",
@@ -20,8 +20,8 @@
 6911
 ],
 "audio.js": [
-"153ec4d6039fc835e9d5ac2a2cda32e2fd451c9fb1845a534ab23c3bdc0398b4",
-49050
+"dd7908162623609a5286a2edd512651585a583d77f2f466aa0ec4582fbf524b3",
+49291
 ],
 "boom.js": [
 "19c78b555747c7a9a8ef9bbcd3d27c0c5ea547d0eeac37cf93e6c6cf2c717ff0",
@@ -36,8 +36,12 @@
 4184
 ],
 "changelog.js": [
-"44763e3fea35806bd900803a62d84ab3f824d81a14e75386edf0af1d3ac96a1e",
-2145
+"c64df3917d54b655af0e9f6aebba1368ef11dcd0d3db1020dff6c636bb58ccda",
+2906
+],
+"chat.js": [
+"6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
+6579
 ],
 "city.js": [
 "b6d91beea70dad4a41c0449a090147a09fa7cbe83bfc1ffb580411b8531c0d82",
@@ -63,6 +67,98 @@
 "76d66a0e58e6fb7e0e842065cbbc5e4fcbcfe32d5909f242e20b02b1f00c65e8",
 17062
 ],
+"fonts/LICENSES.txt": [
+"1a7177c29e2fc292b9fad883fae8042faf8aec10f15b8060b908bf622d89f887",
+549
+],
+"fonts/bitcount-single-latin-ext.woff2": [
+"20d760cf426d8b4dbb99980465c01946a0ccc330a012adf70022a974c7355dee",
+2736
+],
+"fonts/bitcount-single-latin.woff2": [
+"5ee039330568c1107c5482f8a00518383e028edf6eee9dea8285c610500a20e8",
+3704
+],
+"fonts/dotgothic16-cyrillic.woff2": [
+"da4a122fac7e3e4b9402102cc38240578d62969d3b060dbd8f1f2663529881e2",
+2744
+],
+"fonts/dotgothic16-latin-ext.woff2": [
+"207e6ee5ea382a3408d6f3c4136c38bc67f464bf22ebafbe1122396407e417df",
+1544
+],
+"fonts/dotgothic16-latin.woff2": [
+"6bb21ec40a2376f62462d052f68c928585df652e8cf50b527ca8ff7c3fb09795",
+9136
+],
+"fonts/handjet-cyrillic.woff2": [
+"f392056dfe41c909160749fcbfed1cd7dd6538eb271587ca44462516f11f685c",
+4076
+],
+"fonts/handjet-latin-ext.woff2": [
+"81213520503a167d170ffc7ddbeecc0703480ce83aa0b0c10a0df5abaf5959a9",
+5636
+],
+"fonts/handjet-latin.woff2": [
+"6253e5daa8c92be5036775760866ef988a005cb205ff51e6c863bc4fb896a7c7",
+6548
+],
+"fonts/jacquard-12-latin-ext.woff2": [
+"5da3d8246830ac2246f5f9bb841c42212d340897722d15251ad4ba0866f47ecb",
+14364
+],
+"fonts/jacquard-12-latin.woff2": [
+"93ed0db736eda655dac3d89922cfbcbd1e7386d2328c635fb64822db2028ea53",
+17756
+],
+"fonts/jacquarda-bastarda-9-latin-ext.woff2": [
+"669a6efef64e600281b225cee2598805a67fe2a39aaac118ae07473cd837ba88",
+11276
+],
+"fonts/jacquarda-bastarda-9-latin.woff2": [
+"6f58fc6bba26d507654fabc39d334441e24ac366a0b7dc6ef319939d3f20a0d0",
+14544
+],
+"fonts/jersey-10-latin-ext.woff2": [
+"78144fef12d552db61677a8e0fb029a0f4f2f7cd1078fe1b158a5ea219c21b21",
+9780
+],
+"fonts/jersey-10-latin.woff2": [
+"faa31daceaa52631ea66ea863e52e2e21b3555d2eb183aeee18a217572dbef39",
+12660
+],
+"fonts/micro-5-latin-ext.woff2": [
+"078f356402e8ca8ab230443807de974cc0cc164fbb045ba85573c849ab15400e",
+6720
+],
+"fonts/micro-5-latin.woff2": [
+"8b7c1ded56e7b549b8017dbc444bec186395a10ca4cf310d4d324eee62556651",
+8332
+],
+"fonts/pixelify-sans-cyrillic.woff2": [
+"8d9652adc2285677ed3d29c7c41a3d16fc4952c211c1bb52fc41b1805e58b15b",
+2664
+],
+"fonts/pixelify-sans-latin-ext.woff2": [
+"d75e3c18ee942e45e90d01a04d57138f7b87d85e564fbdb9b8cc3b1131aaac44",
+4552
+],
+"fonts/pixelify-sans-latin.woff2": [
+"5960749ae693b6a0549f1feae75be25a3101855afbc9c130723cb3658519d9f1",
+7124
+],
+"fonts/press-start-2p-cyrillic.woff2": [
+"8e8d3ff216eb26a7a8a40e18483c970cc8e93d9f4c1b9f7dacacd2d140acf62b",
+6436
+],
+"fonts/press-start-2p-latin-ext.woff2": [
+"b90a7619793f50d5bdd6f17d6fa434a5cd81717112450e0ed460cfd5e49cdae8",
+9204
+],
+"fonts/press-start-2p-latin.woff2": [
+"232c51e3a989c5db819c4b73a367ab12c018678b23e87868f2a1d02054a23b25",
+12012
+],
 "fonts/silkscreen-400.woff2": [
 "e6c72ea4702249202bcdd79d3343057e4e25ef1f04e3fcffd8602ab53b40b4cc",
 8404
@@ -71,9 +167,45 @@
 "5741b7f01a127f40ed70281fa2f686e8fc2cfe241930a120e4d1a1cebe78f995",
 7524
 ],
+"fonts/silkscreen-latin-ext.woff2": [
+"d7b340896a365ceae1e61d372e6bcf0c3bed70412874d4c173d39f4fa5aa8d80",
+3132
+],
+"fonts/sixtyfour-latin-ext.woff2": [
+"e10e8b649659da35ab91dd66193b70b01d68f8f1b7c3f9aad51dcb78957a7987",
+724
+],
+"fonts/sixtyfour-latin.woff2": [
+"4ad8c90810bbff9f91e4e0d400651e53ba0f1915d729bc400b935903639e6476",
+2644
+],
+"fonts/tiny5-cyrillic.woff2": [
+"a26b2791fe6fcaa0c049269078b1b4a692f336a7f419c1dfc349eeffc620efd7",
+2216
+],
+"fonts/tiny5-latin-ext.woff2": [
+"fb8651c5173e6a752433f0df8e6b8efb7f2008d2c5280930d3d8739bc95ab5f7",
+7192
+],
+"fonts/tiny5-latin.woff2": [
+"6c675463b8d9d4fa98c8b5874c959366e25205f81bcd0e58232157f1076ba7eb",
+3768
+],
+"fonts/vt323-latin-ext.woff2": [
+"f22c1ef046cbd5b4842f03b6ff7eea1703975eb2f419357db8344b11b7bd81fb",
+15308
+],
+"fonts/vt323-latin.woff2": [
+"95eda898aec83fbac3d6aa2145d9ef1257437ae6955bdfa318493a0c94a5e43b",
+17568
+],
+"fonts/workbench-latin.woff2": [
+"ac531895155dcb45cc033a8d2b3d720ee258f771c019ff2236b958200969d3eb",
+2968
+],
 "game.js": [
-"cefb834fe398fcaacb8f3c78ebeb902a9ee331230eeb4128cdf7818f5e632564",
-718700
+"aa301ee0beef7ea508c86e6dcbc199afd457ffbf955cccf817aa46904771d96d",
+723266
 ],
 "glsprites.js": [
 "6df647fa4018282d0a70a820a3494c36e6092f584e83e43c5eb9c01090735153",
@@ -96,8 +228,8 @@
 15224
 ],
 "healthui.css": [
-"8b8aadb31bee567028b6cb1700ae946e459450e19dafaef849158b33ee2ec04b",
-13740
+"5cd0fe4097761b1b1b20182de19f8c6c0e7b2e7364708951181661ebc798c29e",
+13453
 ],
 "healthui.js": [
 "6029e32aecb92c0f33d48923352554c0d132af556f96734bbb31510a4b220fd5",
@@ -116,8 +248,8 @@
 13862
 ],
 "index.html": [
-"273e0ad3dd58b9097551c1c919f550748e169d1535bf0cc0bbf97b368665aa8b",
-66732
+"a813f9b0e00542c04098d4ee035b7d1f54a06509938bea51eed9abaa88e3952c",
+67538
 ],
 "invui.css": [
 "556bce6b65f99246e29b87949e26f65c0e7f482e13b49a65f114396d07ada2e6",
@@ -132,24 +264,24 @@
 61023
 ],
 "keys.js": [
-"9d06a7843f672b1ace666fab851a231cd1e8986bf10440ad23377d16b98401a1",
-6963
+"17f8cf80f86acff40d7d40d04bb5f82faa877e622e1d8145fcdaa8c93d31cda2",
+7007
 ],
 "lighting.js": [
 "ff544840c12f9fdeb89a8569ca530f37b174211d8370a7e325ccb8350f0fbbb4",
 25192
 ],
 "lines.js": [
-"d5938b9794291b8ea6c77abb0406097eee7a273948f752588c6f742a4582f5d9",
-34058
+"c33566acc966472590aadbe3887524f1283a7a8b3cf5ff0707e043ccd6d8ff46",
+49128
 ],
 "looks.js": [
 "4e2e1e11a36db60c4372f67054d45250d88f68120dd6bb0da7e484de55fb22de",
 15782
 ],
 "mainmenu.js": [
-"28617d1777bc42a1a4d8961c838d9f655a361c2d7cef4bb9cc5e33c1806f9994",
-29240
+"ea247729d3189b00f0267864246abc70a40972b06a9dd50129a66ea85f2fdea1",
+31087
 ],
 "maps.js": [
 "0ca2c1667cf695059f1f90ef6fd69d35993ee15d6eeda59b834a7ba20a757db6",
@@ -204,8 +336,8 @@
 5811
 ],
 "props.js": [
-"043a734c3961d9090f601ac17d6efe7fc0e239e2682571b8f740bc2d2e4ef4f9",
-1328251
+"a20e6ebd7ebafbf8b3033e209e95544ce61a6b418e4750766c9ecb87eb058490",
+1329614
 ],
 "propview.js": [
 "9fe2fe800f181a6e5dedf0b2bde0925381ca2415486eea5faf85ea5ee4ae477c",
@@ -231,6 +363,10 @@
 "4e57b352dd578858bfa700e6f3f8d11e78af4fc0a851966b6335dc2134b0095a",
 4385637
 ],
+"speech.js": [
+"d4ff58454cd8ae2d3f6feba35ead273b3ff2d08672b694a00ce2b5f0d094e1f1",
+16621
+],
 "sprites.js": [
 "b2a6391439cae45dbba3181c9adf7f44c4a0323244ddc849d991c2293552e1da",
 2966145
@@ -244,12 +380,12 @@
 31181
 ],
 "sync.js": [
-"90b43703d9b7f26d5387b455a156ce5f8c6b5082b78c195faac6f89157ad50d0",
-63050
+"700a95eb0291ab63ca0c37084c39b5ccf341e305622ccc23bc70306af2663fe4",
+64467
 ],
 "talk.js": [
-"307acea02071fe90386d7702c03e7f80f59fefd8f3e942c0476afa8ffdd938f7",
-21420
+"3eb4f8cb4378942f5ee172f4edc558d844395bfdaf0b161ec7b0121411f99591",
+25408
 ],
 "title.js": [
 "428117e4f713ccf47a415a7ffcb26980e187577ab3fecb5364f6c4728ce3576c",
@@ -260,8 +396,8 @@
 902
 ],
 "voice.js": [
-"8834a7480a229578fa750fbe0d748486e4799aa367ece9176565976dbe503dab",
-30695
+"0a0cdfb58c40a03512494839fd441cd904dae27441f700eb2f9b01044d45cc04",
+31016
 ],
 "voicedsp.js": [
 "cf691ad39f2ac44125287cfcfac9877629254761c5e234855750b959d978a1d5",
