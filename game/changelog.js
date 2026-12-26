@@ -2,6 +2,9 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 29, date: '26 December 2026', list: [
+      'Your Discord profile shows what you are doing in the game: map, time, weather, how you are getting on and for how long. Off in Settings, Game: Show on Discord',
+    ]},
     {v: 28, date: '26 December 2026', list: [
       'From now on the program itself updates on the start screen too: it fetches the new one, puts it in place and opens again by itself',
     ]},

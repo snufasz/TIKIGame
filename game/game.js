@@ -5946,7 +5946,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
 
   // ---- going to a server (net.js finds it, sync.js comes in): the Join page of the menu
   // what you're doing, on your Discord profile (presence.js, desktop/discord.js). DISCORD: the game's number there, no secret
-  const DISCORD = '', profile = EXE && EXE.presence && window.Presence ? window.Presence.create({id: () => DISCORD || window.DISCORD_TEST || '', on: () => pref.discord !== false, tell: q => EXE.presence(q), now: whatNow}) : null;
+  const DISCORD = '1586403660114432205', profile = EXE && EXE.presence && window.Presence ? window.Presence.create({id: () => window.DISCORD_TEST === undefined ? DISCORD : window.DISCORD_TEST, on: () => pref.discord !== false, tell: q => EXE.presence(q), now: whatNow}) : null;
   function whatNow() {
     if (mm && mm.covers && mm.first) return {menu: mm.on && mm.page === 'character' ? 'Getting dressed' : true}; const W = ME, D = W.down, sk = sky.on.filter(w => !w.ending && w.want > 0.1).pop(), hot = {day: '', dusk: 'dusk', night: 'night', midnight: 'midnight'}; let foes = 0, near = 0;
     if (!D) { for (const f of folk) if (f !== W && (f.brain || f.net && f.net.foe) && f.team !== W.team && !f.down && Math.abs(f.x - W.x) < 330 && Math.abs(f.y - W.y) < 230 && open2(W.x, W.y, f.x, f.y)) foes++; for (let i = 0; i < horde.count; i++) if (horde.alive[i] && !horde.down[i] && Math.abs(horde.x[i] - W.x) < 170 && Math.abs(horde.y[i] - W.y) < 130) near++; }
