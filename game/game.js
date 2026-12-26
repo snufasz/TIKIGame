@@ -123,16 +123,6 @@
   }
   /** a picture that's there already, cut up */
   const cutUp = c => new BigPic((g, cx, cy) => g.drawImage(c, cx * PC5, cy * PC5, PC5, PC5, cx * PC5, cy * PC5, PC5, PC5), 1e9);
-  let KIT = null;
-  /** the few drawn tiles all the ground of a city is made of */
-  function groundKit() {
-    if (KIT) return KIT; const r = rng(4711), tile = f => { const t = document.createElement('canvas'); t.width = t.height = TILE; f(t.getContext('2d')); return t; };
-    const noisy = (P, n, more) => Array.from({length: n}, (_, k) => tile(q => { for (let y = 0; y < TILE; y++) for (let x = 0; x < TILE; x++) { const v = r(); q.fillStyle = P[v < 0.64 ? 0 : v < 0.82 ? 1 : v < 0.95 ? 2 : 3]; q.fillRect(x, y, 1, 1); } if (more) more(q, k); }));
-    const GR = noisy(['#4a7a39', '#527f3e', '#45712f', '#5e8c45'], 12), RO = noisy(['#474950', '#4b4d54', '#43454c', '#3d3f45'], 10), LO = noisy(['#54565b', '#585a5f', '#505257', '#494b50'], 8);
-    const SW = noisy(['#96938a', '#9a978e', '#918e85', '#8b887f'], 8, (q, k) => { q.fillStyle = '#7d7a72'; q.fillRect(15, 0, 1, 16); q.fillRect(0, 15, 16, 1); q.fillStyle = '#a5a299'; q.fillRect(0, 0, 15, 1); if (k === 3) { q.fillStyle = '#726f68'; for (let i = 0; i < 7; i++) q.fillRect(3 + i, 4 + ((i * 5) % 3), 1, 1); } });
-    const DI = noisy(['#7a6242', '#846b49', '#6e573a', '#5f4a31'], 10, (q, k) => { q.fillStyle = '#8f7752'; for (let i = 0; i < 3; i++) q.fillRect((k * 5 + i * 6) % 15, (k * 3 + i * 5) % 15, 2, 1); });
-    const SA = noisy(['#d9c28c', '#decb99', '#d2b981', '#c5a971'], 12); return KIT = {GR, SA, RO, LO, SW, DI, road: inkOf(RO), walk: inkOf(SW)};
-  }
   /** what lies in which piece of the ground: paint, flat things, shadows, tracks. Worked out once a map */
   function groundIndex() {
     const M = new Map(), put = (x0, y0, x1, y1, k, v) => { for (let cy = Math.floor(y0 / PC5); cy <= Math.floor(y1 / PC5); cy++) for (let cx = Math.floor(x0 / PC5); cx <= Math.floor(x1 / PC5); cx++) { const id = cx + ',' + cy; let q = M.get(id); if (!q) M.set(id, q = {marks: [], flat: [], B: [], ways: [], line: []}); q[k].push(v); } }, P = PROPK();
@@ -144,79 +134,63 @@
   /** the ring roads of the map: one for a city on its own, one for each town of a bigger map */
   const bandsOf = () => MAP.bands || (MAP.band ? [MAP.band] : []), underAt = c => MAP.under ? MAP.under[c] : MAP.band ? MAP.band.under[c] : 255;
   const NOTHING = {marks: [], flat: [], B: [], ways: [], line: []};
-  /** the ground of a city, one piece of it: tiles from a handful of drawn ones, then the paint on the road and everything that lies flat */
-  function* paintCity(g, cx, cy) {
-    const dry = MAP.sandy, {GR: GR0, SA, RO, LO, SW, DI} = groundKit(), GR = dry ? SA : GR0, I = (MAP.gix || (MAP.gix = groundIndex())).get(cx + ',' + cy) || NOTHING, r = rng((MAP.seed + 5 ^ cx * 73856093 ^ cy * 19349663) >>> 0), F = MAP.floor, N = PC5 / TILE, X0 = cx * N, Y0 = cy * N, X1 = Math.min(MW, X0 + N), Y1 = Math.min(MH, Y0 + N), px0 = cx * PC5, py0 = cy * PC5;
-    const at1 = (x, y) => x < 0 || y < 0 || x >= MW || y >= MH ? -1 : F[y * MW + x], road = f => f === CT.ROAD, seen = (x0, y0, x1, y1) => x1 >= px0 && y1 >= py0 && x0 < px0 + PC5 && y0 < py0 + PC5; g.fillStyle = '#1a2420'; g.fillRect(px0, py0, PC5, PC5);
-    for (let ty = Y0; ty < Y1; ty++) { yield; for (let tx = X0; tx < X1; tx++) {
-      const u = underAt(ty * MW + tx), f = u !== 255 ? u : F[ty * MW + tx], X = tx * TILE, Y = ty * TILE, h = Math.floor(r() * 997); if (f === 0 || f === CT.PATH) g.drawImage(GR[h % 12], X, Y); else if (f === CT.ROAD) g.drawImage(RO[h % 10], X, Y); else if (f === CT.LOT) g.drawImage(LO[h % 8], X, Y); else if (f === CT.DIRT) g.drawImage(DI[h % 10], X, Y);
-      else if (f === CT.WALK) { g.drawImage(SW[h % 8], X, Y); for (const [i, j, a, b, w, k] of KERBS) if (road(at1(tx + i, ty + j))) { g.fillStyle = '#b9b5a9'; g.fillRect(X + a, Y + b, w === 16 ? 16 : 3, k === 16 ? 16 : 3); g.fillStyle = '#77746c'; if (w === 16) g.fillRect(X, j < 0 ? Y + 3 : Y + 12, 16, 1); else g.fillRect(i < 0 ? X + 3 : X + 12, Y, 1, 16); } }
-      else if (f >= CT.FLOOR0 && window.FloorArt && window.FloorArt.get(FLK[f - CT.FLOOR0])) g.drawImage(window.FloorArt.get(FLK[f - CT.FLOOR0]), (tx & 15) * 16, (ty & 15) * 16, 16, 16, X, Y, 16, 16); else if (f >= CT.FLOOR0 && FLOORG && FLOORG.complete) { g.drawImage(FLOORG, (f - CT.FLOOR0) * 32 + (tx & 1) * 16, (ty & 1) * 16, 16, 16, X, Y, 16, 16); }
-      // where grass meets something laid: a ragged edge
-      if (f === 0) { g.fillStyle = dry ? '#b3935a' : '#3c662d'; if (at1(tx, ty - 1) > 0) for (let i = 0; i < 16; i += 2) g.fillRect(X + i, Y, 1, 1 + (r() < 0.5)); if (at1(tx, ty + 1) > 0) for (let i = 0; i < 16; i += 2) g.fillRect(X + i, Y + 15, 1, 1); if (at1(tx - 1, ty) > 0) for (let i = 0; i < 16; i += 2) g.fillRect(X, Y + i, 1, 1); if (at1(tx + 1, ty) > 0) for (let i = 0; i < 16; i += 2) g.fillRect(X + 15, Y + i, 1, 1); }
-    } }
-    yield; if (I.ways.length) softWays(g, r, I.ways, px0, py0); if (MAP.hways) yield* paintHighways(g, r, X0, Y0, X1, Y1); if (bandsOf().length) yield* roundRoad(g, r, X0, Y0, X1, Y1, I.line);
-    // paint and wear on the road: always the same for the same mark, whichever piece it's painted on
-    let q = r; const worn = (x, y, w, h, col, keep) => { g.fillStyle = col; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (q() < keep) g.fillRect(x + i, y + j, 1, 1); };
-    for (const m of I.marks) { yield;
-      q = rng((m.i * 2654435761 ^ MAP.seed) >>> 0);
-      if (m.t === 'line') { const v = m.x0 === m.x1, L = v ? m.y1 - m.y0 : m.x1 - m.x0; for (let k = 0; k < L - 10; k += 22) { const x = Math.round(v ? m.x0 - 1 : m.x0 + k), y = Math.round(v ? m.y0 + k : m.y0 - 1), w = v ? 2 : 13, h = v ? 13 : 2; if (!seen(x, y, x + w, y + h)) continue; q = rng((m.i * 7919 + k) >>> 0); worn(x, y, w, h, '#cdbb6c', 0.86); } }
-      else if (m.t === 'zebra') { if (m.v) for (let k = 5; k < m.w - 6; k += 14) worn(m.x + k, m.y, 7, m.h, '#c9c6ba', 0.82); else for (let k = 5; k < m.h - 6; k += 14) worn(m.x, m.y + k, m.w, 7, '#c9c6ba', 0.82); }
-      else if (m.t === 'hazard') { for (let i = 0; i < m.w; i++) for (let j = 0; j < m.h; j++) if (q() < 0.9) { g.fillStyle = ((i + j) >> 2) % 2 ? '#d8b23a' : '#26272c'; g.fillRect(m.x + i, m.y + j, 1, 1); } }
-      else if (m.t === 'bay') { worn(m.x, m.y, 1, m.h, '#c9c6ba', 0.9); worn(m.x + m.w - 1, m.y, 1, m.h, '#c9c6ba', 0.9); }
-      else if (m.t === 'crack') { let x = m.x, y = m.y, a = q() * 6.28; g.fillStyle = '#2f3136'; for (let k = 0; k < 34; k++) { g.fillRect(Math.round(x), Math.round(y), 1, 1); a += (q() - 0.5) * 0.9; x += Math.cos(a); y += Math.sin(a); if (q() < 0.06) { let u = x, w = y, b = a + 1; for (let e = 0; e < 8; e++) { g.fillRect(Math.round(u), Math.round(w), 1, 1); u += Math.cos(b); w += Math.sin(b); } } } }
-      else if (m.t === 'patch') worn(m.x, m.y, 14 + m.s % 16, 8 + m.s % 9, '#3b3d43', 0.95);
-      else { const R = m.t === 'hole' ? 5 : 8; for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = (i * i + j * j * 1.9) / (R * R) + (q() - 0.5) * 0.3; if (d < 1) { g.fillStyle = m.t === 'hole' ? d < 0.5 ? '#2a2b2f' : '#34363b' : 'rgba(20,18,22,.28)'; g.fillRect(m.x + i, m.y + j, 1, 1); } } }
+  /** the ground of a town. Its pieces are painted on another processor core (floorart.js: GroundArt) while they're still out of sight, nearest first; what comes back is a finished
+   *  picture, and at most one of them is put in place in each picture of the game */
+  class TownPic extends BigPic {
+    constructor(max) {
+      super(() => {}, max); this.gen = ++TownPic.gens; this.out = new Map(); this.in = []; this.known = new Set(); this.pics = new Map(); this.sent = 0; this.ms = []; const w = TownPic.core(); if (w) { w.postMessage({forget: true}); TownPic.now = this; } else GRA.forget();
     }
-    yield;
-    // the foot of every wall and of everything that stands there is a bit darker
-    for (let ty = Math.max(0, Y0 - 1); ty < Math.min(MH - 1, Y1); ty++) for (let tx = X0; tx < X1; tx++) if (fixedAt(tx, ty) && !fixedAt(tx, ty + 1)) for (let y = 0; y < 6; y++) { g.fillStyle = `rgba(0,0,0,${(0.42 - y * 0.07).toFixed(2)})`; g.fillRect(tx * TILE, (ty + 1) * TILE + y, TILE, 1); }
-    const P = PROPK(); if (PROPG && PROPG.complete) for (const f of I.flat) { const p = picOf(P, f); g.drawImage(PROPG, p.x, p.y, p.w, p.h, Math.round(f.x - p.w / 2), Math.round(f.y - p.h), p.w, p.h); }
-    yield; g.fillStyle = 'rgba(0,0,0,.2)'; for (const e of I.B) { g.fillRect(Math.round(e.B[0]) + 1, Math.round(e.y) - 4, Math.round(e.B[2] - e.B[0]) - 1, 5); g.fillRect(Math.round(e.B[0]) - 1, Math.round(e.y) - 3, Math.round(e.B[2] - e.B[0]) + 3, 3); }
-    for (let i = 0; i < PC5 * PC5 / 420; i++) { const x = px0 + 1 + Math.floor(r() * (PC5 - 4)), y = py0 + 4 + Math.floor(r() * (PC5 - 7)), t = Math.floor(y / TILE) * MW + Math.floor(x / TILE); if (x >= WW || y >= WH || F[t] || solid[t]) continue; if (dry) { g.fillStyle = r() < 0.5 ? '#b89a64' : '#ead6a2'; g.fillRect(x, y, 1 + (r() * 3 | 0), 1); if (r() < 0.05) { g.fillStyle = ['#f4e8dc', '#e8a08a', '#f7f2ea'][r() * 3 | 0]; g.fillRect(x, y - 1, 2, 2); } continue; } g.fillStyle = '#6fa152'; g.fillRect(x, y, 1, 2); g.fillRect(x + 2, y, 1, 2); g.fillStyle = '#3e6a2e'; g.fillRect(x + 1, y + 1, 1, 2); if (r() < 0.12) { g.fillStyle = ['#e8507e', '#f2c440', '#ffffff', '#ff8a3a'][Math.floor(r() * 4)]; g.fillRect(x - 1, y - 3, 3, 1); g.fillRect(x, y - 4, 1, 3); } }
-  }
-  if (window.FloorArt && window.FloorArt.warm) window.FloorArt.warm();
-  const FLK = window.PROPS ? window.PROPS.floors.list.map(q => q.k) : [], KERBS = [[0, -1, 0, 0, 16, 1], [0, 1, 0, 13, 16, 1], [-1, 0, 0, 0, 1, 16], [1, 0, 13, 0, 1, 16]];
-  /** the roads between the towns: tarmac on a curve, a line down the middle, gravel at the sides */
-  let hwT = null;
-  function* paintHighways(g, r, X0, Y0, X1, Y1) {
-    const H = MAP.hways, {road} = groundKit(); let L = null; for (let ty = Y0; ty < Y1; ty++) for (let tx = X0; tx < X1; tx++) if (H.near[ty * MW + tx]) { if (!L) { L = []; const x0 = X0 - 6, y0 = Y0 - 6, x1 = X1 + 6, y1 = Y1 + 6; for (const w of H.list) { let run = 0; for (let k = 0; k < w.pts.length - 1; k++) { const [ax, ay] = w.pts[k], [bx, by] = w.pts[k + 1], l = Math.hypot(bx - ax, by - ay) || 1e-6; if (Math.max(ax, bx) > x0 && Math.min(ax, bx) < x1 && Math.max(ay, by) > y0 && Math.min(ay, by) < y1) L.push([ax * TILE, ay * TILE, (bx - ax) / l, (by - ay) / l, l * TILE, run, k === 0, k === w.pts.length - 2, (w.half || 3.5) * TILE]); run += l * TILE; } } }
-      if (!hwT) { hwT = document.createElement('canvas'); hwT.width = hwT.height = TILE; hwT.q = hwT.getContext('2d'); hwT.I = hwT.q.createImageData(TILE, TILE); } const d = hwT.I.data, mx = tx * TILE + 8, my = ty * TILE + 8, S = L.filter(s => { const t = Math.max(0, Math.min(s[4], (mx - s[0]) * s[2] + (my - s[1]) * s[3])); return Math.hypot(s[0] + s[2] * t - mx, s[1] + s[3] * t - my) < s[8] + 21; }); if (!S.length) continue; d.fill(0); let any = false; const town = underAt(ty * MW + tx) !== 255 || MAP.floor[ty * MW + tx] !== CT.ROAD && MAP.floor[ty * MW + tx] !== 0; if (town) continue;
-      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-        const X = tx * 16 + x, Y = ty * 16 + y; let b = 1e9, run = 0, hw = 0; for (const s of S) { const ex = X + 0.5 - s[0], ey = Y + 0.5 - s[1], t0 = ex * s[2] + ey * s[3], t = Math.max(0, Math.min(s[4], t0)), e = s[6] && t0 < 0 || s[7] && t0 > s[4] ? 1e9 : Math.hypot(ex - s[2] * t, ey - s[3] * t) - s[8]; if (e < b) { b = e; run = s[5] + t; hw = s[8]; } } const o = (y * 16 + x) * 4; if (b > 7) continue; any = true; const line = hw > 50;
-        if (b <= 0) { road(X, Y, d, o); if (line && b + hw < 1.1 && run % 22 < 13 && r() < 0.86) { d[o] = 205; d[o + 1] = 187; d[o + 2] = 108; } else if (line && b > -4 && b < -2.6 && r() < 0.8) { d[o] = 176; d[o + 1] = 173; d[o + 2] = 160; } } else if (r() < 1.25 - b / 7) { const v = r(); d[o] = v < 0.5 ? 118 : v < 0.8 ? 134 : 98; d[o + 1] = v < 0.5 ? 104 : v < 0.8 ? 119 : 86; d[o + 2] = v < 0.5 ? 78 : v < 0.8 ? 92 : 62; d[o + 3] = 255; }
-      }
-      if (any) { hwT.q.putImageData(hwT.I, 0, 0); g.drawImage(hwT, tx * TILE, ty * TILE); } yield;
+    static core() {
+      if (TownPic.w !== undefined) return TownPic.w; TownPic.w = null; GRA.names(FLK, CTN); if (typeof Worker === 'undefined' || !GRA.src) return null;
+      try { const w = new Worker(GRA.src); w.onmessage = e => { const m = e.data, G = TownPic.now; TownPic.up = true; if (!G || m.gen !== G.gen || !G.out.delete(m.k)) return; if (G.ms.length < 400) G.ms.push(m.ms); if (!G.L.has(m.k)) G.in.push([m.k, new Uint32Array(m.d)]); }; w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); TownPic.w = null; if (TownPic.now) TownPic.now.out.clear(); }; w.postMessage({names: FLK, ct: CTN}); TownPic.w = w; } catch (e) { TownPic.w = null; }
+      return TownPic.w;
     }
-  }
-  /** the pixels of a few drawn tiles, to paint shapes with that don't follow the tiles */
-  const inkOf = L => { const D = L.map(c => c.getContext('2d').getImageData(0, 0, TILE, TILE).data); return (x, y, out, o) => { const d = D[((x >> 4) * 7 + (y >> 4) * 13) % D.length], i = ((y & 15) * 16 + (x & 15)) * 4; out[o] = d[i]; out[o + 1] = d[i + 1]; out[o + 2] = d[i + 2]; out[o + 3] = 255; }; };
-  /** the ring road of a city: a proper curve, pixel by pixel, over the tiles underneath */
-  let ringT = null;
-  function* roundRoad(g, r, X0, Y0, X1, Y1, line) {
-    const {road, walk} = groundKit(); if (!ringT) { ringT = document.createElement('canvas'); ringT.width = ringT.height = TILE; ringT.q = ringT.getContext('2d'); ringT.I = ringT.q.createImageData(TILE, TILE); } const q = ringT.q, I = ringT.I, d = I.data;
-    for (const B of bandsOf()) {
-      const H = B.half * TILE, W1 = 3.4 * TILE, W2 = B.walk * TILE, box = B.box || [0, 0, MW, MH];
-      for (let ty = Math.max(Y0, box[1]); ty < Math.min(Y1, box[3]); ty++) for (let tx = Math.max(X0, box[0]); tx < Math.min(X1, box[2]); tx++) {
-        const u = underAt(ty * MW + tx); if (u === 255) continue;
-        // (the distance hardly bends within a tile: worked out at its corners, in between by eye)
-        const s00 = B.S(tx, ty) * TILE, s10 = B.S(tx + 1, ty) * TILE, s01 = B.S(tx, ty + 1) * TILE, s11 = B.S(tx + 1, ty + 1) * TILE; if (Math.min(s00, s10, s01, s11) > W2 + 2 || Math.max(s00, s10, s01, s11) < -W1 - 2) continue; d.fill(0);
-        for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-          const a = (x + 0.5) / 16, b = (y + 0.5) / 16, s = (s00 * (1 - a) + s10 * a) * (1 - b) + (s01 * (1 - a) + s11 * a) * b, m = Math.abs(s), o = (y * 16 + x) * 4, X = tx * 16 + x, Y = ty * 16 + y;
-          if (m <= H) road(X, Y, d, o); else if (u !== CT.ROAD && (s > 0 ? s < W2 : -s < W1)) { if (s > 0 && u === CT.WALK && m > H + 4) { walk(X, Y, d, o); continue; } if (m < H + 3) { d[o] = 185; d[o + 1] = 181; d[o + 2] = 169; d[o + 3] = 255; } else if (m < H + 4) { d[o] = 119; d[o + 1] = 116; d[o + 2] = 108; d[o + 3] = 255; } else if (s < 0 && -s > W1 - 2) { d[o] = 125; d[o + 1] = 122; d[o + 2] = 114; d[o + 3] = 255; } else walk(X, Y, d, o); }
-        }
-        q.putImageData(I, 0, 0); g.drawImage(ringT, tx * TILE, ty * TILE); yield;
-      }
+    /** the finished picture of a piece, in its place, with everything that has been spilt on it */
+    _set(k, d) {
+      const c = k.indexOf(','), cx = +k.slice(0, c), cy = +k.slice(c + 1), M = this.marks.get(k), q = this._blank(cx, cy); q.col = q.was = null;
+      if (M) for (let i = 0; i < M.n; i++) { const v = M.a[i], p = (v >> 9 & 511) * PC5 + (v & 511), [r, g, b, a] = this.inks[v >>> 18] || (this.inks[v >>> 18] = inkIn(this.cols[v >>> 18])), o = d[p], n = 1 - a; d[p] = (255 << 24 | ((o >> 16 & 255) * n + b * a + 0.5) << 16 | ((o >> 8 & 255) * n + g * a + 0.5) << 8 | ((o & 255) * n + r * a + 0.5)) >>> 0; }
+      const I = q.g.createImageData(PC5, PC5); I.data.set(new Uint8ClampedArray(d.buffer)); q.g.putImageData(I, 0, 0); this.made++; this._keep(k, q); this.last = q; this.lastK = k; return q;
     }
-    // the line down the middle, not where other roads come in
-    g.fillStyle = '#cdbb6c'; for (const [ax, ay, bx, by, run0] of line) { const l = Math.hypot(bx - ax, by - ay) * TILE; for (let e = 0; e < l; e++) { if ((run0 + e) % 22 > 12) continue; const x = (ax + (bx - ax) * e / l) * TILE, y = (ay + (by - ay) * e / l) * TILE; if (underAt(Math.floor(y / TILE) * MW + Math.floor(x / TILE)) === CT.ROAD) continue; if (r() < 0.86) g.fillRect(Math.round(x), Math.round(y), 1, 1); if (r() < 0.86) g.fillRect(Math.round(x - (by - ay) / l * TILE), Math.round(y + (bx - ax) / l * TILE), 1, 1); } }
+    inks = [];
+    get(cx, cy, make = true) {
+      const k = cx + ',' + cy; if (k === this.lastK && this.last) return this.last; let q = this.L.get(k);
+      if (!q) { if (!make || cx < 0 || cy < 0 || cx * PC5 >= WW || cy * PC5 >= WH) return null; const i = this.in.findIndex(e => e[0] === k); if (i >= 0) return this._set(k, this.in.splice(i, 1)[0][1]); this.out.delete(k); this.job = null; return this._set(k, GRA.paint(cutOf(cx, cy, this, false), this.pad && this.pad.d)); }
+      this.last = q; this.lastK = k; return q;
+    }
+    draw(g, sx, sy, sw, sh, dx, dy) {
+      const x0 = Math.floor(sx / PC5), y0 = Math.floor(sy / PC5), x1 = Math.floor((sx + sw - 1) / PC5), y1 = Math.floor((sy + sh - 1) / PC5); let have = 0; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (this.L.has(x + ',' + y) || this.in.some(e => e[0] === x + ',' + y)) have++;
+      if (have === (x1 - x0 + 1) * (y1 - y0 + 1) || !have || !TownPic.w || !TownPic.up) return super.draw(g, sx, sy, sw, sh, dx, dy);          // (somewhere else altogether: painted on the spot)
+      // faster than they can be painted (flying about with the free camera): plain colours until it's there
+      this.at[0] = sx + sw / 2; this.at[1] = sy + sh / 2; for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { const k = x + ',' + y, X0 = Math.max(sx, x * PC5), Y0 = Math.max(sy, y * PC5), w = Math.min(sx + sw, (x + 1) * PC5) - X0, h = Math.min(sy + sh, (y + 1) * PC5) - Y0; if (this.L.has(k) || this.in.some(e => e[0] === k)) { const q = this.get(x, y); g.drawImage(q.c, X0 - x * PC5, Y0 - y * PC5, w, h, dx + X0 - sx, dy + Y0 - sy, w, h); continue; }
+        this._ask(x, y); this.plain = (this.plain || 0) + 1; for (let ty = Y0 >> 4; ty <= Y0 + h - 1 >> 4; ty++) for (let tx = X0 >> 4, run = tx, f = -1; tx <= (X0 + w - 1 >> 4) + 1; tx++) { const e = tx > X0 + w - 1 >> 4 ? -2 : groundKind(tx, ty); if (e === f) continue; if (f >= 0) { const a = Math.max(X0, run * 16), b = Math.max(Y0, ty * 16); g.fillStyle = plainOf(f); g.fillRect(dx + a - sx, dy + b - sy, Math.min(X0 + w, tx * 16) - a, Math.min(Y0 + h, ty * 16 + 16) - b); } f = e; run = tx; } }
+    }
+    _ask(cx, cy) { const k = cx + ',' + cy; if (this.out.has(k)) return; this.out.set(k, 1); this.sent++; TownPic.w.postMessage({k, gen: this.gen, D: cutOf(cx, cy, this, true)}); }
+    /** the pieces that will soon be in sight, nearest first: so that walking and looking about never has to wait for one */
+    ahead(x, y, vx, vy) {
+      if (this.in.length) { const [k, d] = this.in.shift(); if (!this.L.has(k)) { const a = this.last, b = this.lastK; this._set(k, d); this.last = a; this.lastK = b; } return; }
+      const X = x + vx * 1.6, Y = y + vy * 1.6, w = TownPic.w; if (w ? this.out.size >= 2 : this.job) { if (!w) this._bite(); return; } let best = null, bd = 1e9;
+      for (let cy = Math.floor((Math.min(y, Y) - 370) / PC5); cy <= Math.floor((Math.max(y, Y) + 370) / PC5); cy++) for (let cx = Math.floor((Math.min(x, X) - 480) / PC5); cx <= Math.floor((Math.max(x, X) + 480) / PC5); cx++) { if (cx < 0 || cy < 0 || cx * PC5 >= WW || cy * PC5 >= WH) continue; const k = cx + ',' + cy; if (this.L.has(k) || this.out.has(k)) continue; const ex = Math.max(0, Math.abs((cx + 0.5) * PC5 - x) - 256 - 240), ey = Math.max(0, Math.abs((cy + 0.5) * PC5 - y) - 256 - 135), d = Math.hypot(ex, ey) + Math.hypot((cx + 0.5) * PC5 - X, (cy + 0.5) * PC5 - Y) * 0.2; if (d < bd) { bd = d; best = [cx, cy, k]; } }
+      if (!best) return; if (w) this._ask(best[0], best[1]); else { this.pad = this.pad || new GRA.Pad(); const p = new GRA.Pad(this.pad.d); this.job = {k: best[2], p, it: GRA.steps(cutOf(best[0], best[1], this, false), p)}; }
+    }
+    /** without another core: a small bite in every picture */
+    _bite() { const J = this.job, t0 = performance.now(); do if (J.it.next().done) { this.job = null; if (!this.L.has(J.k)) { const a = this.last, b = this.lastK; this._set(J.k, J.p.d); this.last = a; this.lastK = b; } return; } while (performance.now() - t0 < 1.3); }
   }
-  /** tracks and footpaths: trodden, ragged at the edges, a track with two ruts and grass down the middle */
-  function softWays(g, r, segs, px0, py0) {
-    const C = {track: ['#7a6242', '#846b49', '#6e573a', '#5f4a31'], path: ['#8d8168', '#978b72', '#81765f', '#726853']}, seen = new Uint8Array(PC5 * PC5);
-    for (const [w, k, run0] of segs) { const H = w.half * TILE * 0.8, col = C[w.kind] || C.path, [ax, ay] = w.pts[k], [bx, by] = w.pts[k + 1], l = Math.hypot(bx - ax, by - ay) * TILE || 1, ux = (bx - ax) * TILE / l, uy = (by - ay) * TILE / l;
-      for (let e = 0; e < l; e += 0.7) { const run = run0 + e, cx = ax * TILE + ux * e, cy = ay * TILE + uy * e, edge = H + Math.sin(run * 0.11) * 1.6 + Math.sin(run * 0.29) * 1.1; for (let q = -edge; q <= edge; q += 0.7) { const x = Math.round(cx - uy * q), y = Math.round(cy + ux * q), i = (y - py0) * PC5 + x - px0; if (x < px0 || y < py0 || x >= px0 + PC5 || y >= py0 + PC5 || x >= WW || y >= WH || seen[i]) continue; seen[i] = 1; const c = Math.floor(y / TILE) * MW + Math.floor(x / TILE), f = MAP.floor[c]; if (solid[c] === 1 || solid[c] === 2 || solid[c] === 3 || f === CT.ROAD || MAP.inner[c] || underAt(c) === CT.ROAD || underAt(c) === CT.WALK) continue; const m = Math.abs(q) / edge; if (m > 0.86 && r() < 0.45) continue; if (w.kind === 'track' && m < 0.3 && r() < 0.62) continue; const v = r(); g.fillStyle = w.kind === 'track' && m > 0.42 && m < 0.72 ? col[v < 0.6 ? 2 : 3] : col[v < 0.6 ? 0 : v < 0.85 ? 1 : 2]; g.fillRect(x, y, 1, 1); } } }
+  TownPic.gens = 0; const GRA = window.GroundArt, plainOf = f => f === 0 || f === CT.PATH ? MAP.sandy ? '#d9c28c' : '#4a7a39' : f === CT.ROAD ? '#474950' : f === CT.WALK ? '#96938a' : f === CT.LOT ? '#54565b' : f === CT.DIRT ? '#7a6242' : '#6f6a62', CTN = CT ? {ROAD: CT.ROAD, WALK: CT.WALK, LOT: CT.LOT, DIRT: CT.DIRT, PATH: CT.PATH, FLOOR0: CT.FLOOR0} : null, groundKind = (tx, ty) => { const c = ty * MW + tx, u = underAt(c); return u !== 255 ? u : MAP.floor[c]; };
+  /** 'rgba(1,2,3,0.5)' or '#rrggbb' as numbers */
+  const inkIn = s => { const m = /rgba?\(([^)]*)\)/.exec(s); if (m) { const v = m[1].split(',').map(Number); return [v[0], v[1], v[2], v[3] === undefined ? 1 : v[3]]; } const n = parseInt(s.slice(1), 16); return [n >> 16, n >> 8 & 255, n & 255, 1]; };
+  /** the dots of the things that lie flat (rugs, papers, manholes), read once per map: asking the big picture again and again is slow */
+  let flatC = null; function flatDots(p) { if (!PROPG || !PROPG.complete) return null; try { if (!flatC) { flatC = document.createElement('canvas'); flatC.width = flatC.height = 256; flatC.q = flatC.getContext('2d', {willReadFrequently: true}); } if (p.w > flatC.width || p.h > flatC.height) { flatC.width = Math.max(flatC.width, p.w); flatC.height = Math.max(flatC.height, p.h); } const g = flatC.q; g.clearRect(0, 0, p.w, p.h); g.drawImage(PROPG, p.x, p.y, p.w, p.h, 0, 0, p.w, p.h); const I = g.getImageData(0, 0, p.w, p.h); return I && I.data && I.data.buffer ? {w: p.w, h: p.h, d: new Uint32Array(I.data.buffer.slice(0))} : null; } catch (e) { return null; } }
+  /** everything about one piece of the ground, cut out of the map: enough to paint it anywhere (GroundArt.steps) */
+  function cutOf(cx, cy, G, away) {
+    const E = GRA.E, n = PC5 / TILE, X0 = cx * n, Y0 = cy * n, X1 = Math.min(MW, X0 + n), Y1 = Math.min(MH, Y0 + n), F = new Int16Array(E * E).fill(-1), U = new Uint8Array(E * E).fill(255), S = new Uint8Array(E * E).fill(1), I = new Uint8Array(E * E), near = MAP.hways ? new Uint8Array(E * E) : null, Q = MAP.gix.get(cx + ',' + cy) || NOTHING, P = PROPK(); let bent = false, far = false;
+    for (let y = -1; y <= n; y++) for (let x = -1; x <= n; x++) { const tx = X0 + x, ty = Y0 + y; if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) continue; const c = ty * MW + tx, k = (y + 1) * E + x + 1; F[k] = MAP.floor[c]; U[k] = underAt(c); if (U[k] !== 255) bent = true; S[k] = solid[c]; if (MAP.inner) I[k] = MAP.inner[c]; if (near && MAP.hways.near[c]) { near[k] = 1; far = true; } }
+    let roads = null; if (far) { roads = []; const x0 = X0 - 6, y0 = Y0 - 6, x1 = X1 + 6, y1 = Y1 + 6; for (const w of MAP.hways.list) { let run = 0; for (let k = 0; k < w.pts.length - 1; k++) { const [ax, ay] = w.pts[k], [bx, by] = w.pts[k + 1], l = Math.hypot(bx - ax, by - ay) || 1e-6; if (Math.max(ax, bx) > x0 && Math.min(ax, bx) < x1 && Math.max(ay, by) > y0 && Math.min(ay, by) < y1) roads.push([ax * TILE, ay * TILE, (bx - ax) / l, (by - ay) / l, l * TILE, run, k === 0, k === w.pts.length - 2, (w.half || 3.5) * TILE]); run += l * TILE; } } }
+    const bands = []; if (bent) for (const B of bandsOf()) { const b = B.box || [0, 0, MW, MH]; if (b[0] >= X1 || b[2] <= X0 || b[1] >= Y1 || b[3] <= Y0) continue; const s = new Float32Array(33 * 33); for (let y = 0; y < 33; y++) for (let x = 0; x < 33; x++) s[y * 33 + x] = B.S(X0 + x, Y0 + y); bands.push({half: B.half, walk: B.walk, box: b, S: s}); }
+    const flat = [], fresh = []; for (const f of Q.flat) { const p = picOf(P, f), k = p.x + '|' + p.y; let o = G.pics.get(k); if (o === undefined) G.pics.set(k, o = flatDots(p)); if (!o) continue; if (!G.known.has(k)) { G.known.add(k); if (away) fresh.push([k, o]); GRA.pic(k, o); } else if (away && !G.known.has('w' + k)) fresh.push([k, o]); if (away) G.known.add('w' + k); flat.push([k, Math.round(f.x - p.w / 2), Math.round(f.y - p.h)]); }
+    if (fresh.length) TownPic.w.postMessage({pics: fresh});
+    return {F, U, S, I, near, X0, Y0, X1, Y1, MW, MH, dry: !!MAP.sandy, map: MAP.seed, seed: (MAP.seed + 5 ^ cx * 73856093 ^ cy * 19349663) >>> 0, roads, bands, marks: Q.marks, line: Q.line, flat, B: Q.B.map(e => [e.B[0], e.B[2], e.y]), ways: Q.ways.map(([w, k, run]) => [w.kind, w.half, w.pts[k][0], w.pts[k][1], w.pts[k + 1][0], w.pts[k + 1][1], run])};
   }
+  const FLK = window.PROPS ? window.PROPS.floors.list.map(q => q.k) : [];
   let propK = null; const PROPK = () => { if (propK) return propK; const V = window.PROPS.vars || {}; propK = Object.fromEntries(window.PROPS.list.map(p => [p.k, p])); for (const k in V) { const b = propK[k]; if (b) V[k].forEach((q, i) => { propK[k + '~' + (i + 1)] = {...b, x: q[0], y: q[1], w: q[2], h: q[3]}; }); } return propK; };
   /** the picture of a thing in the town: its kind, the way it's turned (r), and which of its looks (v) */
   const picOf = (P, e) => { const k = e.r ? e.k + '@' + e.r : e.k; return e.v && P[k + '~' + e.v] || P[k] || P[e.k]; };
@@ -492,7 +466,7 @@
   let mode = 'arena', NAV = null;                    // NAV: the ways through the whole map (nav.js)
   let BODIES = null;                                 // bodies that lie still for good: their own layer, so blood is always under them
   function newGround() {
-    if (MAP.kind === 'city') MAP.gix = groundIndex(); GROUND = MAP.kind === 'city' ? new BigPic(paintCity, (navigator.deviceMemory || 8) <= 4 ? 32 : 48) : cutUp(mode === 'horde' ? makeDebugGround() : makeGround()); BODIES = new BigPic(null, 60);
+    if (MAP.kind === 'city') MAP.gix = groundIndex(); GROUND = MAP.kind === 'city' ? new TownPic((navigator.deviceMemory || 8) <= 4 ? 32 : 48) : cutUp(mode === 'horde' ? makeDebugGround() : makeGround()); BODIES = new BigPic(null, 60);
   }
   let GROUND, WALLS, TORCH, GLOW, SH_P, SH_I;
   window.Particles.define('blood', {count: [6, 10], life: [.3, .6], speed: [20, 70], spread: Math.PI * 2, jitter: 3, vz: [20, 50], gravity: 220,
@@ -925,6 +899,8 @@
   function railLamp(it) {
     const G = gunOf(it), L = lastGunScreen; if (!G || !G.rail || !L || pl.use || pl.shove) return null; const [px, py] = gunPoint(G, G.rail, L[2], L[0], L[1]), [x, y] = openPoint(pl.x, pl.y - 2, px, py + 2, 0.5); return [x, y, L[2]];
   }
+  /** the light on your gun, where the gun has just been drawn: the beam must never be a picture behind it */
+  function gunLampNow() { if (pl !== ME || !heldLight) return; const it = pl.inv.hand, L = light.lights.get(heldLight); if (!L || !L.on || !light.now.includes(L) || !railOn(it, 'lamp')) return; const q = railLamp(it); if (!q) return; L.x = q[0]; L.y = q[1]; L.cone = {dir: q[2], width: 0.34}; light._rays(L); }
   /** is this person holding something that shines? */
   const lampOn = w => w.net ? !!w.netLamp : !w.down && (isLamp(w.inv.hand) ? w.inv.hand.lit !== false : railOn(w.inv.hand, 'lamp'));
   /** other people's lamps, for the ones near enough to see (after dark) */
@@ -2890,7 +2866,7 @@
     handWork(p.x, p.y, id === 'apart' && p.k === 'slick' ? 0.5 : W[0], id === 'apart' && p.D.mat === BD.METAL ? 'scrape' : W[1], () => works.done(p, id, pl)); if (!W[0]) Snd.play(W[1], {x: p.x, y: p.y, vol: 0.8});
   }
   // ---- drawing them
-  let PROPG = null, FLOORG = null, WART = null; const PROPS1 = window.PROPS;
+  let PROPG = null, WART = null; const PROPS1 = window.PROPS;
   const workArt = () => WART || (PROPG && PROPG.complete && PROPG.naturalWidth ? WART = BD.sheet((w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }, PROPG, PROPS1) : null);
   const workWear = p => p.D.liquid || p.D.wire ? '' : p.hp < p.max * 0.36 ? '#2' : p.hp < p.max * 0.7 ? '#1' : '';
   /** cb(key, left, top, depth line (0: lies on the ground), flip) for each picture a thing is made of */
@@ -5314,9 +5290,13 @@
     {
       // a margin round the view (more below, where walls stand up into it) so light at the screen border is complete:
       // lights just off screen, the ground in front of walls whose base is below the screen, sprites at the edge
-      const LM = 24;
+      const LM = wholeNow() ? 40 : 24;
       // by day there's nothing to work out unless something burns near you. With light graphics every other picture does with the last one: it's a bit bigger than the view
-      const glow = lit || light.near(camX - LM, camY - LM, VW + 2 + LM * 2, VH + 2 + LM * 2 + WALL_H); if (light.canvas.hidden === glow) light.canvas.hidden = !glow; if (!glow) light.data = null; else if (!(eco && !wholeNow() && (lightN = !lightN) && light.data && light.litFor === lightMode && Math.abs(camX - LM - light.ox) < 9 && Math.abs(camY - LM - light.oy) < 9)) { const LW = VW + 2 + LM * 2, LH = VH + 2 + LM * 2 + WALL_H, due = lit ? eco ? 30 : 0 : eco ? 90 : 45, now1 = performance.now(); if (due && wholeNow() && light.data && light.litFor === lightMode && now1 - (over.lightAt || 0) < due && Math.abs(camX - LM - light.ox) < 9 && Math.abs(camY - LM - light.oy) < 9) { /* (by day it's only what lamps add: twenty times a second is plenty) */ } else if (over.lightAt = now1, !wholeNow() || !light.far(camX - LM, camY - LM, LW, LH, time, MAP.seed + '|' + MW + '|' + lightMode)) light.render(camX - LM, camY - LM, LW, LH, time); light.litFor = lightMode; } over.glow = glow; if (lit && !eco && !wholeNow()) drawGrain(time, VW + 2, VH + 2, camX, camY);
+      const LW = VW + 2 + LM * 2, LH = VH + 2 + LM * 2 + WALL_H, glow = lit || light.near(camX - LM, camY - LM, LW, LH); if (light.canvas.hidden === glow) light.canvas.hidden = !glow; light.live = wholeNow() && glr.lamps;
+      if (!glow) { light.data = null; light.now.length = 0; }
+      else if (wholeNow()) {           // (lamps that stand still come from another core whenever something about them changes; whatever moves is worked out for this very picture)
+        light.lazy = eco ? 60 : 30; if (!light.far(camX - LM, camY - LM, LW, LH, time, MAP.seed + '|' + MW + '|' + lightMode) && (!light.data || light.litFor !== lightMode || light._due(light._by(camX - LM, camY - LM, LW, LH), camX - LM, camY - LM, LW, LH))) light.render(camX - LM, camY - LM, LW, LH, time); light.litFor = lightMode; if (light.live) light.moving(camX - LM, camY - LM, LW, LH, time); else light.now.length = 0;
+      } else { light.now.length = 0; if (!(eco && (lightN = !lightN) && light.data && light.litFor === lightMode && Math.abs(camX - LM - light.ox) < 9 && Math.abs(camY - LM - light.oy) < 9)) { light.render(camX - LM, camY - LM, LW, LH, time); light.litFor = lightMode; } } over.glow = glow; if (lit && !eco && !wholeNow()) drawGrain(time, VW + 2, VH + 2, camX, camY);
       // the light map sits on its own world-locked grid: size it to its pixels, and shift it from the ground's origin
       const lw = light.cw / light.res * scale + 'px', lh = light.ch / light.res * scale + 'px';
       if (light.canvas.style.width !== lw) { light.canvas.style.width = lw; light.canvas.style.height = lh; }
@@ -5496,6 +5476,7 @@
         const v = gbt.src === 1 ? AT.ppY + gbt.part * PC : AT.partsY + (gbt.variant * NPARTS + gbt.part) * PC;
         r.sprite(gbt.x - cxf - PC / 2, gbt.y - gbt.z - cyf - PC / 2, PC, PC, ai * PC, v, dep(gbt.y - cyf) + 0.002, null, LT(gbt.x, gbt.y));
       }
+      if (light.live && over.glow) { gunLampNow(); r.moving(light.now, light.ox, light.oy, light.res, light.now.length ? light.standing(light.ox, light.oy, light.cw / light.res, light.ch / light.res) : null); }
       r.end();
     } else {
       if (!pl.down) g.drawImage(SH_P, Math.round(plDraw.x - camX - 9), Math.round(plDraw.y - camY - 3));
@@ -6309,7 +6290,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     loadMap('arena');
     layout();
     /* (clothes and packs only have to have arrived: unpacked, all of them together are 250 MB. The browser does that when one is put on) */ const sheets = [...PCS.flatMap(p => [p.head, p.torso, p.legs]), ...Object.values(PACKI).flatMap(p => [p.behind, p.front])];
-    Promise.all([...sheets.map(im => im.decode && !im.complete ? new Promise(r => { im.onload = im.onerror = r; }) : null), ...[SURV, ITEMG, ...ZOMB, PARTS, RING, BAR, SUV, ZUV, ...(PROPS1 ? [PROPG = img(PROPS1.img), FLOORG = img(PROPS1.floors.img)] : [])].map(im => im.decode ? im.decode().catch(() => {}) : Promise.resolve())]).then(() => {
+    Promise.all([...sheets.map(im => im.decode && !im.complete ? new Promise(r => { im.onload = im.onerror = r; }) : null), ...[SURV, ITEMG, ...ZOMB, PARTS, RING, BAR, SUV, ZUV, ...(PROPS1 ? [PROPG = img(PROPS1.img)] : [])].map(im => im.decode ? im.decode().catch(() => {}) : Promise.resolve())]).then(() => {
       try { SIL.surv = silhouettes(SURV, 0); SIL.zomb = silhouettes(ZOMB[0], 0); for (const im of [ZUV, SUV, ...ZOMB]) pixelsOf(im); standAll(PCS.flatMap(p => [p.head, p.torso, p.legs])); } catch (e) { /* no pixel access: paint anywhere */ }
       initGL();
     });

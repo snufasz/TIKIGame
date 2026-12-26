@@ -15,8 +15,12 @@
  *
  * Lights that don't move ({static: true}) keep their shadowed glow cached; moving ones are redrawn each frame.
  *
- * L.far(camX, camY, w, h, time) does the same on another processor core (this file again, as a worker) and is one picture behind: what comes back is in .pic (bytes for
- * the graphics card) and .data (sample). false: there is no other core to be had, use render.
+ * L.far(camX, camY, w, h, time) does the same on another processor core (this file again, as a worker) and is a picture or two behind: what comes back is in .pic
+ * (bytes for the graphics card) and .data (sample). false: there is no other core to be had, use render.
+ *
+ * L.live = true: .pic only holds the lights that stand still, for which it doesn't matter how old it is. Whatever moves (flashlights, muzzle flashes, bullets) is
+ * worked out for the very picture that's being drawn: moving() gives each one's reach in every direction, the graphics card draws them from that (glsprites.js:
+ * moving), and sample() adds them.
  */
 (function (global) {
   'use strict';
@@ -30,7 +34,7 @@
       this.panels = o.panels || null;      // panels(x, y, R, seg): calls seg(x0, y0, x1, y1) for each thin thing that throws a shadow (doors)
       this.res = o.res || 0.5;
       this.ambient = [1, 1, 1];
-      this.lights = new Map(); this.nextId = 1;
+      this.lights = new Map(); this.nextId = 1; this.live = false; this.now = []; this._st = null; this._far = new Set();
       this.canvas = mk(1, 1);
       this.g = this.canvas.getContext('2d', {willReadFrequently: true});
       this.data = null; this.cw = 0; this.ch = 0; this.ox = 0; this.oy = 0;
@@ -41,14 +45,56 @@
     reset() { for (const L of this.lights.values()) { L.cache = null; L.sent = false; } }
     /** something near (x, y) moved: standing lights that reach it are drawn again */
     touch(x, y, r = 12) { for (const L of this.lights.values()) if (L.static && (L.cache || L.sent) && Math.abs(L.x - x) < L.radius + r && Math.abs(L.y - y) < L.radius + r) { L.stale = true; L.sent = false; } }
-    clear() { this.lights.clear(); if (this._w) this._w.postMessage({clear: true}); this.data = this.pic = null; }
+    clear() { this.lights.clear(); this._st = null; this._far.clear(); this.now.length = 0; if (this._w) this._w.postMessage({clear: true}); this.data = this.pic = null; this._came = false; this._news = true; }
     add(o) {
       const id = this.nextId++;
-      this.lights.set(id, Object.assign({id, x: 0, y: 0, radius: 100, color: [1, 1, 1], power: 1, flicker: 0, cone: null, static: false, on: true, cache: null, seed: Math.random() * 100}, o));
+      this.lights.set(id, Object.assign({id, x: 0, y: 0, radius: 100, color: [1, 1, 1], power: 1, flicker: 0, cone: null, static: false, on: true, cache: null, seed: Math.random() * 100}, o)); this._st = null;
       return id;
     }
-    set(id, o) { const L = this.lights.get(id); if (L) { Object.assign(L, o); if (!L.static) L.cache = null; } }
-    remove(id) { this.lights.delete(id); }
+    set(id, o) { const L = this.lights.get(id); if (L) { Object.assign(L, o); if (!L.static) L.cache = null; else if (o.x !== undefined || o.radius !== undefined) { L.sent = false; this._st = null; } } }
+    remove(id) { const L = this.lights.get(id); if (!L) return; this.lights.delete(id); this._st = null; if (L.sent) { this._far.delete(L); if (this._w) this._w.postMessage({drop: id}); this._news = true; } }
+    /** the lights that can reach into that piece of the world. (A city has thousands: those far away are looked at again when you've gone a good way) */
+    _by(x, y, w, h) {
+      const q = this._st, M = 160; if (q && x > q.x && y > q.y && x + w < q.x + q.w && y + h < q.y + q.h) return q.L;
+      const x0 = x - M, y0 = y - M, x1 = x + w + M, y1 = y + h + M, L = []; for (const l of this.lights.values()) if (!l.static || l.x + l.radius >= x0 && l.x - l.radius <= x1 && l.y + l.radius >= y0 && l.y - l.radius <= y1) L.push(l);
+      this._st = {x: x0, y: y0, w: x1 - x0, h: y1 - y0, L}; return L;
+    }
+    // ---------------------------------------------------------------- what moves, for this very picture
+    /** how strong it burns just now */
+    _burn(L, t) { return (L.flicker ? Math.max(0, 1 - L.flicker * (0.5 + 0.5 * Math.sin(t * 7.3 + L.seed) * Math.sin(t * 3.1 + L.seed * 2)) - Math.random() * L.flicker * 0.25) : 1) * (L.dim === undefined ? 1 : L.dim); }
+    /** how far light gets from (L.x, L.y) in each of n directions, as 1 / distance: kept in L.ray. (1 / distance runs in a straight line along a straight wall, so what lies between two directions is exact) */
+    _rays(L) {
+      const R = L.radius, T = this.tile, n = L.rn = R > 150 ? 1024 : R > 60 ? 512 : 256, A = L.ray && L.ray.length === n ? L.ray : L.ray = new Float32Array(n), [ox, oy] = this._origin(L.x, L.y), reach = R + 2;
+      const X0 = Math.floor((ox - reach) / T) - 1, Y0 = Math.floor((oy - reach) / T) - 1, gw = Math.floor((ox + reach) / T) + 2 - X0, gh = Math.floor((oy + reach) / T) + 2 - Y0; let G = this._gr; if (!G || G.length < gw * gh) G = this._gr = new Uint8Array(gw * gh * 2);
+      for (let y = 0, k = 0; y < gh; y++) for (let x = 0; x < gw; x++, k++) G[k] = this.isSolid(X0 + x, Y0 + y) ? 1 : 0;
+      const gx = ox / T - X0, gy = oy / T - Y0, C = L.cone, far = reach / T, near = 28 / T, none = 1 / (reach * 1.5);
+      for (let i = 0; i < n; i++) {
+        const a = i / n * 6.283185307179586, dx = Math.cos(a), dy = Math.sin(a); let most = far; if (C) { let e = Math.abs(a - C.dir) % 6.283185307179586; if (e > Math.PI) e = 6.283185307179586 - e; if (e > C.width + 0.42) most = near; }
+        let x = gx | 0, y = gy | 0; const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, ex = dx ? Math.abs(1 / dx) : 1e9, ey = dy ? Math.abs(1 / dy) : 1e9; let tx = (dx > 0 ? x + 1 - gx : gx - x) * ex, ty = (dy > 0 ? y + 1 - gy : gy - y) * ey, d = 0; A[i] = none;
+        while (d < most) { if (tx < ty) { d = tx; tx += ex; x += sx; } else { d = ty; ty += ey; y += sy; } if (d >= most) break; if (G[y * gw + x]) { A[i] = 1 / Math.max(0.05, d * T); break; } }
+      }
+      if (this.panels) this.panels(ox, oy, R, (ax, ay, bx, by) => {            // (doors: thin, seen from either side)
+        const px = ax - ox, py = ay - oy, qx = bx - ox, qy = by - oy, c = px * qy - py * qx; if (Math.abs(c) < 1e-6) return; const a0 = Math.atan2(py, px); let w = Math.atan2(qy, qx) - a0; if (w > Math.PI) w -= 6.283185307179586; if (w < -Math.PI) w += 6.283185307179586; const s0 = w < 0 ? a0 + w : a0, i0 = Math.ceil(s0 / 6.283185307179586 * n), i1 = Math.floor((s0 + Math.abs(w)) / 6.283185307179586 * n);
+        for (let i = i0; i <= i1; i++) { const a = i / n * 6.283185307179586, inv = (Math.cos(a) * (qy - py) - Math.sin(a) * (qx - px)) / c, k = ((i % n) + n) % n; if (Math.abs(inv) > A[k]) A[k] = Math.min(20, Math.abs(inv)); }
+      });
+      L.rx = ox; L.ry = oy;
+    }
+    /** the moving lights that reach into that piece of the world, each with its reach worked out: [{x, y, radius, color, k, cone, ray, rn}]. t: seconds */
+    moving(camX, camY, w, h, t, most = 24) {
+      const N = this.now; N.length = 0; for (const L of this._by(camX, camY, w, h)) { if (L.static || !L.on || L.x + L.radius < camX || L.x - L.radius > camX + w || L.y + L.radius < camY || L.y - L.radius > camY + h) continue; if (N.length < most) N.push(L); else { let q = 0; for (let k = 1; k < N.length; k++) if (N[k].radius < N[q].radius) q = k; if (N[q].radius < L.radius) N[q] = L; } }          // (never more than that: the smallest are left out)
+      for (const L of N) { this._rays(L); L.k = this._burn(L, t); } return N;
+    }
+    /** what stands up in that piece of the world, for the graphics card: four bytes a tile: how high its top is, how high its front, where that ends, 1: a doorway or a sill */
+    standing(x, y, w, h) {
+      const T = this.tile, X = Math.floor(x / T) - 1, Y = Math.floor(y / T) - 2, gw = Math.floor((x + w) / T) + 2 - X, gh = Math.floor((y + h + (this.wallH || 0)) / T) + 3 - Y; let q = this._up; if (!q || q.w !== gw || q.h !== gh) q = this._up = {w: gw, h: gh, bytes: new Uint8Array(gw * gh * 4)}; q.x = X; q.y = Y; const B = q.bytes, H = this.wallH || 0;
+      for (let j = 0, k = 0; j < gh; j++) for (let i = 0; i < gw; i++, k += 4) { if (this.isSolid(X + i, Y + j)) { B[k] = B[k + 1] = H; B[k + 2] = B[k + 3] = 0; continue; } const s = this.stands && this.stands(X + i, Y + j); if (s) { B[k] = s[0]; B[k + 1] = s[1]; B[k + 2] = s[2] || 0; B[k + 3] = 1; } else B[k] = B[k + 1] = B[k + 2] = B[k + 3] = 0; }
+      return q;
+    }
+    /** what one of them gives at a point of the ground, 0..1 before its colour */
+    _at(L, wx, wy) {
+      const dx = wx - L.x, dy = wy - L.y, R = L.radius, q = dx * dx + dy * dy; if (q >= R * R) return 0; const d = Math.sqrt(q), n = L.rn; let a = Math.atan2(dy, dx) / 6.283185307179586; if (a < 0) a += 1; const u = a * n, i = u | 0, f = u - i, A = L.ray, inv = A[i % n] * (1 - f) + A[(i + 1) % n] * f; if (d * inv > 1) return 0;
+      const s = d / R, p = Math.min(1, L.power); let v = (s < 0.35 ? 1 - s / 0.35 * 0.38 : s < 0.7 ? 0.62 - (s - 0.35) / 0.35 * 0.4 : 0.22 * (1 - (s - 0.7) / 0.3)) * p; if (L.cone) { let e = Math.abs(a - L.cone.dir / 6.283185307179586) % 1; if (e > 0.5) e = 1 - e; const w = L.cone.width / 6.283185307179586, soft = Math.min(0.06, w * 0.6); v = v * Math.max(0, Math.min(1, (w + soft - e) / (2 * soft))) + (d < 26 ? 0.35 * (1 - d / 26) : 0); } return v * L.k;
+    }
 
     // ---------------------------------------------------------------- one light: glow minus wall shadows
     _draw(L, t) {
@@ -169,30 +215,38 @@
 
     // ---------------------------------------------------------------- the same, on another processor core
     /** the light under roofs: v (0..255) for every tile, or null. By day it's drawn elsewhere; after dark it holds back what there is outside */
-    setRoof(v, w, h) { this.roof = v ? {v: v.slice(), w, h} : null; if (this._w) this._w.postMessage({roof: this.roof}); }
+    setRoof(v, w, h) { this.roof = v ? {v: v.slice(), w, h} : null; if (this._w) this._w.postMessage({roof: this.roof}); this._news = true; }
     _start() {
       if (this._w !== undefined) return this._w; this._w = null; if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || !ME || !global.OffscreenCanvas.prototype.getContext) return null;
       try {
         const w = new Worker(ME); w.onerror = e => { if (e && e.preventDefault) e.preventDefault(); this._w = null; this._on = false; for (const L of this.lights.values()) L.sent = false; };
-        w.onmessage = e => { const q = e.data; if (q.ready) { this._on = true; return; } this._busy = false; if (q.gen !== this._gen) return; this.ox = q.ox; this.oy = q.oy; this.cw = q.cw; this.ch = q.ch; this.data = new Uint8ClampedArray(q.data); this.pic = {bytes: new Uint8Array(q.img), width: q.cw, height: q.ch, ver: this.ver = (this.ver || 0) + 1}; this.stats.drawn = q.drawn; this.stats.ms = q.ms; };
+        w.onmessage = e => { const q = e.data; if (q.ready) { this._on = true; return; } this._busy = false; if (q.gen !== this._gen) return; if (this._came) this._old = [this.data.buffer, this.pic.bytes.buffer]; this._came = true; this.ox = q.ox; this.oy = q.oy; this.cw = q.cw; this.ch = q.ch; this.data = new Uint8ClampedArray(q.data); this.pic = {bytes: new Uint8Array(q.img), width: q.cw, height: q.ch, ver: this.ver = (this.ver || 0) + 1}; this.stats.drawn = q.drawn; this.stats.ms = q.ms; };
         w.postMessage({tile: this.tile, res: this.res}); if (this.roof) w.postMessage({roof: this.roof}); this._w = w;
       } catch (e) { this._w = null; } return this._w;
     }
     far(camX, camY, w, h, t = 0, gen = 0) {
-      if (!this._start() || !this._on) return false; if (gen !== this._gen) { this._gen = gen; this.data = this.pic = null; } if (!this.data) this.render(camX, camY, w, h, t); if (this._busy) return true;
-      const T = this.tile, S = []; let x0 = camX, y0 = camY - 2 * T, x1 = camX + w, y1 = camY + h + (this.wallH || 0) + T; this.frame = (this.frame || 0) + 1;
-      for (const L of this.lights.values()) {
-        const R = L.radius; if (!L.on || L.x + R < camX || L.x - R > camX + w || L.y + R < camY || L.y - R > camY + h) { if (L.sent && this.frame - L.seen > 900) { L.sent = false; this._w.postMessage({drop: L.id}); } continue; } L.seen = this.frame;
+      if (!this._start() || !this._on) return false; if (gen !== this._gen) { this._gen = gen; this.data = this.pic = null; this._came = false; this._news = true; } if (!this.data) { this._came = false; this.render(camX, camY, w, h, t); } if (this._busy) return true;
+      const T = this.tile, S = [], near = this._by(camX, camY, w, h); if (this.live && !this._due(near, camX, camY, w, h)) return true;
+      let x0 = camX, y0 = camY - 2 * T, x1 = camX + w, y1 = camY + h + (this.wallH || 0) + T; this.frame = (this.frame || 0) + 1;
+      if (this.frame % 60 === 0) for (const L of this._far) if (this.frame - L.seen > 900) { L.sent = false; this._far.delete(L); this._w.postMessage({drop: L.id}); }
+      for (const L of near) {
+        const R = L.radius; if (!L.on || this.live && !L.static || L.x + R < camX || L.x - R > camX + w || L.y + R < camY || L.y - R > camY + h) continue; L.seen = this.frame;
         const old = L.static && L.sent; if (!old) { x0 = Math.min(x0, L.x - R - T); x1 = Math.max(x1, L.x + R + T); y0 = Math.min(y0, L.y - R - T); y1 = Math.max(y1, L.y + R + T); }
-        S.push({id: L.id, x: L.x, y: L.y, radius: R, color: L.color, power: L.power, flicker: L.flicker, cone: L.cone, static: L.static, dim: L.dim, seed: L.seed, flat: L.flat, stale: !old, on: true}); if (L.static) L.sent = true; L.stale = false; L.cache = null;
+        S.push({id: L.id, x: L.x, y: L.y, radius: R, color: L.color, power: L.power, flicker: L.flicker, cone: L.cone, static: L.static, dim: L.dim, seed: L.seed, flat: L.flat, stale: !old, on: true}); if (L.static) { L.sent = true; this._far.add(L); } L.stale = false; L.cache = null;
       }
       const X = Math.floor(x0 / T) - 1, Y = Math.floor(y0 / T) - 1, gw = Math.floor(x1 / T) + 2 - X, gh = Math.floor(y1 / T) + 2 - Y, C = new Uint8Array(gw * gh), kinds = [], vx0 = Math.floor(camX / T) - 3, vx1 = Math.floor((camX + w) / T) + 3, vy0 = Math.floor(camY / T) - 3, vy1 = Math.floor((camY + h + (this.wallH || 0)) / T) + 3;
       for (let y = 0, k = 0; y < gh; y++) for (let x = 0; x < gw; x++, k++) { const tx = X + x, ty = Y + y; if (this.isSolid(tx, ty)) C[k] = 1; else if (this.stands && tx >= vx0 && tx <= vx1 && ty >= vy0 && ty <= vy1) { const q = this.stands(tx, ty); if (q) { let i = kinds.indexOf(q); if (i < 0) i = kinds.push(q) - 1; C[k] = i + 2; } } }
       const P = []; if (this.panels) this.panels((x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2, (a, b, c, d) => { P.push(a, b, c, d); });
-      this._busy = true; this._w.postMessage({gen, camX, camY, w, h, t, a: this.ambient, wallH: this.wallH, S, X, Y, gw, C, kinds, P}, [C.buffer]); return true;
+      this._busy = true; this._w.postMessage({gen, camX, camY, w, h, t, a: this.ambient, wallH: this.wallH, S, X, Y, gw, C, kinds, P, old: this._old}, this._old ? [C.buffer, ...this._old] : [C.buffer]); this._old = null; return true;
+    }
+    /** is there anything to ask for? Lamps that stand still only change when one goes on or off, a door moves, one flickers or fades, or you go somewhere else */
+    _due(L, camX, camY, w, h) {
+      const now = performance.now(), since = now - (this._last || 0); let sum = 0, dims = 0, live = false, news = this._news || w !== this._lw || h !== this._lh || Math.abs(camX - this._lx) >= 14 || Math.abs(camY - this._ly) >= 14 || since > 1000; const a = this.ambient; sum = a[0] + a[1] * 7 + a[2] * 31;
+      for (const l of L) { if (!l.static || !l.on || l.x + l.radius < camX || l.x - l.radius > camX + w || l.y + l.radius < camY || l.y - l.radius > camY + h) continue; if (!l.sent) news = true; if (l.flicker) live = true; sum += l.id * 0.618; if (l.dim !== undefined) dims += l.dim; }
+      if (Math.abs(dims - this._dims) > 1e-6) live = true; if (!news && !(live && since >= (this.lazy || 30)) && Math.abs(sum - this._sum) < 1e-9) return false; this._news = false; this._last = now; this._lw = w; this._lh = h; this._lx = camX; this._ly = camY; this._sum = sum; this._dims = dims; return true;
     }
     /** is any light burning that reaches into that piece of the world? */
-    near(x, y, w, h) { for (const L of this.lights.values()) if (L.on && L.x + L.radius >= x && L.x - L.radius <= x + w && L.y + L.radius >= y && L.y - L.radius <= y + h) return true; return false; }
+    near(x, y, w, h) { for (const L of this._by(x, y, w, h)) if (L.on && L.x + L.radius >= x && L.x - L.radius <= x + w && L.y + L.radius >= y && L.y - L.radius <= y + h) return true; return false; }
     // ---------------------------------------------------------------- the light map for this view
     /** Fills .canvas with the light over the world rect (camX, camY, w, h). The map's pixels are locked to the world
      *  (its origin .ox / .oy is camX / camY rounded down to a whole map pixel), so as the camera moves light and
@@ -210,11 +264,11 @@
       g.globalCompositeOperation = 'lighter';
       let drawn = 0, kept = 0; this.stats.shadowQuads = 0; this.frame = (this.frame || 0) + 1;
       for (const L of this.lights.values()) {
-        if (L.cache) kept++; if (!L.on) continue;
+        if (L.cache) kept++; if (!L.on || this.live && !L.static) continue;
         if (L.x + L.radius < camX || L.x - L.radius > camX + w || L.y + L.radius < camY || L.y - L.radius > camY + h) continue;
         L.seen = this.frame; const c = L.static && L.cache && !L.stale ? L.cache : this._draw(L, t);
         // flicker: a slow wobble plus a little noise, applied as brightness
-        g.globalAlpha = L.flicker ? Math.max(0, 1 - L.flicker * (0.5 + 0.5 * Math.sin(t * 7.3 + L.seed) * Math.sin(t * 3.1 + L.seed * 2)) - Math.random() * L.flicker * 0.25) : 1; if (L.dim !== undefined) g.globalAlpha *= L.dim;          // (dim: 0..1, fades one that stands still without drawing it anew)
+        g.globalAlpha = this._burn(L, t);          // (dim: 0..1, fades one that stands still without drawing it anew)
         // exactly where it is (no rounding to a map pixel: that made lights and their shadows jitter as you moved)
         g.drawImage(c, (L.x - ox) * s - c.width / 2, (L.y - oy) * s - c.height / 2);
         drawn++;
@@ -282,6 +336,7 @@
         const top = d[i00 + k] + (d[i10 + k] - d[i00 + k]) * ax, bot = d[i01 + k] + (d[i11 + k] - d[i01 + k]) * ax;
         o[k] = (top + (bot - top) * ay) / 255;
       }
+      if (this.live) for (const L of this.now) { const v = this._at(L, wx, wy); if (v > 0.004) { const c = L.color; o[0] = Math.min(1, o[0] + c[0] * v); o[1] = Math.min(1, o[1] + c[1] * v); o[2] = Math.min(1, o[2] + c[2] * v); } }
       return o;
     }
     /** the brightest of a few points (a wall top is lit if any of its sides is) */

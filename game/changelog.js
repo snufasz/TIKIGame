@@ -2,6 +2,11 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 25, date: '26 December 2026', list: [
+      'Frame drops while walking through a big city and moving the camera fixed: the ground is now painted ahead on another processor core',
+      'Flashlights, muzzle flashes, bullets and everything else that moves and shines lights up without any delay',
+      'The light on a gun points exactly where the gun does',
+    ]},
     {v: 24, date: '26 December 2026', list: [
       'Big frame drops after long fights fixed: walking back over old ground, opening and closing screens',
       'Explosions, bullets and blades: you see the blood, the wounds and the fall on other players at once, whatever anybody\u2019s ping is',

@@ -18,6 +18,7 @@
  *
  * The whole picture (create(canvas, true)): the ground, light, roofs, grain, weather and everything on top are drawn here as well, in the same picture, instead of as
  * canvases that the browser has to lay over each other (each of those costs a weak graphics chip a full screen of work, and one that multiplies costs two):
+ *   r.moving(list, ox, oy, res, standing);        // before end(): lights that move, on top of the light map, worked out for this picture (lighting.js: moving, standing)
  *   r.ground(canvas, x, y, light);                // before end(): under everything; light: multiplied by the light map
  *   r.look = {m, b, blur, ...} or null;           // before end(): the picture goes through one more pass (colours drained, blurred, double, bent)
  *   r.finish({roof, lamps, grain, sky, top, ...}) // after end(): what lies over it
@@ -160,6 +161,46 @@ void main() {
   vec3 c = seen(v_pos); if (u_twin.z > 0.0) c = mix(c, seen(v_pos - u_twin.xy), u_twin.z);
   o = vec4(head(vec4(clamp(u_m * c + u_b, 0.0, 1.0), 1.0)).rgb, 1.0);
 }`;
+  // lights that move: each a square on the light map; how far its light gets in every direction is in u_ray (1 / distance), a row for each
+  const MOST = 24, VM = `#version 300 es
+uniform vec4 u_a[${24}], u_b[${24}], u_c[${24}]; uniform vec2 u_size;
+flat out vec4 a, b, c; flat out int row;
+void main() { row = gl_InstanceID; a = u_a[row]; b = u_b[row]; c = u_c[row]; vec2 q = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0; gl_Position = vec4((a.xy + q * (a.z + 1.0)) / u_size * 2.0 - 1.0, 0.0, 1.0); }`;
+  const FM = `#version 300 es
+precision highp float; precision highp int;
+uniform highp sampler2D u_ray; uniform float u_res; flat in vec4 a, b, c; flat in int row; out vec4 o;
+void main() {
+  vec2 q = gl_FragCoord.xy - a.xy; float d = length(q), s = d / a.z; if (s >= 1.0) discard;
+  float t = atan(q.y, q.x) / 6.283185307179586; if (t < 0.0) t += 1.0; float u = t * a.w; int n = int(a.w), i = int(u);
+  float inv = mix(texelFetch(u_ray, ivec2(i % n, row), 0).r, texelFetch(u_ray, ivec2((i + 1) % n, row), 0).r, u - float(i)), w = d / u_res, open = clamp((1.0 / inv - w) * u_res + 0.5, 0.0, 1.0); if (open <= 0.0) discard;
+  float v = (s < 0.35 ? mix(1.0, 0.62, s / 0.35) : s < 0.7 ? mix(0.62, 0.22, (s - 0.35) / 0.35) : mix(0.22, 0.0, (s - 0.7) / 0.3)) * b.w;
+  if (c.w > 0.5) { float e = abs(fract(t - c.x + 0.5) - 0.5); v = v * clamp((c.y + c.z - e) / (2.0 * c.z), 0.0, 1.0) + 0.35 * max(0.0, 1.0 - w / 26.0); }
+  o = vec4(b.rgb * v * open, 1.0);
+}`;
+  // the light map of this picture: what stands still, and what moves on top of it, with walls standing up in it like they do in the other (lighting.js: _faces)
+  const FL = `#version 300 es
+precision highp float; precision highp int;
+uniform sampler2D u_l, u_mv, u_up; uniform vec2 u_o, u_size; uniform ivec2 u_g, u_gs; uniform float u_res; out vec4 o;
+vec3 M(float x, float y) { return texture(u_mv, (vec2(x, y) - u_o) * u_res / u_size).rgb; }
+vec4 up(int x, int y) { ivec2 p = ivec2(x, y) - u_g; if (p.x < 0 || p.y < 0 || p.x >= u_gs.x || p.y >= u_gs.y) return vec4(0.0); return floor(texelFetch(u_up, p, 0) * 255.0 + 0.5); }
+vec3 more(vec3 a, vec3 b) { return b.r + b.g + b.b > a.r + a.g + a.b ? b : a; }
+vec3 lit(vec2 w) {
+  int x = int(floor(w.x / 16.0)), k0 = int(floor(w.y / 16.0));
+  for (int k = k0 + 2; k >= k0; k--) {
+    vec4 t = up(x, k); if (t.r < 1.0) continue; float b = float(k + 1) * 16.0, X = float(x) * 16.0; bool front = up(x, k + 1).r < t.r;
+    if (w.y >= b - 16.0 - t.r && w.y < b - t.r) {
+      bool back = up(x, k - 1).r < t.r, left = up(x - 1, k).r < t.r, right = up(x + 1, k).r < t.r; vec3 c = vec3(0.0);
+      if (front) c = M(w.x, b + 2.0); if (back) c = more(c, M(w.x, b - 19.0)); if (left) c = more(c, M(X - 3.0, b - 8.0)); if (right) c = more(c, M(X + 19.0, b - 8.0));
+      if (!left && !front && up(x - 1, k + 1).r < t.r) c = more(c, M(X - 3.0, b + 3.0)); if (!right && !front && up(x + 1, k + 1).r < t.r) c = more(c, M(X + 19.0, b + 3.0));
+      if (!left && !back && up(x - 1, k - 1).r < t.r) c = more(c, M(X - 3.0, b - 19.0)); if (!right && !back && up(x + 1, k - 1).r < t.r) c = more(c, M(X + 19.0, b - 19.0));
+      if (t.a > 0.5) for (int i = 0; i < 4; i++) { float e = X + 2.0 + float(i) * 4.0; if (front) c = more(c, M(e, b + 2.0)); if (back) c = more(c, M(e, b - 19.0)); }
+      return c;
+    }
+    if (front && w.y >= b - t.g && w.y < b - t.b) return M(w.x, b + 2.0);
+  }
+  return M(w.x, w.y);
+}
+void main() { o = vec4(min(texelFetch(u_l, ivec2(gl_FragCoord.xy), 0).rgb + lit(gl_FragCoord.xy / u_res + u_o), 1.0), 1.0); }`;
   const STRIDE = 17;   // rect4 uv4 depth1 tint4 stain4
 
   function compile(gl, type, src) {
@@ -186,6 +227,8 @@ void main() {
     // ---- the whole picture
     const mkProg = (v, f, names) => { const P = gl.createProgram(); gl.attachShader(P, compile(gl, gl.VERTEX_SHADER, v)); gl.attachShader(P, compile(gl, gl.FRAGMENT_SHADER, f)); gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(P)); const q = {P}; for (const n of names) q[n] = gl.getUniformLocation(P, 'u_' + n); return q; };
     const G1 = whole ? mkProg(VQ, FG, ['view', 'a', 'l', 'at', 'lx', 'ls', 'k', 'r', 'roof', 'day', 'see', 'sx', 'ss', 'seeOn']) : null, O1 = whole ? mkProg(VQ, FO, ['view', 'top', 'sky', 'noise', 'l', 'shade', 'dirt', 'scene', 'at', 'grain', 'in', 'lx', 'ls', 'px', 'dark', 'skyOn', 'shadeOn', 'dirtOn', 'blur', 'taps', 'dim', 'whole', 'm', 'b', 'twin', 'bend', 'see', 'sx', 'ss', 'seeOn']) : null;
+    let ML = null, LL = null; if (whole) try { ML = mkProg(VM, FM, ['a', 'b', 'c', 'size', 'ray', 'res']); LL = mkProg(VQ, FL, ['view', 'l', 'mv', 'up', 'o', 'size', 'g', 'gs', 'res']); } catch (e) { ML = null; }          // (a card that can't: then they come with the rest of the light, a picture late)
+    let mov = null, movT = null; const ma = new Float32Array(MOST * 4), mb = new Float32Array(MOST * 4), mc = new Float32Array(MOST * 4), rows = whole ? new Float32Array(1024 * MOST) : null;
     const plain = whole ? gl.createVertexArray() : null, PIC = {}; let under = null, look = null, day = null, scene = null, noise = null;
     /** a canvas as a texture: kept as long as it stays the same size; ver: not sent again while that stays the same */
     function pic(unit, name, img, smooth, ver) {
@@ -195,6 +238,17 @@ void main() {
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     }
     const all = () => { gl.bindVertexArray(plain); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+    /** the light map with the lights that move on it: drawn before anything else of the picture */
+    function moveLights() {
+      const {L, ox, oy, res, up} = mov, w = lightW, h = lightH; mov = null; let q = movT; const T = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }, how = f => { gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); };
+      if (!q) { q = movT = {ray: gl.createTexture(), up: gl.createTexture(), gw: 0, gh: 0, w: 0, h: 0, a: null, b: null}; T(13, q.ray); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, 1024, MOST); how(gl.NEAREST); T(14, q.up); how(gl.NEAREST); }
+      if (q.w !== w || q.h !== h) { for (const k of ['a', 'b']) { if (q[k]) { gl.deleteTexture(q[k].t); gl.deleteFramebuffer(q[k].f); } const t = gl.createTexture(), f = gl.createFramebuffer(); T(12, t); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h); how(gl.LINEAR); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); q[k] = {t, f}; } q.w = w; q.h = h; }
+      const n = Math.min(MOST, L.length); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      for (let i = 0; i < n; i++) { const l = L[i], o = i * 4, C = l.cone; ma[o] = (l.x - ox) * res; ma[o + 1] = (l.y - oy) * res; ma[o + 2] = l.radius * res; ma[o + 3] = l.rn; mb[o] = l.color[0] * l.k; mb[o + 1] = l.color[1] * l.k; mb[o + 2] = l.color[2] * l.k; mb[o + 3] = Math.min(1, l.power); const W2 = C ? C.width / 6.283185307179586 : 0; mc[o] = C ? C.dir / 6.283185307179586 : 0; mc[o + 1] = W2; mc[o + 2] = Math.max(1e-4, Math.min(0.06, W2 * 0.6)); mc[o + 3] = C ? 1 : 0; rows.set(l.ray, i * 1024); }
+      T(13, q.ray); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, n, gl.RED, gl.FLOAT, rows, 0); T(14, q.up); if (q.gw !== up.w || q.gh !== up.h) { q.gw = up.w; q.gh = up.h; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, up.w, up.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, up.bytes); } else gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, up.w, up.h, gl.RGBA, gl.UNSIGNED_BYTE, up.bytes);
+      gl.disable(gl.DEPTH_TEST); gl.viewport(0, 0, w, h); T(12, null); T(2, null); gl.bindFramebuffer(gl.FRAMEBUFFER, q.a.f); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.useProgram(ML.P); gl.uniform4fv(ML.a, ma); gl.uniform4fv(ML.b, mb); gl.uniform4fv(ML.c, mc); gl.uniform2f(ML.size, w, h); gl.uniform1i(ML.ray, 13); gl.uniform1f(ML.res, res); gl.bindVertexArray(plain); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n);
+      gl.disable(gl.BLEND); gl.bindFramebuffer(gl.FRAMEBUFFER, q.b.f); T(2, lightTex); T(12, q.a.t); gl.useProgram(LL.P); gl.uniform2f(LL.view, 1, 1); gl.uniform1i(LL.l, 2); gl.uniform1i(LL.mv, 12); gl.uniform1i(LL.up, 14); gl.uniform2f(LL.o, ox, oy); gl.uniform2f(LL.size, w, h); gl.uniform2i(LL.g, up.x, up.y); gl.uniform2i(LL.gs, up.w, up.h); gl.uniform1f(LL.res, res); all(); gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0); return q.b.t;
+    }
     /** somewhere to draw the picture that has to go through another pass */
     function sceneBuf(w, h) {
       if (scene && scene.w === w && scene.h === h) return scene; if (scene) { gl.deleteTexture(scene.t); gl.deleteRenderbuffer(scene.d); gl.deleteFramebuffer(scene.f); }
@@ -226,7 +280,7 @@ void main() {
     const shadows = makeBatch(Math.min(maxSprites, 40000)), sprites = makeBatch(maxSprites), overlays = makeBatch(512), panes = makeBatch(1024);
     let tex = null, atlasW = 1, atlasH = 1, W = 1, H = 1, PX = 1, white = [0, 0];
     let stainTex = null, stainW = 1, stainH = 1;
-    let lightTex = null, lightOn = 0, lightX = [0, 0, 1], lightW = 0, lightH = 0, lightVer = -1;
+    let lightTex = null, mapTex = null, lightOn = 0, lightX = [0, 0, 1], lightW = 0, lightH = 0, lightVer = -1;
 
     function put(b, x, y, w, h, u, v, uw, vh, depth, r, g, bl, a, st) {
       if (b.n >= b.cap) return;
@@ -311,7 +365,7 @@ void main() {
       glass(x, y, w, h, depth, c, a) { put(panes, x, y, w, h, white[0] + 0.25, white[1] + 0.25, 0.5, 0.5, depth, c[0] / 255, c[1] / 255, c[2] / 255, a); },
       /** the light map for this frame (null = no lighting): map pixel = (logical px + off) * ... see lighting.js */
       setLight(img, offX = 0, offY = 0, scale = 1, lit = true) {
-        if (!img) { lightOn = 0; return; }
+        mov = null; if (!img) { lightOn = 0; return; }
         if (!lightTex) lightTex = gl.createTexture();
         gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lightTex);
         gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
@@ -320,10 +374,12 @@ void main() {
         else { lightVer = -1; gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); }
         for (const p of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, p, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.activeTexture(gl.TEXTURE0);
+        gl.activeTexture(gl.TEXTURE0); mapTex = lightTex;
         lightOn = lit ? 1 : 0; lightX = [offX, offY, scale]; lightW = img.width; lightH = img.height;
       },
-      get whole() { return whole; },
+      /** lights that move, for this picture: L as lighting.js: moving() gives them, (ox, oy) where the light map begins, up: standing() */
+      moving(L, ox, oy, res, up) { mov = L.length && lightTex ? {L, ox, oy, res, up} : null; },
+      get whole() { return whole; }, get lamps() { return !!ML; },
       /** what can be seen from where you are: {bytes, width, height, ver} like the light map, or null: everything */
       setSee(img, offX = 0, offY = 0, scale = 1) {
         seeOn = !!img; if (!img) return; if (!seeTex) seeTex = gl.createTexture(); seeX = [offX, offY, scale]; if (img.ver === seeVer) return; seeVer = img.ver; gl.activeTexture(gl.TEXTURE0 + 11); gl.bindTexture(gl.TEXTURE_2D, seeTex); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
@@ -340,7 +396,7 @@ void main() {
         const BW = canvas.width, BH = canvas.height; gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
         const Q = O1; gl.useProgram(Q.P); gl.uniform2f(Q.view, W, H); gl.uniform4f(Q.at, o.x, o.y, o.top.width, o.top.height); pic(4, 'top', o.top, false); gl.uniform1i(Q.top, 4); if (o.sky) pic(5, 'sky', o.sky, false); gl.uniform1i(Q.sky, 5); gl.uniform1f(Q.skyOn, o.sky ? 1 : 0);
         const gr = o.grain && lightTex ? o.grain : null; gl.activeTexture(gl.TEXTURE6); if (gr) { specks(); gl.bindTexture(gl.TEXTURE_2D, noise); } gl.uniform1i(Q.noise, 6); gl.uniform4f(Q.grain, gr ? gr[0] : 0, gr ? gr[1] : 0, 0, gr ? gr[2] : 0); gl.uniform1f(Q.dark, o.dark || 0.45);
-        gl.activeTexture(gl.TEXTURE2); if (lightTex) gl.bindTexture(gl.TEXTURE_2D, lightTex); gl.uniform1i(Q.l, 2); gl.uniform3f(Q.lx, lightX[0], lightX[1], lightX[2]); gl.uniform2f(Q.ls, lightW || 1, lightH || 1);
+        gl.activeTexture(gl.TEXTURE2); if (lightTex) gl.bindTexture(gl.TEXTURE_2D, mapTex); gl.uniform1i(Q.l, 2); gl.uniform3f(Q.lx, lightX[0], lightX[1], lightX[2]); gl.uniform2f(Q.ls, lightW || 1, lightH || 1);
         if (o.shade) pic(7, 'shade', o.shade, false, o.shadeVer); gl.uniform1i(Q.shade, 7); gl.uniform1f(Q.shadeOn, o.shade ? 1 : 0); if (o.dirt) pic(8, 'dirt', o.dirt, false); gl.uniform1i(Q.dirt, 8); gl.uniform1f(Q.dirtOn, o.dirt ? o.dirtK : 0); const I = o.inner || [0, 0, 1, 1]; gl.uniform4f(Q.in, I[0], I[1], I[2], I[3]); const E = o.rims; gl.uniform3f(Q.dim, E ? E[0] : 0, E ? E[1] : 0, E ? E[2] : 0); gl.uniform1i(Q.scene, 9); seen(Q);
         if (look) { gl.activeTexture(gl.TEXTURE0 + 9); gl.bindTexture(gl.TEXTURE_2D, null); }          // (it's being drawn into: nothing may read from it yet)
         gl.uniform1i(Q.whole, look ? 1 : 0); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); all();
@@ -351,7 +407,7 @@ void main() {
         gl.activeTexture(gl.TEXTURE0); gl.bindVertexArray(null); gl.disable(gl.BLEND);
       },
       end() {
-        const BW = Math.round(W * PX), BH = Math.round(H * PX);
+        if (mov) mapTex = moveLights(); const BW = Math.round(W * PX), BH = Math.round(H * PX);
         if (canvas.width !== BW || canvas.height !== BH) { canvas.width = BW; canvas.height = BH; }
         if (whole) gl.bindFramebuffer(gl.FRAMEBUFFER, look ? sceneBuf(BW, BH).f : null);
         gl.viewport(0, 0, BW, BH);
@@ -364,14 +420,14 @@ void main() {
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(U.tex, 0);
         if (stainTex) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, stainTex); gl.activeTexture(gl.TEXTURE0); }
         gl.uniform1i(U.stainTex, 1); gl.uniform2f(U.stainSize, stainW, stainH);
-        if (lightTex) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lightTex); gl.activeTexture(gl.TEXTURE0); }
+        if (lightTex) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, mapTex); gl.activeTexture(gl.TEXTURE0); }
         gl.uniform1i(U.lightTex, 2); gl.uniform1f(U.lightOn, lightOn && lightTex ? 1 : 0);
         gl.uniform3f(U.lightX, lightX[0], lightX[1], lightX[2]); gl.uniform2f(U.lightSize, lightW, lightH);
-        const sun = q => { const R = day && day.roof, l = day && day.lamps && lightTex; gl.uniform2f(q.day, R ? 1 : 0, l ? 1 : 0); if (R) { pic(10, 'roof', R[0], true, R[1]); gl.uniform4f(q.roof, R[2], R[3], R[4], R[5]); } if (l) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lightTex); } gl.activeTexture(gl.TEXTURE0); };
+        const sun = q => { const R = day && day.roof, l = day && day.lamps && lightTex; gl.uniform2f(q.day, R ? 1 : 0, l ? 1 : 0); if (R) { pic(10, 'roof', R[0], true, R[1]); gl.uniform4f(q.roof, R[2], R[3], R[4], R[5]); } if (l) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, mapTex); } gl.activeTexture(gl.TEXTURE0); };
         gl.uniform1i(U.roofTex, 10); sun(U); seen(U);
         const floor = () => {
           const [img, x, y, lit] = under; under = null; gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(false); gl.disable(gl.BLEND); gl.useProgram(G1.P); gl.uniform2f(G1.view, W, H); pic(3, 'ground', img, false); gl.uniform1i(G1.a, 3); gl.uniform4f(G1.at, x, y, img.width, img.height);
-          const L = lit && lightTex; if (L) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lightTex); } gl.uniform1i(G1.l, 2); gl.uniform3f(G1.lx, lightX[0], lightX[1], lightX[2]); gl.uniform2f(G1.ls, lightW || 1, lightH || 1); gl.uniform1i(G1.k, L ? 1 : 0); gl.uniform1i(G1.r, 10); sun(G1); seen(G1); all(); gl.activeTexture(gl.TEXTURE0); gl.useProgram(prog); gl.depthFunc(gl.LESS);
+          const L = lit && lightTex; if (L) { gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, mapTex); } gl.uniform1i(G1.l, 2); gl.uniform3f(G1.lx, lightX[0], lightX[1], lightX[2]); gl.uniform2f(G1.ls, lightW || 1, lightH || 1); gl.uniform1i(G1.k, L ? 1 : 0); gl.uniform1i(G1.r, 10); sun(G1); seen(G1); all(); gl.activeTexture(gl.TEXTURE0); gl.useProgram(prog); gl.depthFunc(gl.LESS);
         };
         const lowly = () => { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform1f(U.cut, 0.01); draw(shadows); };
         // pass 1: soft shadows on the ground (the whole picture: what stands about first, then the ground and the shadows only where nothing stands in front of them)

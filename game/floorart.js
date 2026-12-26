@@ -2,6 +2,7 @@
  * floorart.js — the floors, drawn 16 x 16 tiles at a time (256 px, no seam) instead of the 2 x 2 of the first ones, so nothing visibly repeats: every plank and every tile
  * has its own shade and wear, cracks run where they like, and there are stains, chips and worn paths. Drawn when a floor is first looked at.
  *   FloorArt.get(k) -> canvas of 256 x 256, or null (k: the floor's name in props.js, 'cracked-concrete')
+ * And GroundArt: the ground of a town, a piece at a time, on another processor core (further down).
  */
 (function () {
   const PAL = {bamboo:'592c1a85592cb9a04cdecd71f0e8bf',black:'15131b1f1f282f31383f4143a8a9aa',brick:'4b16247025299c5440bb8760e0c9b7',clay:'57141d822a23b5673fd9a361edd5b7',cream:'684c439c816bd9cba6fff9ddfffcef',dblue:'1610361b1e512f4470466886abbbc8',dgreen:'162c1f23422a3a5c38576e4eb3bdaf',dirt:'3313144d29206b4e35806f4cc5beae',dred:'3b0d2458172a7a2a2c925041cdb0a9',dsteel:'2525333a3e4c59616a787d7fc2c4c5',dstone:'302e2843473f62635f777777c1c1c1',dwood:'2c0c0f421b155b3a246d5836bdb3a4',grey:'43343264564e8b8478a7a6a1d7d6d4',lwood:'541f1c7f432fb08250d3ba75ebdfc0',mint:'4562606d9488a8cdb8e2f6e7f1faf4',navy:'110e2417193526324a364959a4adb4',orange:'630d0f95301acf7a34f8c257fbe3b3',pine:'602b2491583cc9a064f1de90f8f0cd',rust:'44101766221d8d5233a9814ed8c6af',sky:'383d685b6e9c8fb9d8c2f2ffe3f9ff',steel:'404152656b7b9aa3abcdcdcde8e8e8',stone:'453f3967635a8f8f88acacacd9d9d9',straw:'62332494643ccdb064f6e691faf3cd',tan:'573029825a43b59a6cd9cf97ede9d0',white:'6d5e59a4978ce4e0d4ffffffffffff',wood:'42111363291d8a5a34a6874fd6c9af',yellow:'6828129c5b21d9b13fffe664fff3b9'}, N = 256, T = {d: 0, s: 1, b: 2, h: 3, x: 4}, made = new Map();
@@ -45,9 +46,101 @@
     };
     if (name === undefined) return Object.keys(F); if (!F[name]) return null; F[name](); const d = new Uint8ClampedArray(N * N * 4); for (let i = 0, o = 0, q = 0; i < N * N; i++, o += 4, q += 3) { d[o] = P[q]; d[o + 1] = P[q + 1]; d[o + 2] = P[q + 2]; d[o + 3] = 255; } return d;
   }
-  // on another processor core (warm): all of them in turn, so that nobody waits for a floor when he comes round a corner
-  if (typeof document === 'undefined') { self.onmessage = e => { for (const k of e.data) { const d = paint(k); if (d) self.postMessage([k, d.buffer], [d.buffer]); } self.postMessage(null); self.close(); }; return; }
-  const put = (k, d) => { if (!d) { made.set(k, null); return null; } const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), D = g.createImageData(N, N); D.data.set(d); g.putImageData(D, 0, 0); made.set(k, c); return c; }, src = document.currentScript && document.currentScript.src;
-  const FA = window.FloorArt = {get: k => { let c = made.get(k); return c === undefined ? put(k, paint(k)) : c; }, names: null, get ready() { return made.size; },
-    warm() { if (FA.warmed || !window.Worker || !src) return; FA.warmed = true; const go = u => { const w = new Worker(u); w.onmessage = e => { if (e.data && made.get(e.data[0]) === undefined) put(e.data[0], new Uint8ClampedArray(e.data[1])); }; w.onerror = e => { if (e.preventDefault) e.preventDefault(); }; w.postMessage(paint()); }; try { go(src); } catch (e) { /* (then they're painted when they're looked at, as before) */ } }};
+  // ---------------------------------------------------------------- the ground of a town, a piece at a time
+  /*
+   * GroundArt.paint(D) paints a piece of 512 x 512 px into plain numbers, not onto a canvas: thousands of single dots cost nothing that way, and it can be done on another
+   * processor core (this file again, as a worker), so that walking into a new street doesn't hold up a single picture. D holds everything about that piece (game.js: cutOf).
+   */
+  const PC = 512, TL = 16, E = 34, INK = new Map(), le = (r, g, b) => (255 << 24 | b << 16 | g << 8 | r) >>> 0;
+  const ink = s => { let c = INK.get(s); if (c === undefined) { const v = parseInt(s.slice(1), 16); INK.set(s, c = le(v >> 16, v >> 8 & 255, v & 255)); } return c; };
+  const rng = seed => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  /** a picture of numbers: rect (a solid one), shade (a see-through one), tile (16 x 16, solid), pic (with see-through dots) */
+  class Pad {
+    constructor(d) { this.d = d || new Uint32Array(PC * PC); this.x = this.y = 0; }
+    rect(x, y, w, h, c) { x -= this.x; y -= this.y; const x1 = Math.min(PC, x + w), y1 = Math.min(PC, y + h), d = this.d; if (x < 0) x = 0; if (x >= x1) return; for (let j = y < 0 ? 0 : y; j < y1; j++) d.fill(c, j * PC + x, j * PC + x1); }
+    dot(x, y, c) { x -= this.x; y -= this.y; if (x >= 0 && y >= 0 && x < PC && y < PC) this.d[y * PC + x] = c; }
+    shade(x, y, w, h, r, g, b, a) { x -= this.x; y -= this.y; const x1 = Math.min(PC, x + w), y1 = Math.min(PC, y + h), d = this.d; x = Math.max(0, x); const k = 1 - a; r *= a; g *= a; b *= a; for (let j = Math.max(0, y); j < y1; j++) for (let i = j * PC + x, e = j * PC + x1; i < e; i++) { const v = d[i]; d[i] = (255 << 24 | ((v >> 16 & 255) * k + b + 0.5) << 16 | ((v >> 8 & 255) * k + g + 0.5) << 8 | ((v & 255) * k + r + 0.5)) >>> 0; } }
+    tile(t, x, y, sx = 0, sy = 0, sw = TL) { x -= this.x; y -= this.y; const d = this.d; for (let j = 0; j < TL; j++) { let o = (y + j) * PC + x, s = (sy + j) * sw + sx; for (let i = 0; i < TL; i++) d[o++] = t[s++]; } }
+    pic(p, x, y) { x -= this.x; y -= this.y; const {w, h, d: q} = p, d = this.d; if (!q) return; for (let j = Math.max(0, -y); j < h && y + j < PC; j++) for (let i = Math.max(0, -x); i < w && x + i < PC; i++) { const c = q[j * w + i], a = c >>> 24; if (!a) continue; const o = (y + j) * PC + x + i; if (a === 255) { d[o] = c; continue; } const v = d[o], k = a / 255, n = 1 - k; d[o] = (255 << 24 | ((v >> 16 & 255) * n + (c >> 16 & 255) * k + 0.5) << 16 | ((v >> 8 & 255) * n + (c >> 8 & 255) * k + 0.5) << 8 | ((v & 255) * n + (c & 255) * k + 0.5)) >>> 0; } }
+  }
+  let CT = null; const floors = new Map(), pics = new Map(); let KIT = null, names = [];
+  /** the few drawn tiles all of it is made of */
+  function kit() {
+    if (KIT) return KIT; const r = rng(4711);
+    const noisy = (P, n, more) => Array.from({length: n}, (_, k) => { const t = new Uint32Array(256), C = P.map(ink); for (let i = 0; i < 256; i++) { const v = r(); t[i] = C[v < 0.64 ? 0 : v < 0.82 ? 1 : v < 0.95 ? 2 : 3]; } if (more) more((x, y, w, h, c) => { for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (x + i < 16 && y + j < 16) t[(y + j) * 16 + x + i] = ink(c); }, k); return t; });
+    const GR = noisy(['#4a7a39', '#527f3e', '#45712f', '#5e8c45'], 12), RO = noisy(['#474950', '#4b4d54', '#43454c', '#3d3f45'], 10), LO = noisy(['#54565b', '#585a5f', '#505257', '#494b50'], 8);
+    const SW = noisy(['#96938a', '#9a978e', '#918e85', '#8b887f'], 8, (q, k) => { q(15, 0, 1, 16, '#7d7a72'); q(0, 15, 16, 1, '#7d7a72'); q(0, 0, 15, 1, '#a5a299'); if (k === 3) for (let i = 0; i < 7; i++) q(3 + i, 4 + ((i * 5) % 3), 1, 1, '#726f68'); });
+    const DI = noisy(['#7a6242', '#846b49', '#6e573a', '#5f4a31'], 10, (q, k) => { for (let i = 0; i < 3; i++) q((k * 5 + i * 6) % 15, (k * 3 + i * 5) % 15, 2, 1, '#8f7752'); });
+    const SA = noisy(['#d9c28c', '#decb99', '#d2b981', '#c5a971'], 12), of = L => (x, y) => L[((x >> 4) * 7 + (y >> 4) * 13) % L.length][(y & 15) * 16 + (x & 15)]; return KIT = {GR, SA, RO, LO, SW, DI, road: of(RO), walk: of(SW)};
+  }
+  const floorOf = k => { let f = floors.get(k); if (f === undefined) { const d = names[k] ? paint(names[k]) : null; floors.set(k, f = d ? new Uint32Array(d.buffer) : null); } return f; };
+  const KERBS = [[0, -1, 0, 0, 16, 1], [0, 1, 0, 13, 16, 1], [-1, 0, 0, 0, 1, 16], [1, 0, 13, 0, 1, 16]];
+  /** a piece, step by step (each step a small part of a millisecond or so). The arrays of D are E x E tiles: the piece itself and one more tile all round */
+  function* steps(D, p) {
+    const {F, U, S, X0, Y0, X1, Y1, MW, MH, dry} = D, K = kit(), GR = dry ? K.SA : K.GR, r = rng(D.seed), px0 = X0 * TL, py0 = Y0 * TL, id = (x, y) => (y - Y0 + 1) * E + x - X0 + 1, at = (x, y) => F[id(x, y)], fixed = (x, y) => { const s = S[id(x, y)]; return s === 1 || s === 2; }; p.x = px0; p.y = py0; p.d.fill(ink('#1a2420'));
+    const edge = ink(dry ? '#b3935a' : '#3c662d'), kerb = ink('#b9b5a9'), kerb2 = ink('#77746c'), bare = ink('#6f6a62');
+    for (let ty = Y0; ty < Y1; ty++) { yield; for (let tx = X0; tx < X1; tx++) {
+      const c = id(tx, ty), u = U[c], f = u !== 255 ? u : F[c], X = tx * TL, Y = ty * TL, h = Math.floor(r() * 997);
+      if (f === 0 || f === CT.PATH) p.tile(GR[h % 12], X, Y); else if (f === CT.ROAD) p.tile(K.RO[h % 10], X, Y); else if (f === CT.LOT) p.tile(K.LO[h % 8], X, Y); else if (f === CT.DIRT) p.tile(K.DI[h % 10], X, Y);
+      else if (f === CT.WALK) { p.tile(K.SW[h % 8], X, Y); for (const [i, j, a, b, w, k] of KERBS) if (at(tx + i, ty + j) === CT.ROAD) { p.rect(X + a, Y + b, w === 16 ? 16 : 3, k === 16 ? 16 : 3, kerb); if (w === 16) p.rect(X, j < 0 ? Y + 3 : Y + 12, 16, 1, kerb2); else p.rect(i < 0 ? X + 3 : X + 12, Y, 1, 16, kerb2); } }
+      else if (f >= CT.FLOOR0) { const q = floorOf(f - CT.FLOOR0); if (q) p.tile(q, X, Y, (tx & 15) * 16, (ty & 15) * 16, 256); else p.rect(X, Y, TL, TL, bare); }
+      // where grass meets something laid: a ragged edge
+      if (f === 0) { if (at(tx, ty - 1) > 0) for (let i = 0; i < 16; i += 2) p.rect(X + i, Y, 1, r() < 0.5 ? 2 : 1, edge); if (at(tx, ty + 1) > 0) for (let i = 0; i < 16; i += 2) p.dot(X + i, Y + 15, edge); if (at(tx - 1, ty) > 0) for (let i = 0; i < 16; i += 2) p.dot(X, Y + i, edge); if (at(tx + 1, ty) > 0) for (let i = 0; i < 16; i += 2) p.dot(X + 15, Y + i, edge); }
+    } }
+    yield; if (D.ways.length) yield* softWays(D, p, r, id); if (D.roads) yield* highways(D, p, r, id, K); for (const B of D.bands) yield* ring(D, p, B, id, K);
+    // the line down the middle of the ring road, not where other roads come in
+    if (D.bands.length) { const c = ink('#cdbb6c'); for (const [ax, ay, bx, by, run0] of D.line) { yield; const l = Math.hypot(bx - ax, by - ay) * TL; for (let e = 0; e < l; e++) { if ((run0 + e) % 22 > 12) continue; const x = (ax + (bx - ax) * e / l) * TL, y = (ay + (by - ay) * e / l) * TL, tx = Math.floor(x / TL), ty = Math.floor(y / TL); if (tx < X0 - 1 || ty < Y0 - 1 || tx > X0 + 32 || ty > Y0 + 32 || U[id(tx, ty)] === CT.ROAD) continue; if (r() < 0.86) p.dot(Math.round(x), Math.round(y), c); if (r() < 0.86) p.dot(Math.round(x - (by - ay) / l * TL), Math.round(y + (bx - ax) / l * TL), c); } } }
+    // paint and wear on the road: always the same for the same mark, whichever piece it's painted on
+    let q = r; const seen = (x0, y0, x1, y1) => x1 >= px0 && y1 >= py0 && x0 < px0 + PC && y0 < py0 + PC, worn = (x, y, w, h, col, keep) => { const c = ink(col); for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) if (q() < keep) p.dot(x + i, y + j, c); };
+    for (const m of D.marks) { yield;
+      q = rng((m.i * 2654435761 ^ D.map) >>> 0);
+      if (m.t === 'line') { const v = m.x0 === m.x1, L = v ? m.y1 - m.y0 : m.x1 - m.x0; for (let k = 0; k < L - 10; k += 22) { const x = Math.round(v ? m.x0 - 1 : m.x0 + k), y = Math.round(v ? m.y0 + k : m.y0 - 1), w = v ? 2 : 13, h = v ? 13 : 2; if (!seen(x, y, x + w, y + h)) continue; q = rng((m.i * 7919 + k) >>> 0); worn(x, y, w, h, '#cdbb6c', 0.86); } }
+      else if (m.t === 'zebra') { if (m.v) for (let k = 5; k < m.w - 6; k += 14) worn(m.x + k, m.y, 7, m.h, '#c9c6ba', 0.82); else for (let k = 5; k < m.h - 6; k += 14) worn(m.x, m.y + k, m.w, 7, '#c9c6ba', 0.82); }
+      else if (m.t === 'hazard') { const a = ink('#d8b23a'), b = ink('#26272c'); for (let i = 0; i < m.w; i++) for (let j = 0; j < m.h; j++) if (q() < 0.9) p.dot(m.x + i, m.y + j, ((i + j) >> 2) % 2 ? a : b); }
+      else if (m.t === 'bay') { worn(m.x, m.y, 1, m.h, '#c9c6ba', 0.9); worn(m.x + m.w - 1, m.y, 1, m.h, '#c9c6ba', 0.9); }
+      else if (m.t === 'crack') { const c = ink('#2f3136'); let x = m.x, y = m.y, a = q() * 6.28; for (let k = 0; k < 34; k++) { p.dot(Math.round(x), Math.round(y), c); a += (q() - 0.5) * 0.9; x += Math.cos(a); y += Math.sin(a); if (q() < 0.06) { let u = x, w = y; const b = a + 1; for (let e = 0; e < 8; e++) { p.dot(Math.round(u), Math.round(w), c); u += Math.cos(b); w += Math.sin(b); } } } }
+      else if (m.t === 'patch') worn(m.x, m.y, 14 + m.s % 16, 8 + m.s % 9, '#3b3d43', 0.95);
+      else { const R = m.t === 'hole' ? 5 : 8, a = ink('#2a2b2f'), b = ink('#34363b'); for (let j = -R; j <= R; j++) for (let i = -R; i <= R; i++) { const d = (i * i + j * j * 1.9) / (R * R) + (q() - 0.5) * 0.3; if (d >= 1) continue; if (m.t === 'hole') p.dot(m.x + i, m.y + j, d < 0.5 ? a : b); else p.shade(m.x + i, m.y + j, 1, 1, 20, 18, 22, 0.28); } }
+    }
+    // the foot of every wall and of everything that stands there is a bit darker
+    for (let ty = Math.max(0, Y0 - 1); ty < Math.min(MH - 1, Y1); ty++) { yield; for (let tx = X0; tx < X1; tx++) if (fixed(tx, ty) && !fixed(tx, ty + 1)) for (let y = 0; y < 6; y++) p.shade(tx * TL, (ty + 1) * TL + y, TL, 1, 0, 0, 0, +(0.42 - y * 0.07).toFixed(2)); }
+    let n = 0; for (const [k, x, y] of D.flat) { const o = pics.get(k); if (o) p.pic(o, x, y); if (++n % 8 === 0) yield; }
+    yield; for (const [x0, x1, y] of D.B) { p.shade(Math.round(x0) + 1, Math.round(y) - 4, Math.round(x1 - x0) - 1, 5, 0, 0, 0, 0.2); p.shade(Math.round(x0) - 1, Math.round(y) - 3, Math.round(x1 - x0) + 3, 3, 0, 0, 0, 0.2); }
+    // grass and flowers, or stones and shells
+    const G = ['#6fa152', '#3e6a2e', '#b89a64', '#ead6a2'].map(ink), SH = ['#f4e8dc', '#e8a08a', '#f7f2ea'].map(ink), FW = ['#e8507e', '#f2c440', '#ffffff', '#ff8a3a'].map(ink);
+    for (let i = 0; i < PC * PC / 420; i++) { if (i % 200 === 199) yield; const x = px0 + 1 + Math.floor(r() * (PC - 4)), y = py0 + 4 + Math.floor(r() * (PC - 7)), tx = Math.floor(x / TL), ty = Math.floor(y / TL); if (tx >= MW || ty >= MH || F[id(tx, ty)] || S[id(tx, ty)]) continue; if (dry) { const c = r() < 0.5 ? G[2] : G[3]; p.rect(x, y, 1 + (r() * 3 | 0), 1, c); if (r() < 0.05) p.rect(x, y - 1, 2, 2, SH[r() * 3 | 0]); continue; } p.rect(x, y, 1, 2, G[0]); p.rect(x + 2, y, 1, 2, G[0]); p.rect(x + 1, y + 1, 1, 2, G[1]); if (r() < 0.12) { const c = FW[Math.floor(r() * 4)]; p.rect(x - 1, y - 3, 3, 1, c); p.rect(x, y - 4, 1, 3, c); } }
+  }
+  /** the roads between the towns: tarmac on a curve, a line down the middle, gravel at the sides */
+  function* highways(D, p, r, id, K) {
+    const L = D.roads, B = [le(118, 104, 78), le(134, 119, 92), le(98, 86, 62)], mid = le(205, 187, 108), side = le(176, 173, 160);
+    for (let ty = D.Y0; ty < D.Y1; ty++) for (let tx = D.X0; tx < D.X1; tx++) { const c = id(tx, ty); if (!D.near[c]) continue; const mx = tx * TL + 8, my = ty * TL + 8, S = L.filter(s => { const t = Math.max(0, Math.min(s[4], (mx - s[0]) * s[2] + (my - s[1]) * s[3])); return Math.hypot(s[0] + s[2] * t - mx, s[1] + s[3] * t - my) < s[8] + 21; }); if (!S.length || D.U[c] !== 255 || D.F[c] !== CT.ROAD && D.F[c] !== 0) continue;
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const X = tx * 16 + x, Y = ty * 16 + y; let b = 1e9, run = 0, hw = 0; for (const s of S) { const ex = X + 0.5 - s[0], ey = Y + 0.5 - s[1], t0 = ex * s[2] + ey * s[3], t = Math.max(0, Math.min(s[4], t0)), e = s[6] && t0 < 0 || s[7] && t0 > s[4] ? 1e9 : Math.hypot(ex - s[2] * t, ey - s[3] * t) - s[8]; if (e < b) { b = e; run = s[5] + t; hw = s[8]; } } if (b > 7) continue; const line = hw > 50;
+        if (b <= 0) { let q = K.road(X, Y); if (line && b + hw < 1.1 && run % 22 < 13 && r() < 0.86) q = mid; else if (line && b > -4 && b < -2.6 && r() < 0.8) q = side; p.dot(X, Y, q); } else if (r() < 1.25 - b / 7) { const v = r(); p.dot(X, Y, B[v < 0.5 ? 0 : v < 0.8 ? 1 : 2]); }
+      } yield;
+    }
+  }
+  /** the ring road of a town: a proper curve, dot by dot, over the tiles underneath */
+  function* ring(D, p, B, id, K) {
+    const H = B.half * TL, W1 = 3.4 * TL, W2 = B.walk * TL, box = B.box, a1 = le(185, 181, 169), a2 = le(119, 116, 108), a3 = le(125, 122, 114);
+    for (let ty = Math.max(D.Y0, box[1]); ty < Math.min(D.Y1, box[3]); ty++) for (let tx = Math.max(D.X0, box[0]); tx < Math.min(D.X1, box[2]); tx++) {
+      const u = D.U[id(tx, ty)]; if (u === 255) continue; const k = (ty - D.Y0) * 33 + tx - D.X0, s00 = B.S[k] * TL, s10 = B.S[k + 1] * TL, s01 = B.S[k + 33] * TL, s11 = B.S[k + 34] * TL; if (Math.min(s00, s10, s01, s11) > W2 + 2 || Math.max(s00, s10, s01, s11) < -W1 - 2) continue;
+      for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+        const a = (x + 0.5) / 16, b = (y + 0.5) / 16, s = (s00 * (1 - a) + s10 * a) * (1 - b) + (s01 * (1 - a) + s11 * a) * b, m = Math.abs(s), X = tx * 16 + x, Y = ty * 16 + y;
+        if (m <= H) p.dot(X, Y, K.road(X, Y)); else if (u !== CT.ROAD && (s > 0 ? s < W2 : -s < W1)) p.dot(X, Y, s > 0 && u === CT.WALK && m > H + 4 ? K.walk(X, Y) : m < H + 3 ? a1 : m < H + 4 ? a2 : s < 0 && -s > W1 - 2 ? a3 : K.walk(X, Y));
+      } yield;
+    }
+  }
+  /** tracks and footpaths: trodden, ragged at the edges, a track with two ruts and grass down the middle */
+  function* softWays(D, p, r, id) {
+    const C = {track: ['#7a6242', '#846b49', '#6e573a', '#5f4a31'].map(ink), path: ['#8d8168', '#978b72', '#81765f', '#726853'].map(ink)}, seen = new Uint8Array(PC * PC), px0 = p.x, py0 = p.y, x9 = Math.min(PC, (D.MW - D.X0) * TL), y9 = Math.min(PC, (D.MH - D.Y0) * TL); let n = 0;
+    for (const [kind, half, ax, ay, bx, by, run0] of D.ways) { const H = half * TL * 0.8, col = C[kind] || C.path, l = Math.hypot(bx - ax, by - ay) * TL || 1, ux = (bx - ax) * TL / l, uy = (by - ay) * TL / l, far = H + 6;
+      for (let e = 0; e < l; e += 0.7) { const run = run0 + e, cx = ax * TL + ux * e - px0, cy = ay * TL + uy * e - py0; if (cx < -far || cy < -far || cx > PC + far || cy > PC + far) continue; if (++n % 60 === 0) yield; const edge = H + Math.sin(run * 0.11) * 1.6 + Math.sin(run * 0.29) * 1.1; for (let q = -edge; q <= edge; q += 0.7) { const x = Math.round(cx - uy * q), y = Math.round(cy + ux * q), i = y * PC + x; if (x < 0 || y < 0 || x >= x9 || y >= y9 || seen[i]) continue; seen[i] = 1; const c = ((y >> 4) + 1) * E + (x >> 4) + 1, f = D.F[c], s = D.S[c], u = D.U[c]; if (s === 1 || s === 2 || s === 3 || f === CT.ROAD || D.I[c] || u === CT.ROAD || u === CT.WALK) continue; const m = Math.abs(q) / edge; if (m > 0.86 && r() < 0.45) continue; if (kind === 'track' && m < 0.3 && r() < 0.62) continue; const v = r(); p.d[i] = kind === 'track' && m > 0.42 && m < 0.72 ? col[v < 0.6 ? 2 : 3] : col[v < 0.6 ? 0 : v < 0.85 ? 1 : 2]; } } }
+  }
+  const GA = {PC, E, steps, Pad, names: (n, ct) => { names = n; CT = ct; }, pic: (k, o) => { pics.set(k, o); }, forget: () => pics.clear(), paint(D, d) { const p = new Pad(d); for (const it = steps(D, p); !it.next().done;); return p.d; }};
+  // on another processor core: what to know first ({names}, {pics}, {forget}), then a piece at a time ({k, D}) -> {k, gen, d}
+  if (typeof document === 'undefined') { self.onmessage = e => { const m = e.data; if (m.names) { names = m.names; CT = m.ct; } if (m.forget) pics.clear(); if (m.pics) for (const [k, o] of m.pics) pics.set(k, o); if (m.D) { const t0 = performance.now(), d = GA.paint(m.D, m.old ? new Uint32Array(m.old) : undefined); self.postMessage({k: m.k, gen: m.gen, d: d.buffer, ms: performance.now() - t0}, [d.buffer]); } }; return; }
+  GA.src = document.currentScript && document.currentScript.src || ''; window.GroundArt = GA;
+  const put = (k, d) => { if (!d) { made.set(k, null); return null; } const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'), D = g.createImageData(N, N); D.data.set(d); g.putImageData(D, 0, 0); made.set(k, c); return c; };
+  window.FloorArt = {get: k => { const c = made.get(k); return c === undefined ? put(k, paint(k)) : c; }};
 })();

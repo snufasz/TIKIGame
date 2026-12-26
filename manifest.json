@@ -1,7 +1,7 @@
 {
-"v": 24,
-"date": "2026-12-26 10:58",
-"label": "Frame drops after long fights fixed, hits on other players show at once, laggy players' zombies run by the server, outfits, 48 eyes, sleeves, magazines, speech",
+"v": 25,
+"date": "2026-12-26 12:01",
+"label": "No more frame drops walking through a huge city; moving lights without delay",
 "files": {
 "accessories.js": [
 "f32568ab731b11302913ed6d789b4d3f2417dd7bf7b5f202034ff19db96611a7",
@@ -36,8 +36,8 @@
 4184
 ],
 "changelog.js": [
-"72acec95f978509c599d8de40fcfe7cdc4af6574adc26bef5cfb84c2e841f729",
-5596
+"b9ada0336d55cc6bdbbbc13ee835a88aa1b79c624eea24bb524a23a252c7df72",
+5969
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -72,8 +72,8 @@
 4358
 ],
 "floorart.js": [
-"76d66a0e58e6fb7e0e842065cbbc5e4fcbcfe32d5909f242e20b02b1f00c65e8",
-17062
+"9a5f312b5fb04ca793783a86fa160244e495c19487f2a78ecbf36a9b3e6b2b9e",
+32579
 ],
 "fonts/LICENSES.txt": [
 "1a7177c29e2fc292b9fad883fae8042faf8aec10f15b8060b908bf622d89f887",
@@ -212,12 +212,12 @@
 2968
 ],
 "game.js": [
-"f1606f8f3e8b0837f405d7c5bb7f439b5dc539bef47646523bca0361b41bf066",
-753849
+"559fa3bf8743962f5641f6223bb578a4a7381156eb6e9040ffd1163a14a13082",
+750151
 ],
 "glsprites.js": [
-"6df647fa4018282d0a70a820a3494c36e6092f584e83e43c5eb9c01090735153",
-32739
+"47ce5833c4b65514289409f68b3646e6383f875546ef27f7390876bfdef8abf9",
+40532
 ],
 "gore.js": [
 "15de45dabcea06536ebebab4b99e646a623ff6d81f82af198397eb29d6a71b9a",
@@ -276,8 +276,8 @@
 7026
 ],
 "lighting.js": [
-"ff544840c12f9fdeb89a8569ca530f37b174211d8370a7e325ccb8350f0fbbb4",
-25192
+"1ec37061d7115f4bfe57e607e10f3db90dd1a0d8b73ca5f222b2229cc19eaf46",
+33657
 ],
 "lines.js": [
 "551917736326757a3bb82fabd0d7ff2d5ffdea525e3ecce66b94758ca8cf8203",
