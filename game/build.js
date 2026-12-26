@@ -49,6 +49,11 @@
     shockmat: {n: 'Shock mat', g: 'traps', cost: {scrap: 2, wire: 2, battery: 1}, food: 2, t: 3.2, hp: 110, flat: true, turn: true, zone: [14, 9], mat: METAL, art: 'shock-mat', d: 'Six good shocks in a battery. Whoever stands on it stops standing.'},
     pit: {n: 'Covered pit', g: 'traps', cost: {planks: 4, cloth: 1}, food: 9, t: 8, hp: 9999, flat: true, zone: [10, 7], mat: SOFT, art: {set: 'covered-pit', sprung: 'open-pit', bloody: 'open-pit-bloody'}, snd: 'dig', liquid: true, d: 'A hole with stakes in it, under leaves. A long climb out. Cover it again and it is as good as new.'},
   };
+  // the stations (craft.js): they come as a kit you carry, and the kit is what you get back. In no list: hold the kit, and it goes where you click
+  { const S = (n, art, half, hp, mat, o) => Object.assign({n, g: 'stations', food: 1, t: 3.4, hp, slots: 12, mat, art, box: half, d: ''}, o), M = {two: true};
+    Object.assign(DEFS, {st_bench: S('Crafting bench', 'crafting-bench', [22, 6], 420, WOOD, {burns: 1}), st_gunbench: S('Gun bench', 'gun-bench', [23, 6], 620, METAL), st_forge: S('Forge', 'forge', [24, 7], 700, METAL, {...M, lit: {radius: 120, power: 1, color: [1, 0.66, 0.36]}}), st_press: S('Ammo press', 'ammo-press', [19, 6], 480, WOOD, {...M, burns: 1}),
+      st_stove: S('Drum stove', 'drum-stove', [17, 6], 560, METAL, {...M, lit: {radius: 84, power: 0.9, color: [1, 0.7, 0.42]}}), st_sewing: S('Sewing table', 'sewing-table', [20, 6], 380, WOOD, {...M, burns: 1}), st_lab: S('Chemistry table', 'chemistry-table', [22, 6], 380, WOOD, {...M, burns: 1}), st_map: S('Map table', 'map-table', [24, 8], 420, WOOD, {burns: 1, slots: 0, lit: {radius: 60, power: 0.7, color: [1, 0.86, 0.6]}})});
+    for (const [k, kit] of Object.entries({st_bench: 'kit_bench', st_gunbench: 'kit_gunbench', st_forge: 'kit_forge', st_press: 'kit_press', st_stove: 'kit_stove', st_sewing: 'kit_sewing', st_lab: 'kit_lab', st_map: 'kit_map'})) { DEFS[k].cost = {[kit]: 1}; DEFS[k].kit = kit; } }
   for (const [k, d] of Object.entries(DEFS)) { d.k = k; d.trap = d.g === 'traps'; d.spin = !d.snap && !d.faces && !d.turn && !d.wire; }
   // which way it's turned: 0 as you see it in the list, 1 facing right, 2 away from you, 3 left
   const turnOf = p => p.up ? (p.a ? 3 : 1) : p.a ? 2 : 0; let PICS = null; const pics = () => PICS || (PICS = global.PROPS ? Object.fromEntries(global.PROPS.list.map(q => [q.k, q])) : {});
@@ -156,7 +161,7 @@
       for (const p of this.low.values()) see(p); for (const p of this.solids) see(p); return best;
     }
     /** part of what it cost comes back, less the more broken it is */
-    refund(key, k, x, y, who) { const C = this.C; for (const [it, n] of Object.entries(DEFS[key].cost)) { const got = Math.floor(n * 0.6 * k + (n === 1 ? 0.45 : 0.3)); if (got > 0) C.give(it, got, x, y, who); } }
+    refund(key, k, x, y, who) { const C = this.C; if (DEFS[key].kit) { C.give(DEFS[key].kit, 1, x, y, who); return; } for (const [it, n] of Object.entries(DEFS[key].cost)) { const got = Math.floor(n * 0.6 * k + (n === 1 ? 0.45 : 0.3)); if (got > 0) C.give(it, got, x, y, who); } }
     hurt(p, dmg, o = {}) {
       if (!p || p.dead || !(dmg > 0) || p.D.liquid) return false; const C = this.C, m = p.D.mat, x = o.x === undefined ? p.x : o.x, y = o.y === undefined ? p.y : o.y, back = Math.atan2(-(o.dy || 0), -(o.dx || 0));
       p.hp -= dmg; p.joltT = 0; p.jolt = Math.min(2.2, 0.8 + dmg / 40) * (R() < 0.5 ? -1 : 1);
@@ -276,7 +281,7 @@
   /** [{id, name, off}] for the circle on it; the first is what a tap does */
   Works.prototype.options = function (p, who) {
     const C = this.C, I = who.inv, o = [], has = k => I.count(k) > 0, D = p.D, tool = C.hammer(who);
-    if (p.slots) o.push({id: 'open', name: 'OPEN'});
+    if (D.kit) o.push(p.k === 'st_map' ? {id: 'maps', name: 'MAP'} : {id: 'craft', name: 'CRAFT'}); if (p.slots) o.push({id: 'open', name: D.kit ? 'STORAGE' : 'OPEN'});
     if (p.k === 'beartrap' && p.st !== 'set') o.push({id: 'reset', name: 'SET'}); if (p.k === 'logswing' && p.st !== 'set') o.push({id: 'reset', name: 'PULL BACK'});
     if (p.k === 'landmine' && p.st === 'dud') o.push({id: 'rearm', name: 'SET'}); if (p.k === 'pit' && p.st !== 'set') o.push({id: 'cover', name: 'COVER', off: !has('cloth')});
     if (p.k === 'shelltrap' && p.st === 'empty') o.push({id: 'shell', name: 'LOAD', off: !has('shells12')}); if (p.k === 'shockmat' && p.left <= 0) o.push({id: 'battery', name: 'BATTERY', off: !has('battery')});
@@ -287,7 +292,7 @@
   /** something with a pin to tie to a wire: what's in the hand first */
   Works.prototype.pinned = function (who) { const I = who.inv; if (I.hand && PINNED.includes(I.hand.key)) return I.hand.key; for (const c of I.containers()) if (!c.box) for (const it of c.slots) if (it && PINNED.includes(it.key)) return it.key; return null; };
   /** how long each of those takes, and what it sounds like */
-  const WORK = {reset: [1.8, 'trapset'], rearm: [2.6, 'trapset'], cover: [3.5, 'dig'], shell: [1.2, 'shotgunshellin'], battery: [0.8, 'lampclick'], tie: [1.6, 'wrap'], untie: [1.2, 'wrap'], mend: [2.2, 'hammer'], apart: [1.7, 'saw'], on: [0, 'lampclick'], off: [0, 'lampclick'], open: [0, 'uiopen']};
+  const WORK = {reset: [1.8, 'trapset'], rearm: [2.6, 'trapset'], cover: [3.5, 'dig'], shell: [1.2, 'shotgunshellin'], battery: [0.8, 'lampclick'], tie: [1.6, 'wrap'], untie: [1.2, 'wrap'], mend: [2.2, 'hammer'], apart: [1.7, 'saw'], on: [0, 'lampclick'], off: [0, 'lampclick'], open: [0, 'uiopen'], craft: [0, 'uiopen'], maps: [0, 'uiopen']};
   Works.prototype.done = function (p, id, who) {
     const C = this.C, I = who.inv; if (p.dead) return;
     if (id === 'reset' || id === 'cover') { if (id === 'cover' && !I.spend('cloth', 1)) return; p.st = 'set'; p.wait = 1.5; this.letGo(p); C.snd('trapset', {x: p.x, y: p.y, vol: 1}); }
@@ -297,7 +302,7 @@
     else if (id === 'on') { p.st = 'on'; p.sT = 0; } else if (id === 'off') p.st = 'set';
     else if (id === 'tie') { const k = this.pinned(who); if (k && I.spend(k, 1)) { p.bomb = C.make(k); p.st = 'set'; p.wait = 1.8; p.by = who; } }
     else if (id === 'untie') { if (p.bomb) { C.give(p.bomb.key, 1, p.x, p.y, who); p.bomb = null; p.st = 'bare'; } }
-    else if (id === 'mend') { const c = Object.entries(p.D.cost)[0], n = Math.max(1, Math.round(c[1] * 0.34)); if (I.spend(c[0], n)) p.hp = Math.min(p.max, p.hp + p.max * 0.5); else C.snd('uideny'); }
+    else if (id === 'mend') { const c = p.D.kit ? [p.D.mat === METAL ? 'scrap' : 'planks', 6] : Object.entries(p.D.cost)[0], n = Math.max(1, Math.round(c[1] * 0.34)); if (I.spend(c[0], n)) p.hp = Math.min(p.max, p.hp + p.max * 0.5); else C.snd('uideny'); }
     else if (id === 'apart') { const k = p.hp / p.max; if (p.k === 'sporejar' && p.st === 'broken') this._gone(p); else { this._spill(p); if (this._gone(p)) this.refund(p.k, k, p.x, p.y, who); } C.fx('chips', p.x, p.y, {z: 6, dir: R() * TAU, colors: p.D.mat.chips, count: [4, 7]}); }
     this.ver++;
   };

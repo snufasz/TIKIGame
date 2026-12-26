@@ -12,10 +12,12 @@
 .hw-ring button{flex:1;border:0;padding:0;background:#000;color:#fff;font:700 24px Silkscreen,monospace;cursor:pointer}
 /* with a gun in your hand: three parts */
 .hw-ring button[hidden]{display:none}
-.hw-ring.three{display:block}.hw-ring.three button{font-size:21px;position:absolute;inset:0;width:100%;height:100%}
-.hw-ring.three [data-seg=health]{clip-path:polygon(-60% -60%,214px -60%,214px 214px,-217px 463px);padding:0 216px 118px 0}
-.hw-ring.three [data-seg=inv]{clip-path:polygon(218px -60%,160% -60%,649px 463px,218px 214px);padding:0 0 118px 216px}
-.hw-ring.three [data-seg=gun]{clip-path:polygon(216px 218px,649px 468px,649px 700px,-217px 700px,-217px 468px);padding:222px 0 0}
+.hw-ring.three,.hw-ring.four{display:block}.hw-ring.three button,.hw-ring.four button{font-size:21px;position:absolute;inset:0;width:100%;height:100%}
+.hw-ring.three [data-seg=craft]{clip-path:polygon(216px 214px,649px -36px,649px -268px,-217px -268px,-217px -36px);padding:0 0 222px}
+.hw-ring.three [data-seg=health]{clip-path:polygon(-60% 160%,214px 160%,214px 218px,-217px -31px);padding:118px 216px 0 0}
+.hw-ring.three [data-seg=inv]{clip-path:polygon(218px 160%,160% 160%,649px -31px,218px 218px);padding:118px 0 0 216px}
+.hw-ring.four button{font-size:19px}.hw-ring.four [data-seg=craft]{clip-path:polygon(216px 213px,-7px -10px,439px -10px);padding:0 0 250px}.hw-ring.four [data-seg=gun]{clip-path:polygon(216px 219px,-7px 442px,439px 442px);padding:250px 0 0}
+.hw-ring.four [data-seg=health]{clip-path:polygon(213px 216px,-10px -7px,-10px 439px);padding:0 252px 0 0}.hw-ring.four [data-seg=inv]{clip-path:polygon(219px 216px,442px -7px,442px 439px);padding:0 0 0 240px}
 .hw-ring button.on{background:#fff;color:#000}
 .hw-ring button:focus-visible{outline:4px dashed currentColor;outline-offset:-14px}
 

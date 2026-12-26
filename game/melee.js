@@ -104,6 +104,22 @@
       snd: {equip: 'drophard+guardup', equipRate: 0.85, swing: 'batswing+shove', swingRate: 0.85, hit: 'shovehit+meleebat', hitRate: 0.82, wall: 'thud+blockhit'},
       desc: 'Hold it up and almost nothing gets through from the front, bullets included. Bash to make room, or wind up and run straight through a crowd. Hurts very little.'},
   };
+  // ---- makeshift (craft.js): each starts from one of the real ones. life = how many hits one of ordinary quality takes before it falls apart
+  const like = (k, o) => Object.assign({}, W[k], o, {heavy: Object.assign({}, W[k].heavy, o.heavy), snd: Object.assign({}, W[k].snd, o.snd)});
+  Object.assign(W, {
+    pipeclub: like('hammer', {name: 'Pipe club', w: 1.3, reach: 27, d: 25, wind: 0.12, rec: 0.32, cost: 11, stun: 0.28, life: 150, heavy: {d: 88, reach: 29}, desc: 'A length of pipe with tape round one end. Simple, honest, lasts.'}),
+    nailplank: like('spikedbat', {name: 'Nailed plank', w: 1.6, reach: 31, d: 27, n: 2, wind: 0.17, cost: 14, life: 60, heavy: {d: 118}, desc: 'A plank with nails through it. They tear on the way out. The plank does not last.'}),
+    glassshiv: like('switchblade', {name: 'Glass shiv', w: 0.1, d: 17, life: 22, bleed: [12, 6], heavy: {d: 58}, desc: 'A long splinter of glass in tape. Bleeds them badly, for as long as it is in one piece.'}),
+    scrapmachete: like('machete', {name: 'Scrap machete', w: 1.1, d: 30, wind: 0.11, rec: 0.32, cost: 12, life: 110, heavy: {d: 108}, desc: 'A piece of car body with an edge ground on it.'}),
+    sawaxe: like('fireaxe', {name: 'Saw axe', w: 2.4, reach: 29, d: 47, bleed: [10, 5], cost: 18, life: 90, heavy: {d: 170}, desc: 'A saw blade bolted to a handle. Goes through arms, doors and good intentions.'}),
+    rebarspear: like('spear', {name: 'Rebar spear', w: 2.6, d: 30, wind: 0.17, cost: 14, life: 140, heavy: {d: 118}, desc: 'Two metres of rebar, sharpened on a kerb. Keeps them where they are.'}),
+    chainflail: like('bat', {name: 'Chain flail', w: 2.1, two: false, rest: 'low', reach: 31, d: 31, n: 3, wind: 0.2, rec: 0.42, cost: 15, stun: 0.3, knock: 130, life: 110, parry: {win: 0.12, cost: 16, stun: 0.2, stunT: 1}, block: {cost: 22, leak: 0.4}, heavy: {d: 112}, snd: {hit: 'meleemetal', wall: 'clank'}, desc: 'Handle, chain, spikes. Comes round again whether you want it to or not. Hard to parry with.'}),
+    brickmaul: like('sledgehammer', {name: 'Brick maul', w: 4.8, d: 58, life: 45, heavy: {d: 205}, desc: 'Two bricks on a stick. Hits like a wall, because it is one. Crumbles.'}),
+    tikiclub: like('bat', {name: 'Tiki club', w: 1.5, reach: 28, d: 27, stun: 0.34, stunT: 1.3, life: 120, heavy: {d: 98}, desc: 'Their faces, on a stick. They seem to take it personally: stuns well.'}),
+    sharpshovel: like('fireaxe', {name: 'Sharpened shovel', w: 2.2, reach: 32, d: 41, wind: 0.18, rec: 0.38, cost: 15, life: 140, heavy: {d: 142}, desc: 'Long, and sharp on three sides. Also digs.'}),
+    cleaverpole: like('katana', {name: 'Cleaver pole', w: 1.9, reach: 38, d: 34, n: 3, wind: 0.17, live: 0.13, rec: 0.44, cost: 16, delay: false, ghost: false, riposte: 0, behead: 0.35, life: 95, parry: {win: 0.2, cost: 14, stun: 0.3, stunT: 1.2}, heavy: {d: 140, lunge: 120}, desc: 'A kitchen knife with ambitions. The longest cut you can make at home.'}),
+    knuckles: like('switchblade', {name: 'Brass knuckles', w: 0.4, reach: 19, d: 15, type: 'blunt', bleed: 0, stun: 0.16, stunT: 0.8, life: 260, heavy: {move: 'stab', d: 55}, snd: {equip: 'uigrab', hit: 'meleemetal', hitRate: 1.3, wall: 'thud'}, desc: 'Melted taps. Very fast, very close, and every punch might stagger them.'}),
+  });
   const ORDER = Object.keys(W);
   for (const k of ORDER) { const d = W[k], A = ART[k] || {grip: [0, 0], muzzle: [10, 0], support: [0, 0]}; d.key = d.art = k; d.heavy.cost = d.cost;                                  // a heavy costs what a swing does: the way to make stamina last
     d.grip = A.grip; d.tip = A.muzzle; d.support = A.support; d.len = Math.hypot(A.muzzle[0] - A.grip[0], A.muzzle[1] - A.grip[1]); }

@@ -51,8 +51,14 @@
     part: () => ({hp: 100, bleed: 0, sprain: 0, strapped: false, bandaged: false, art: 0, open: 0, burn: 0, shrap: 0, disl: 0, frac: 0, splinted: false, dirt: 0, germ: 0, inf: 0, spore: 0}),
     fresh(who, food = 100, water = 100) {
       who.vit = {hp: 100, food, water}; who.body = {}; for (const p of PARTS) who.body[p] = H.part();
-      who.conc = 0; who.pain = 0; who.regen = 0; who.rush = 0; who.cause = ''; who.anti = 0; who.fung = 0; who.regrow = 0; who.spored = 0; who.fever = 0; who.sick = 0; return who;
+      who.conc = 0; who.pain = 0; who.regen = 0; who.rush = 0; who.cause = ''; who.anti = 0; who.fung = 0; who.regrow = 0; who.spored = 0; who.fever = 0; who.sick = 0; who.boost = {}; who.booze = 0; who.warm = 0; who.hpWas = undefined; return who;
     },
+    // ---- what you made for yourself (stuff.js): boosters do one strong thing for a while, and then you pay for it. boost[k] = [seconds left, seconds of comedown after that]
+    take(who, k, secs, after) { const B = who.boost || (who.boost = {}), q = B[k]; B[k] = [Math.max(secs, q ? Math.min(secs * 1.5, q[0] + secs * 0.5) : 0), after + (q && q[0] > 0 ? after * 0.5 : 0)]; },
+    on: (who, k) => !!who.boost && !!who.boost[k] && who.boost[k][0] > 0, off: (who, k) => !!who.boost && !!who.boost[k] && who.boost[k][0] <= 0,
+    wearOff(who, dt) { if (who.booze > 0) who.booze = Math.max(0, who.booze - dt / 170); if (who.warm > 0) who.warm -= dt; const B = who.boost; if (!B) return; for (const k in B) { const q = B[k]; if (q[0] > 0) { q[0] -= dt; if (q[0] <= 0 && k === 'lastwind') who.vit.hp = Math.min(who.vit.hp, 10); } else if ((q[1] -= dt) <= 0) delete B[k]; } },
+    /** how much of a blow gets to you */
+    tough: who => H.on(who, 'stonejaw') ? 0.55 : H.off(who, 'stonejaw') ? 1.25 : 1,
     /** a wound that bleeds */
     cut(b, amount) { b.bleed = Math.min(2.5, b.bleed + amount); b.open = Math.min(1, Math.max(b.open, 0.3 + amount * 0.5)); b.bandaged = false; },
     burnt(b, k) { b.burn = clamp(b.burn + k, 0, 1); },
@@ -87,7 +93,7 @@
       const v = who.vit, B = who.body;
       if (o.needs !== false) { const slow = o.slow || 1; v.food = Math.max(0, v.food - dt / 25 * slow); v.water = Math.max(0, v.water - dt / 16 * slow); }
       if (who.regen > 0) { who.regen -= dt; v.hp = Math.min(100, v.hp + dt); for (const p of PARTS) if (H.heals(B[p])) B[p].hp = Math.min(H.cap(B[p]), B[p].hp + dt * 0.8); }
-      if (who.rush > 0) who.rush -= dt;
+      if (who.rush > 0) who.rush -= dt; H.wearOff(who, dt);
       if (who.pain > 0) who.pain = Math.max(0, who.pain - dt);
       let bleed = 0;
       for (const p of PARTS) {
@@ -164,6 +170,8 @@
         // -1..1: which leg is the bad one (limps on that step)
         side: (H.hurts(who, 'legL') + H.lack(B.legL.hp, 40) * 0.5) >= (H.hurts(who, 'legR') + H.lack(B.legR.hp, 40) * 0.5) ? -1 : 1,
       };
+      const on = k => H.on(who, k), off = k => H.off(who, k), z = who.booze || 0; E.aim = (on('hawkeye') ? 0.5 : off('hawkeye') ? 1.4 : 1) * (1 + z * 0.6); E.arm = on('oxblood') ? 1.6 : off('oxblood') ? 0.72 : 1; E.dash = on('redrush');
+      if (on('redrush')) { E.speed = Math.max(E.speed, 0.8) * 1.22; E.sprint = Math.max(E.sprint, 0.9); } else if (off('redrush')) E.speed *= 0.8; if (off('lastwind')) E.speed *= 0.82; if (on('lastwind')) E.speed = Math.max(E.speed, 0.95); if (off('nightdrops')) E.conc = Math.min(1, E.conc + 0.35); E.shake = E.shake * (on('hawkeye') ? 0.3 : 1) + (off('hawkeye') ? 0.03 : 0) + z * 0.035;
       return E;
     },
     /** the same in a few short words: [text, bad?] */
@@ -181,7 +189,7 @@
       if (who.pain > 0) out.push(['Painkillers ' + Math.ceil(who.pain / 5) * 5 + 's', false]);
       if (who.anti > 0) out.push(['Antibiotics ' + Math.ceil(who.anti / 5) * 5 + 's', false]);
       if (who.fung > 0) out.push(['Antifungal ' + Math.ceil(who.fung / 5) * 5 + 's', false]);
-      if (who.regrow > 0) out.push(['Bones growing back', false]);
+      if (who.regrow > 0) out.push(['Bones growing back', false]); const BN = {redrush: 'Red Rush', stonejaw: 'Stonejaw', hawkeye: 'Hawkeye', oxblood: 'Oxblood', nightdrops: 'Night drops', lastwind: 'Last Wind'}; for (const k in who.boost || {}) { const q = who.boost[k]; out.push(q[0] > 0 ? [BN[k] + ' ' + Math.ceil(q[0]) + 's', false] : [BN[k] + ' worn off ' + Math.ceil(q[1]) + 's', true]); } if (who.booze > 0.05) out.push([who.booze > 0.9 ? 'Very drunk' : who.booze > 0.45 ? 'Drunk' : 'Tipsy', true]); if (who.warm > 0) out.push(['Warm inside', false]);
       return out;
     },
   };

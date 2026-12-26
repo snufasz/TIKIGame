@@ -120,7 +120,8 @@
     const count = it => it.left !== undefined ? it.left : it.n;      // stack size, or doses left
     // what a slot's corner says: stack size, doses left, rounds in a magazine, or what a gun is loaded with
     const AC = global.Attach, onGun = it => (it.att ? AC.SLOTS.filter(s => it.att[s]).map(s => it.att[s]) : []);      // what's fitted to a gun
-    const badge = it => {
+    const CF = global.Craft, worn = it => CF && CF.isWorn(it), condBar = it => { if (!worn(it) || it.c > 0.985) return ''; const w = CF.word(it); return `<i class="iv-cond"><u style="width:${Math.max(4, Math.round(it.c * 100))}%;background:${w[2]}"></u></i>`; };
+    const badge = it => condBar(it) + badge0(it), badge0 = it => {
       if (it.key === 'walkie') return it.lit === false ? '<span class="iv-cnt">OFF</span>' : '';
       if (it.att) return `<span class="iv-cnt">+${onGun(it).length}</span>`;
       if (it.rounds !== undefined || D(it).gun) return '';         // how much ammo is in it: only a mag check tells you
@@ -342,7 +343,7 @@
       const hint = p.k === 'g' ? (st.tab === 'them' ? 'E OR DOUBLE CLICK TO TAKE / DRAG INTO YOUR BAG' : 'E PICK UP / DRAG INTO YOUR BAG') : d.shell ? 'DRAG IT ONTO THE LAUNCHER, OR DOUBLE CLICK: ONE GOES IN EACH TIME' : d.att ? 'DRAG IT ONTO A GUN, OR DOUBLE CLICK TO PUT IT ON THE ONE IN YOUR HAND' : d.use ? (p.k === 'hand' ? `HOLD LEFT MOUSE OR PRESS Q TO ${UP(useVerb(it))}` : `RMB / Q TO ${UP(useVerb(it))}, OR HOLD LMB WITH IT IN HAND`) : p.k === 'wear' ? 'DRAG OFF TO TAKE IT OFF' : d.slot ? 'DRAG ONTO YOUR BODY TO WEAR' : p.k === 'hand' && d.boom ? (d.boom === 'dynamite' ? 'HOLD LMB: LIGHT IT AND AIM, LET GO TO THROW' : 'HOLD LMB: PULL THE PIN AND AIM, LET GO TO THROW') : p.k === 'hand' ? 'HOLD T TO THROW / TAP T TO DROP' : 'DRAG TO MAIN HAND TO HOLD';
       box.className = 'iv-tag' + (GD || MW || d.boom || d.shell || d.guard || d.att ? ' gun' : '');
       box.innerHTML = `<div class="top"><div class="pic">${GD && GD.fitted ? '<canvas width="124" height="124"></canvas>' : icon(it.key, 120)}</div><div style="display:flex;flex-direction:column;gap:4px"><h3${d.name.split(' ').some(q => q.length > 9) ? ' style="font-size:21px"' : ''}>${esc(UP(d.name))}</h3><span class="cat">${sub}</span></div></div>
-        <p>${esc(d.desc)}</p>${GD ? (GD.feed === 'shells' ? `<div class="gfacts">${[['CALIBRE', '40 MM'], ['CAPACITY', '6'], ['NEXT', 'V'], ['WEIGHT', wt.toFixed(1) + ' KG']].map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join('')}</div>` + tubesRow(it, ps) : gunStats(it, d, GD, wt)) + railRow(it, ps) : d.att ? attStats(it.key) : MW ? meleeStats(MW, wt) : d.guard ? wearStats(d, wt) : d.boom || d.shell ? boomStats(d.boom || d.shell, wt) : `<div class="st">${stats.join('')}</div>`}<span class="hint">${hint}</span>`;
+        <p>${esc(d.desc)}</p>${worn(it) ? `<div class="icond"><small>CONDITION</small><b style="color:${it.c >= 0.65 ? '#4d6b2c' : it.c >= 0.4 ? '#8a5a14' : '#a0301f'}">${UP(CF.word(it)[1])}${it.jam ? ', JAMMED' : ''}</b><small>MADE</small><b>${UP(CF.qWord(CF.qual(it)))}</b></div>` : ''}${GD ? (GD.feed === 'shells' ? `<div class="gfacts">${[['CALIBRE', '40 MM'], ['CAPACITY', '6'], ['NEXT', 'V'], ['WEIGHT', wt.toFixed(1) + ' KG']].map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join('')}</div>` + tubesRow(it, ps) : gunStats(it, d, GD, wt)) + railRow(it, ps) : d.att ? attStats(it.key) : MW ? meleeStats(MW, wt) : d.guard ? wearStats(d, wt) : d.boom || d.shell ? boomStats(d.boom || d.shell, wt) : `<div class="st">${stats.join('')}</div>`}<span class="hint">${hint}</span>`;
       const cv = box.querySelector('.pic canvas'); if (cv) gunPic(cv, it);
       replay(box, 'swap');
     }
@@ -479,6 +480,7 @@
         if (it.key === 'walkie') acts.push([it.lit === false ? 'SWITCH ON' : 'SWITCH OFF', p.k === 'hand' ? 'LMB' : '', () => api.radio(it)]);
         if (p.k === 'hand') acts.push(['PUT AWAY', '', () => quick(ps)]); if (p.c !== 'second' && !d.slot) acts.push(['SECOND SLOT', '', () => { const r = I.move(p, {k: 'c', c: 'second', i: 0}); if (r) snd('uideny'); else snd('uiplace', it); }]);
         else if (p.k !== 'wear' || !it.slots || Inv.isEmpty(it)) acts.push(['HOLD', '', () => { const r = I.move(p, {k: 'hand'}); if (r) snd('uideny'); else snd('uiplace', it); }]);
+        if (worn(it) && it.c < (it.cx || 1) - 0.01 && api.mend && I.count('repairkit') > 0) acts.push(['MEND', 'REPAIR KIT', () => { if (!api.mend(it)) snd('uideny'); }]); if (CF && api.apart && CF.parts(it)) acts.push(['TAKE APART', '', () => { if (!api.apart(it)) snd('uideny'); }]);
         if (it.n > 1) acts.push(['SPLIT', `${Math.floor(it.n / 2)} ON CURSOR`, () => split(ps)]);
         // magazines and guns
         if (d.mag) {
@@ -624,7 +626,7 @@
       st.vitSig = vs.join();
       const t = api.target(), gunIn = h && D(h).gun, GD = gunIn && window.Guns ? AC.of(h) : null, rail = GD && (GD.laser ? 'LASER' : GD.lamp ? 'LIGHT' : '');
       const gmode = GD ? GD.modes[Math.min(GD.modes.length - 1, h.mode || 0)] : '';
-      const lug = !!(api.lugging && api.lugging()), eye = api.eyewear && api.eyewear(), hs = (lug ? 'L' : '') + (eye ? 'v' + eye : '') + (t ? 'e' : '') + (h ? 't' : '') + (h && D(h).use ? 'q' : '') + (h && h.key === 'walkie' ? 'w' : '') + (h && D(h).melee ? 'm' : '') + (h && D(h).build ? 'c' + (api.planning && api.planning() ? 1 : 0) : '') + (h && D(h).boom ? 'b' + D(h).boom : '') + (gunIn ? 'g' + gmode + (GD && GD.feed) + (h.needPump ? 'p' : '') + rail + (h.tubes ? h.at + (h.tubes[h.at] ? h.tubes[h.at].key : '') : '') : '');
+      const lug = !!(api.lugging && api.lugging()), eye = api.eyewear && api.eyewear(), hs = (lug ? 'L' : '') + (eye ? 'v' + eye : '') + (t ? 'e' : '') + (h ? 't' : '') + (h && D(h).use ? 'q' : '') + (h && h.key === 'walkie' ? 'w' : '') + (h && D(h).melee ? 'm' : '') + (h && D(h).build ? 'c' + (api.planning && api.planning() ? 1 : 0) : '') + (h && D(h).kit ? 'k' : '') + (h && D(h).boom ? 'b' + D(h).boom : '') + (gunIn ? 'g' + gmode + (GD && GD.feed) + (h.needPump ? 'p' : '') + rail + (h.tubes ? h.at + (h.tubes[h.at] ? h.tubes[h.at].key : '') : '') : '');
       if (KN.ver !== st.keyVer) { st.keyVer = KN.ver; st.hintSig = st.promptSig = st.sig = ''; hud.shove.querySelector('.iv-key > span').textContent = KN.text('Q'); hud.parry.querySelector('.iv-key > span').textContent = KN.text('RMB'); hud.two.querySelector('.iv-key').textContent = KN.text('Z'); }
       if (hs !== st.hintSig) {
         st.hintSig = hs;
@@ -636,7 +638,7 @@
           (h && D(h).melee ? `<span><span class="iv-key">LMB</span>SWING</span><span><span class="iv-key">HOLD LMB</span>HEAVY</span><span><span class="iv-key">RMB</span>PARRY</span><span><span class="iv-key">HOLD RMB</span>BLOCK</span>` : '') +
           (gunIn ? `<span><span class="iv-key">LMB</span>${h.needPump ? 'PUMP' : 'FIRE'}</span><span><span class="iv-key">RMB</span>AIM</span><span><span class="iv-key">R</span>${GD && (GD.feed === 'tube' || GD.feed === 'internal' || GD.feed === 'shells') ? 'LOAD' : 'RELOAD'}</span><span><span class="iv-key">HOLD R / F</span>${GD && GD.feed !== 'mag' && GD.feed !== 'clip' ? 'CHECK AMMO' : 'CHECK MAG'}</span>` +
             (h.tubes ? `<span><span class="iv-key">V</span>${h.tubes[h.at] ? UP(D(h.tubes[h.at]).name) : 'EMPTY'}</span>` : GD ? (GD.modes.length > 1 ? `<span><span class="iv-key">V</span>${window.Guns.MODE_NAME[gmode]}</span>` : `<span>${window.Guns.MODE_NAME[gmode]}</span>`) : '') + (rail ? `<span><span class="iv-key">H</span>${rail}</span>` : '') : '') +
-          (h && D(h).build ? `<span><span class="iv-key">RMB</span>BUILD LIST</span>${api.planning && api.planning() ? '<span><span class="iv-key">LMB</span>BUILD</span><span><span class="iv-key">R</span>TURN</span>' : ''}` : '') +
+          (h && D(h).build ? `<span><span class="iv-key">RMB</span>BUILD LIST</span>${api.planning && api.planning() ? '<span><span class="iv-key">LMB</span>BUILD</span><span><span class="iv-key">R</span>TURN</span>' : ''}` : '') + (h && D(h).kit ? '<span><span class="iv-key">LMB</span>PUT IT UP</span><span><span class="iv-key">R</span>TURN</span>' : '') +
           (h && !gunIn ? `<span><span class="iv-key">T</span>DROP</span><span><span class="iv-key">HOLD T</span>THROW</span>` : ''));
       }
       // the magazine check follows you, above your head

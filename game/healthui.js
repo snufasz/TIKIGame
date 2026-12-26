@@ -35,12 +35,13 @@
   function create(api) {
     const ui = api.ui, space = ui.space, root = ui.root, who = () => st.who || api.who(), H = global.Health, snd = api.snd || (() => {});
     const st = {who: null, mode: null, hot: null, px: 960, py: 540, moved: 0, tabAt: 0, tabHeld: false, sig: '', dead: null, t: 0, press: false};
-    const wheel = el('div', 'hw-wrap', '<div class="hw-ring"><button data-seg="health">HEALTH</button><button data-seg="inv">INVENTORY</button><button data-seg="gun" hidden>ATTACHMENTS</button></div>');
+    const wheel = el('div', 'hw-wrap', '<div class="hw-ring"><button data-seg="health">HEALTH</button><button data-seg="inv">INVENTORY</button><button data-seg="craft">CRAFTING</button><button data-seg="gun" hidden>ATTACHMENTS</button></div>');
     const dim = el('div', 'hp-dim'), panel = el('div', 'hp-panel iv-weave'), grave = el('div', 'hp-dead', '<h1>YOU DIED</h1><p></p>');
     panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Health');
     const gx = global.GunUI ? global.GunUI.create({ui, inv: () => api.inv(), snd, drop: it => api.drop(it)}) : null;
     const bx = global.BuildUI && api.build ? global.BuildUI.create(Object.assign({ui, inv: () => api.inv(), snd}, api.build)) : null;
-    for (const e of [wheel, dim, panel, ...(gx ? [gx.panel] : []), ...(bx ? [bx.panel] : []), grave]) { e.hidden = true; space.append(e); }
+    const cx = global.CraftUI && api.craft ? global.CraftUI.create(Object.assign({ui}, api.craft)) : null;
+    for (const e of [wheel, dim, panel, ...(gx ? [gx.panel] : []), ...(bx ? [bx.panel] : []), ...(cx ? [cx.panel] : []), grave]) { e.hidden = true; space.append(e); }
 const F = api.figure;
     panel.innerHTML = `<div class="hp-body"><canvas class="hp-fig" width="${F.w}" height="${F.h}" aria-label="The body"></canvas><div class="hp-name"></div><button class="hp-search" data-search hidden>SEARCH</button></div><div class="hp-right"><h2>VITALS</h2><div class="hp-heart"><canvas width="150" height="20" aria-hidden="true"></canvas><span></span></div><div class="hp-bars"></div><h2>INJURIES</h2><div class="hp-list"></div><h2>EFFECTS</h2><div class="hp-eff"></div><div class="hp-meds"></div></div>`;
     const nameEl = panel.querySelector('.hp-name'), searchEl = panel.querySelector('.hp-search'), medsEl = panel.querySelector('.hp-meds');
@@ -113,16 +114,18 @@ const F = api.figure;
     function setHot(h) { if (h === st.hot) return; st.hot = h; if (h) snd('uitick'); wheel.querySelectorAll('[data-seg]').forEach(b => b.classList.toggle('on', b.dataset.seg === h)); }
     /** with a gun in your hand there's a third part, at the bottom: what's fitted to it */
     const gunHeld = () => { const h = api.inv().hand; return gx && h && global.Inv.def(h).gun && !api.who().down ? h : null; };
-    const aim = (x, y) => setHot(st.three && y - 540 > Math.abs(x - 960) * 0.577 ? 'gun' : Math.abs(x - 960) < 14 ? st.hot : x < 960 ? 'health' : 'inv');
-    function openWheel() { if (ui.invOpen) ui.close(); st.mode = 'wheel'; st.moved = 0; st.hot = null; st.three = !!gunHeld(); wheel.querySelector('[data-seg=gun]').hidden = !st.three; wheel.firstChild.classList.toggle('three', st.three); wheel.querySelectorAll('[data-seg]').forEach(b => b.classList.remove('on')); wheel.hidden = false; root.classList.add('iv-open'); snd('uipick'); }
-    function pick(id) { if (st.mode !== 'wheel') return; st.mode = null; st.tabHeld = false; wheel.hidden = true; const g = id === 'gun' && gunHeld(); if (id === 'health') openHealth(null); else if (g) openGun(g); else ui.openPanel(); }
+    const aim = (x, y) => { const dx = Math.abs(x - 960), dy = y - 540; setHot(st.three ? Math.abs(dy) > dx ? dy < 0 ? 'craft' : 'gun' : x < 960 ? 'health' : 'inv' : -dy > dx * 0.577 ? 'craft' : dx < 14 ? st.hot : x < 960 ? 'health' : 'inv'); };
+    function openWheel() { if (ui.invOpen) ui.close(); st.mode = 'wheel'; st.moved = 0; st.hot = null; st.three = !!gunHeld(); wheel.querySelector('[data-seg=gun]').hidden = !st.three; wheel.firstChild.classList.toggle('four', st.three); wheel.firstChild.classList.toggle('three', !st.three); wheel.querySelectorAll('[data-seg]').forEach(b => b.classList.remove('on')); wheel.hidden = false; root.classList.add('iv-open'); snd('uipick'); }
+    function pick(id) { if (st.mode !== 'wheel') return; if (id === 'craft') { st.tabHeld = false; openCraft(null); return; } st.mode = null; st.tabHeld = false; wheel.hidden = true; const g = id === 'gun' && gunHeld(); if (id === 'health') openHealth(null); else if (g) openGun(g); else ui.openPanel(); }
     /** yours, or somebody else's */
     function openHealth(other) { if (ui.invOpen) ui.close(); st.who = other || null; wheel.hidden = true; st.mode = 'health'; st.sig = ''; dim.hidden = panel.hidden = false; root.classList.add('iv-open'); snd('uiopen'); }
     /** the attachments of a gun you have with you (gunui.js) */
     function openGun(it) { if (!gx || !it || !global.Inv.def(it).gun) return; if (st.mode) close(true); if (ui.invOpen) ui.close(); st.mode = 'gun'; dim.hidden = false; gx.open(it); root.classList.add('iv-open'); snd('uiopen'); }
     /** the list of things to build (buildui.js) */
     function openBuild() { if (!bx) return; if (st.mode) close(true); if (ui.invOpen) ui.close(); st.mode = 'build'; dim.hidden = false; bx.open(); root.classList.add('iv-open'); snd('uiopen'); }
-    function close(quiet) { if (gx) gx.close(); if (bx) bx.close();
+    /** what can be made: by hand anywhere, the rest at its station (craftui.js) */
+    function openCraft(at) { if (!cx) return; if (st.mode) close(true); if (ui.invOpen) ui.close(); st.mode = 'craft'; dim.hidden = false; cx.open(at); root.classList.add('iv-open'); snd('uiopen'); }
+    function close(quiet) { if (gx) gx.close(); if (bx) bx.close(); if (cx && st.mode === 'craft') { st.mode = 'closing'; cx.close(); if (api.craft.closed) api.craft.closed(); }
       if (!st.mode) return; st.mode = null; st.who = null; st.tabHeld = false; wheel.hidden = dim.hidden = panel.hidden = true;
       if (!ui.invOpen) root.classList.remove('iv-open'); if (!quiet) snd('uiclose'); api.focusGame();
     }
@@ -130,24 +133,25 @@ const F = api.figure;
     wheel.addEventListener('pointerdown', ev => { ev.preventDefault(); const [x, y] = toSpace(ev); if (ev.button !== 0 || Math.hypot(x - 960, y - 540) > 240) { close(); return; } aim(x, y); if (st.hot) pick(st.hot); });
     wheel.addEventListener('keydown', ev => { const b = ev.target.closest('[data-seg]'); if (b && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); ev.stopPropagation(); pick(b.dataset.seg); } });
     for (const e of [wheel, dim, panel]) e.addEventListener('contextmenu', ev => ev.preventDefault());
-    dim.addEventListener('pointerdown', () => close());
+    dim.addEventListener('pointerdown', () => { if (!(cx && cx.busy())) close(); });
     panel.addEventListener('pointerdown', () => { st.press = true; }); addEventListener('pointerup', () => { setTimeout(() => { st.press = false; }, 0); });   // (don't rebuild under a click)
     const search = () => { const w = st.who; if (!w || !api.canSearch(w)) return; close(true); api.search(w); };
     panel.addEventListener('click', ev => { if (ev.target.closest('[data-search]')) { search(); return; } const m = ev.target.closest('[data-med]'); if (m) { const M = meds().find(q => q[0] === m.dataset.med); if (!M || !(M[0] === 'wash' ? api.wash(M[1], st.who) : api.heal(M[1], null, st.who))) snd('uideny'); return; } const b = ev.target.closest('[data-cure]'); if (!b) return; const I = st.rows[+b.dataset.cure], c = I && cureFor(I); if (!c) { snd('uideny'); return; } const part = I.p || null;
       const ok = c[0].startsWith('hand:') ? api.hands(c[0].slice(5), part, st.who) : c[0] === 'wash' ? api.wash(have('bottle').place, st.who) : api.heal(have(c[0]).place, part, st.who); if (!ok) snd('uideny'); });
 
     const menu = {
-      get open() { return !!st.mode; }, get mode() { return st.mode; }, get dead() { return !!st.dead; }, _state: st, openHealth, openGun, openBuild, close, pick,
+      get open() { return !!st.mode; }, get mode() { return st.mode; }, get dead() { return !!st.dead; }, _state: st, openHealth, openGun, openBuild, openCraft, craft: cx, close, pick,
       /** Tab: hold it, point and let go, or tap it and click. With a panel open it closes that */
       tabDown() { if (st.dead) return; if (ui.invOpen) { ui.close(); return; } if (st.mode) { close(); return; } openWheel(); st.tabHeld = true; st.tabAt = performance.now(); },
       tabUp() { if (!st.tabHeld) return; st.tabHeld = false; if (st.mode === 'wheel' && st.hot && performance.now() - st.tabAt > 160) pick(st.hot); },
-      escape() { close(); },
+      escape() { if (cx && st.mode === 'craft' && cx.busy()) { cx.leave(); return; } close(); },
       key(k) {
         if (st.mode === 'wheel') {
           if (k === '1' || k === '2') { pick(k === '1' ? 'health' : 'inv'); return true; }
-          if (st.three && (k === '3' || k === 'g')) { pick('gun'); return true; } if (st.three && k === 'arrowdown') { setHot('gun'); return true; }
+          if (st.three && (k === '3' || k === 'g')) { pick('gun'); return true; } if (st.three && k === 'arrowdown') { setHot('gun'); return true; } if (k === '4' || k === 'k') { pick('craft'); return true; } if (k === 'arrowup') { setHot('craft'); return true; }
           if (k === 'arrowleft' || k === 'arrowright') { setHot(k === 'arrowleft' ? 'health' : 'inv'); return true; }
           if ((k === 'enter' || k === ' ') && st.hot) { pick(st.hot); return true; }
+        } else if (st.mode === 'craft') { if (cx.key(k)) return true; if (k === 'k' || k === 'e') { close(); return true; } if (k === 'i') { close(true); ui.openPanel(); return true; } return !/^(escape|tab|m|b|u)$/.test(k);
         } else if (k === 'f' && st.who) { search(); return true; } else if (k === 'e' && st.who) { close(); return true; } else if (k === 'i') { close(true); ui.openPanel(); return true; }
         return /^[0-9]$/.test(k) || (st.mode === 'health' && ['e', 't', 'q', 'r', 'f', 'x'].includes(k));
       },
@@ -159,7 +163,7 @@ const F = api.figure;
       update(dt) {
         st.t += dt;
         if (st.dead) { st.dead.t += dt; if (st.dead.t > 1.6) grave.classList.add('ready'); }
-        if (st.mode === 'health' && st.who && !api.inReach(st.who)) close(); if (st.mode === 'gun' && !gx.update()) close(); if (st.mode === 'build') bx.update();
+        if (st.mode === 'health' && st.who && !api.inReach(st.who)) close(); if (st.mode === 'gun' && !gx.update()) close(); if (st.mode === 'build') bx.update(); if (st.mode === 'craft') cx.update(dt);
         if (st.mode === 'health') { const s = sig(); if (s !== st.sig && !st.press) { st.sig = s; build(); } drawFigure(fg, F, who(), st.t); drawHeart(dt); }
       },
     };

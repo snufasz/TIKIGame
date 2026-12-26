@@ -89,8 +89,8 @@
     }
     // ---------------------------------------------------------------- you
     const M = {cd: {}, last: 0, w: {}, hp: 100, bleed: false}; let want = null;
-    const PRIO = {fire: 9, artery: 8, dying: 8, bleedbad: 7, noammo: 7, empty: 7, friend: 6, friendko: 6, bone: 6, joint: 6, low: 5, hungry3: 5, thirsty3: 5, bleed: 5, lastmag: 5, spore: 5, infect: 4, head: 4, burn: 4, shrap: 4, up: 4, sprain: 3, dead: 3, stopped: 3, hungry2: 3, thirsty2: 3, full: 3, locked: 3, armour: 3, battery: 2, tired: 2, cold: 2, hungry1: 1, thirsty1: 1, heavy: 1, pills: 1, helped: 3};
-    const AGAIN = {hungry1: 150, hungry2: 80, hungry3: 40, thirsty1: 150, thirsty2: 80, thirsty3: 40, bleed: 12, bleedbad: 22, artery: 10, low: 45, dying: 18, fire: 8, empty: 5, noammo: 14, lastmag: 6, heavy: 240, cold: 150, full: 6, locked: 8, tired: 70, head: 40, spore: 60, infect: 90, bone: 60, joint: 40, sprain: 60, burn: 40, shrap: 60, battery: 200, dead: 60, pills: 60};
+    const PRIO = {fire: 9, artery: 8, dying: 8, bleedbad: 7, noammo: 7, empty: 7, jam: 7, broken: 6, friend: 6, friendko: 6, bone: 6, joint: 6, low: 5, hungry3: 5, thirsty3: 5, bleed: 5, lastmag: 5, spore: 5, infect: 4, head: 4, burn: 4, shrap: 4, up: 4, sprain: 3, dead: 3, stopped: 3, hungry2: 3, thirsty2: 3, full: 3, locked: 3, armour: 3, battery: 2, tired: 2, cold: 2, hungry1: 1, thirsty1: 1, heavy: 1, pills: 1, helped: 3};
+    const AGAIN = {hungry1: 150, hungry2: 80, hungry3: 40, thirsty1: 150, thirsty2: 80, thirsty3: 40, bleed: 12, bleedbad: 22, artery: 10, low: 45, dying: 18, fire: 8, empty: 5, jam: 4, broken: 8, noammo: 14, lastmag: 6, heavy: 240, cold: 150, full: 6, locked: 8, tired: 70, head: 40, spore: 60, infect: 90, bone: 60, joint: 40, sprain: 60, burn: 40, shrap: 60, battery: 200, dead: 60, pills: 60};
     /** something your character would say about it: the most pressing one is said next, the rest is dropped */
     function mine(topic, gap) { const t = now(); if (!L.me[topic] || t < (M.cd[topic] || 0)) return; const p = PRIO[topic] || 2; if (want && want.p >= p && t - want.t < 1.5) return; want = {topic, gap: gap || '', p, t}; }
     function you(dt) {

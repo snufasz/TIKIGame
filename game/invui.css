@@ -266,3 +266,5 @@ i.hp b{background:#d0553a}i.fd b{background:#e0a33a}i.wt b{background:#5aa7d8}
 /* the launcher's chambers */
 .iv-tag .gtubes{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}.iv-tag .gtubes>div{border:2px solid #22261a;height:58px;display:flex;align-items:center;justify-content:center;background:#c5bc9b}
 .iv-tag .gtubes>div.up{box-shadow:inset 0 0 0 3px #f2b33d}.iv-tag .gtubes [data-tube]{cursor:pointer}.iv-tag .gtubes [data-tube]:hover{background:#e6c0a0}.iv-tag .gtubes i{width:14px;height:14px;border-radius:50%;background:#8f8a72}
+
+.iv-cond{position:absolute;left:8px;right:8px;bottom:6px;height:7px;background:#15180f;pointer-events:none}.iv-cond u{position:absolute;left:0;top:0;bottom:0}.icond{display:grid;grid-template-columns:auto 1fr;gap:2px 14px;font-size:15px;margin:2px 0 8px}.icond small{font-size:14px;color:#5b553f}.icond b{text-align:right}

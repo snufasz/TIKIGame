@@ -168,6 +168,8 @@
     heavy: `I'm carrying too much.|My back hates me.|I should drop something.|This bag weighs a ton.`,
     full: `No room for that.|My bags are full.|I'd have to drop something first.|Can't carry any more.`,
     locked: `Locked.|It's locked.|Won't budge.|Somebody locked this.|Not getting in that way. Quietly, at least.`,
+    jam: `It's jammed!|Jam! Jam!|Stuck. Of course it's stuck.|Come on, come loose.|That's what I get for building it myself.|It won't cycle.|Not now, you piece of junk.`,
+    broken: `It's come apart in my hands.|Well, that's broken.|It held longer than I thought.|That's done for. I need a workbench.|There it goes.`,
     battery: `The battery's dying.|Light's nearly gone.|Need a new battery for this.`,
     dead: `The battery's dead.|There goes my light.`,
     armour: `My {what} is shot to pieces.|This {what} won't stop anything now.|My {what}'s finished.`,

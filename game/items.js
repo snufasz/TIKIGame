@@ -109,7 +109,7 @@
     hikingpack: {name: 'Hiking pack', cat: 'Backpack', w: 1.6, slot: 'back', cap: 24, enc: 5, carry: 9, desc: 'Big frame pack with a sleeping mat on top. Holds a lot.'},
     rucksack: {name: 'Army rucksack', cat: 'Backpack', w: 2.6, slot: 'back', cap: 30, enc: 8, carry: 14, desc: 'Canvas, buckles and a rolled poncho. Marches well, turns badly.'},
     expedition: {name: 'Expedition pack', cat: 'Backpack', w: 3.4, slot: 'back', cap: 36, enc: 13, carry: 20, desc: 'Steel frame, ropes, a bedroll at each end. Room for a whole camp, and it feels like one.'},
-  };
+  }; const STUFF = global.STUFF; if (STUFF) Object.assign(DEFS, STUFF.items); DEFS.nails.cal = 'nail';          // (what crafting needs and makes: stuff.js)
   // worn pieces: [name, description, armour, speed %, pockets, weight] for head, torso, legs
   const SETS = {
     carrier: [['Tactical helmet', 'Bump helmet with a night-vision mount.', 8, 0, 0, 1.1], ['Plate carrier', 'Ranger green plates with magazine pouches.', 20, -2, 6, 4.2], ['Combat trousers', 'Ranger green, knee pads sewn in.', 6, 0, 0, 0.9]],
@@ -163,6 +163,7 @@
     lumber: {g: {joint: 0.35, frac: 0.25, dirt: 0.25}, p: 'strong', t: 'Strong arms: melee hits 20% harder'},
     tourist: {g: {dirt: -0.2, burn: 0.15}, p: 'easy', t: 'On holiday: hunger and thirst come 40% slower'},
   };
+  if (STUFF) { Object.assign(SETS, STUFF.SETS); Object.assign(GUARD, STUFF.GUARD); }
   const GUARD_NAME = {bleed: 'Bleeds', artery: 'Arteries', shrap: 'Shrapnel', frac: 'Fractures', joint: 'Joints', burn: 'Burns', dirt: 'Infection', spore: 'Spores', conc: 'Head blows'};
   // ---------------------------------------------------------------- guns, their magazines and rounds (numbers from guns.js)
   // A gun item holds what's in it: a magazine item (it.mag) and a round in the chamber (it.chamber) for magazine guns;
@@ -209,7 +210,7 @@
     ammo556: ['5.56 rounds', 0.012, 90], ammo762x39: ['7.62x39 rounds', 0.016, 80], ammo308: ['7.62x51 rounds', 0.025, 60], ammo762x54: ['7.62x54R rounds', 0.022, 60],
     ammo3006: ['.30-06 rounds', 0.026, 48], ammo338: ['.338 Lapua rounds', 0.046, 30],
   };
-  const GN = global.Guns;
+  const GN = global.Guns; if (STUFF) { Object.assign(MAGS, STUFF.MAGS); Object.assign(GDESC, STUFF.GUNS); }
   if (GN) {
     const FEED_WORD = {mag: 'magazine', clip: 'en-bloc clip', tube: 'tube, shell by shell', internal: 'internal, round by round', cylinder: 'cylinder', break: 'break-open'};
     const fits = {};
@@ -222,7 +223,7 @@
       if (g.modes.some(m => m === 'auto' || m.startsWith('burst'))) stats.push(['Rate', g.rpm + ' rpm']);
       stats.push(['Velocity', Math.round(g.speed / 16) + ' m/s'], ['Damage', g.pellets ? g.pellets + ' x ' + g.damage : String(g.damage)]);
       if (g.pierce || g.wallPierce) stats.push(['Pierce', (g.pierce ? g.pierce + (g.pierce > 1 ? ' bodies' : ' body') : '') + (g.wallPierce ? (g.pierce ? ', ' : '') + g.wallPierce + ' wall' : '')]);
-      DEFS[key] = {name: g.name, cat: 'Weapon', w: g.weight, gun: key, magKey: g.mag, desc: GDESC[key] || '', stats};
+      DEFS[key] = {name: g.name, cat: 'Weapon', w: g.weight, gun: key, magKey: g.mag, life: g.life || 0, desc: GDESC[key] || '', stats}; if (g.life) stats.push(['Lasts', 'About ' + g.life + ' shots']);
       if (g.mag) (fits[g.mag] = fits[g.mag] || []).push(g.name);
       if (g.speedloader) (fits[g.speedloader] = fits[g.speedloader] || []).push(g.name);
     }
@@ -236,6 +237,7 @@
         stats: [['Fits', fits[key].join(', ')], ['Holds', String(g.cap)]]};
     }
     if (global.Attach) global.Attach.items(DEFS);
+    for (const k of ['nails', 'xbolts']) if (DEFS[k]) DEFS[k].stats = [['Fits', Object.values(GN.DEFS).filter(d => GN.CAL[d.cal].ammo === k).map(d => d.name).join(', ')]];
     for (const [key, [name, w, stack]] of Object.entries(ROUNDS)) {
       const cal = Object.keys(GN.CAL).find(c => GN.CAL[c].ammo === key);
       const users = Object.values(GN.DEFS).filter(d => d.cal === cal).map(d => d.name);
@@ -285,7 +287,7 @@
   if (global.Melee) for (const key of global.Melee.ORDER) {
     const m = global.Melee.W[key], A = global.MELEE_ART[key], k = Math.min(1, 22 / A.rows[0].length), rate = 1 / (m.wind + m.live + m.rec * 0.3);
     const word = (v, a) => { for (const [n, t] of a) if (v < n) return t; return a[a.length - 1][1]; };
-    DEFS[key] = {name: m.name, cat: 'Weapon', w: m.w, melee: key, desc: m.desc, stats: [['Damage', String(m.d)], ['Heavy', String(m.heavy.d)], ['Speed', word(rate, [[2.2, 'Slow'], [3.4, 'Mid'], [5, 'Quick'], [99, 'Rapid']])],
+    DEFS[key] = {name: m.name, cat: 'Weapon', w: m.w, melee: key, life: m.life || 0, desc: m.desc, stats: [['Damage', String(m.d)], ['Heavy', String(m.heavy.d)], ['Speed', word(rate, [[2.2, 'Slow'], [3.4, 'Mid'], [5, 'Quick'], [99, 'Rapid']])],
       ['Reach', word(m.reach, [[24, 'Short'], [31, 'Mid'], [99, 'Long']])], ['Stun', Math.round(m.stun * 100) + '%'], ['Stamina', String(Math.round(m.cost))]]};
     HOLD[key] = m.flat ? {a: [0, 0, 0], grip: [8, 11]} : {a: m.two ? [-55, -70, -70] : [40, 95, 95], grip: [A.grip[0] * k - 0.5, A.grip[1] - 0.5]};
   }
@@ -300,17 +302,17 @@
   }
   for (const id of Object.keys(SETS)) {
     SETS[id].forEach((p, k) => {
-      const [name, desc, ar, sp, cap, w] = p, slot = PIECES[k];
+      const [name, desc, ar, sp, cap, w, life] = p, slot = PIECES[k];
       const stats = [['Armour', String(ar)]];
       if (sp) stats.push(['Speed', sp + '%']);
       if (cap) stats.push(['Slots', String(cap)]);
-      DEFS[id + '_' + slot] = {name, guard: GUARD[id].g, perk: slot === 'torso' ? GUARD[id].p : '', perkText: slot === 'torso' ? GUARD[id].t : '', cat: PIECE_CAT[slot], w, slot, set: id, armour: ar, speed: sp, cap: cap || 0, desc, stats};
+      DEFS[id + '_' + slot] = {name, guard: GUARD[id].g, perk: slot === 'torso' ? GUARD[id].p : '', perkText: slot === 'torso' ? GUARD[id].t : '', cat: PIECE_CAT[slot], w, slot, set: id, armour: ar, speed: sp, cap: cap || 0, life: life || 0, desc, stats};
     });
   }
   const ENC = [[0, 'None'], [2, 'Light'], [5, 'Medium'], [8, 'Heavy'], [99, 'Very heavy']], encName = e => ENC.find(q => e <= q[0])[1];
   for (const d of Object.values(DEFS)) if (d.slot === 'back') d.stats = [['Slots', String(d.cap)], ['Encumbrance', encName(d.enc)], ['Speed, full', d.enc ? '-' + d.enc + '%' : '0%'], ['Extra kg', d.carry ? '+' + d.carry : '0']];
   const SLOTS = ['head', 'torso', 'legs', 'back', 'face'], COVERS = {riot: 1, eod: 1, bamboo: 1, sports: 1, jugg: 1, hazmat: 1};       // (helmets with a face of their own: nothing goes under them)
-  for (const id of Object.keys(COVERS)) DEFS[id + '_head'].covers = true;
+  if (STUFF) for (const id of STUFF.COVERS) COVERS[id] = 1; for (const id of Object.keys(COVERS)) DEFS[id + '_head'].covers = true;
   const POCKETS = 4, CARRY = 25;     // kg before you slow down
   // the loose-round item for each calibre
   const AMMO = {};
@@ -321,6 +323,7 @@
     const d = DEFS[key];
     if (!d) throw new Error('unknown item ' + key);
     const it = {key, n: Math.max(1, Math.min(n, d.stack || 1)), id: uid++};
+    if (d.life) { it.q = Math.round((0.3 + Math.random() * 0.35) * 100) / 100; it.c = Math.round((0.45 + Math.random() * 0.5) * 100) / 100; it.cx = 1; }          // somebody made it: how well (q), how it's holding up (c), and the best it can be mended to (cx)
     if (d.uses) it.left = d.uses;               // doses left (painkillers)
     if (d.mag) it.rounds = d.mag.size;          // a magazine comes full
     if (d.gun) {                                // a new gun comes loaded: full magazine (or tube...) and one chambered

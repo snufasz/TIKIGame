@@ -2,6 +2,16 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 22, date: '26 December 2026', list: [
+      'Crafting: K, or the top of the Tab wheel. Over 200 things to make, all of them listed from the start',
+      'Start with a crafting bench kit: find one, or make it by hand from 5 logs, 30 nails and tape. It goes up anywhere',
+      'Seven stations, each with its own hands-on task: bench, forge, gun bench, ammo press, stove, sewing table, chemistry table. Do it well and it lasts longer or gives more, or take it slowly',
+      '23 makeshift guns, 12 melee weapons, 8 sets of armour, ammo and magazines, meals, medicine, drinks and boosters',
+      'Makeshift gear wears out: guns jam (R clears it), blades go blunt, armour gets thin. Mend it at a station or with a repair kit',
+      'Take furniture apart with a hammer in your hand, or smash it. Right click things in your bags to take those apart',
+      'Raw materials lie about in houses, shops and stores',
+      'Some enemies fight with what they built themselves',
+    ]},
     {v: 21, date: '26 December 2026', list: [
       'Text chat: Enter. Nearby players read it over your head, with a walkie talkie you reach everybody who has one (Tab switches)',
       'The dead write and talk to each other from anywhere',

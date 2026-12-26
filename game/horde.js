@@ -162,6 +162,14 @@
       for (const dc of S) for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) { const a = dc + oy * mw + ox; if (a >= 0 && a < this.doorNear.length) this.doorNear[a] = on ? Math.min(250, this.doorNear[a] + 1) : Math.max(0, this.doorNear[a] - 1); }
       if (d.low) this.lowMap[S[0]] = on ? 1 : 0;
     }
+    /** furniture that stood on these tiles is gone: the ways go through there from now on (S: tiles, already free in `solid`) */
+    opened(S) {
+      if (!S.length || !this.nb) return; const mw = this.mw, mh = this.mh, nb = this.nb, near = this.nearWall, comp = this.comp, D8 = [1, -1, mw, -mw, mw + 1, mw - 1, -mw + 1, -mw - 1], no = (x, y) => x < 0 || y < 0 || x >= mw || y >= mh || this._no(this.solid[y * mw + x]), seen = new Set();
+      for (const c of S) { const X = c % mw, Y = (c / mw) | 0; for (let y = Y - 1; y <= Y + 1; y++) for (let x = X - 1; x <= X + 1; x++) { if (x < 0 || y < 0 || x >= mw || y >= mh) continue; const k = y * mw + x; if (seen.has(k)) continue; seen.add(k); if (no(x, y)) { nb[k] = 0; continue; }
+        const r = !no(x + 1, y), l = !no(x - 1, y), d = !no(x, y + 1), u = !no(x, y - 1), rd = !no(x + 1, y + 1), ru = !no(x + 1, y - 1), ld = !no(x - 1, y + 1), lu = !no(x - 1, y - 1); near[k] = r && l && d && u && rd && ru && ld && lu ? 0 : 1; nb[k] = (r ? 1 : 0) | (l ? 2 : 0) | (d ? 4 : 0) | (u ? 8 : 0) | (rd && r && d ? 16 : 0) | (ld && l && d ? 32 : 0) | (ru && r && u ? 64 : 0) | (lu && l && u ? 128 : 0); } }
+      for (const c of S) { const A = new Set(); for (let j = 0; j < 8; j++) if (nb[c] >> j & 1) { const v = comp[c + D8[j]]; if (v) A.add(v); } const [a, ...rest] = A; if (a === undefined) { comp[c] = 65535; continue; } comp[c] = a; if (rest.length) for (let k = 0; k < comp.length; k++) if (rest.includes(comp[k])) comp[k] = a; }
+      this._wide = true; for (const f of this.F) if (f.key) f.key += '*';
+    }
     _cost(S, x) { const L = []; for (const c of S) { this.extra[c] = x; L.push([c, x]); } if (this._mapping) return; if (this._w && this._wOn !== undefined && L.length) this._w.postMessage({extra: L}); for (const f of this.F) if (f.key) f.key += '*'; }
     /** no way from there to anybody it's after */
     _pocket(tx, ty) { const F = this.F[0]; if (!F.key || !this.comp) return false; const v = this.comp[ty * this.mw + tx]; for (const q of F.key.replace(/\*/g, '').split(';')) { const [x, y] = q.split(',').map(Number); if (this.comp[y * this.mw + x] === v) return false; } return true; }
@@ -296,6 +304,8 @@
       for (let q = 0; q < n; q++) { const i = this._cb[q]; if (!this.alive[i] || this.team[i] !== 1 || Math.hypot(this.x[i] - x, this.y[i] - y) > r) continue; if (this.callT[i] <= 0) m++; this.callT[i] = 4 + (this.uid[i] % 7) * 0.3; } return m;
     }
     /** nobody there yet: keep the main way fresh, on the other core only */
+/** the other core hears of it once in a while, not for every single chair */
+    tellOpened(dt) { if (!this._wide || (this._wideT = (this._wideT || 0) - dt) > 0) return; this._wide = false; this._wideT = 0.6; if (this._w) this._tellMap(); }
     warm(players) { if (!players.length || !this._worker() || !this._wOn) return; const B = this.behaviours; this.behaviours = false; this._updateFields(players, 0.4); this.behaviours = B; }
     /** Build the fields right away (call after setMap, before spawning). */
     prime(players) { for (const f of this.F) { f.key = ''; f.t = 0; } this._priming = true; this._updateFields(players, 0); this._priming = false; this._rebuildHash(); }
@@ -508,7 +518,7 @@
 
     /** kill one zombie by index (same output as kill) */
     killOne(i, out, remove = true) {
-      if (!this.alive[i]) return 0;
+      if (!this.alive[i]) return 0; if (this.onDeath) this.onDeath(this.x[i], this.y[i]);
       if (out) out.push({x: this.x[i], y: this.y[i], vx: this.vx[i], vy: this.vy[i], variant: this.variant[i], face: this.face[i], miss: this.miss[i], i});
       if (out && remove) this._remove(i);
       else { this.alive[i] = 0; this.anim[i] = A.DEATH; this.animT[i] = 0; this.deadT[i] = 0; this.vx[i] *= .2; this.vy[i] *= .2; }
