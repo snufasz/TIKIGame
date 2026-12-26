@@ -3,7 +3,7 @@
   'use strict';
   const S = window.SPRITES, M = window.MOVE;
   // several computers, one world (sync.js). Alone, all of these say yes and do nothing
-  const NET = window.Sync ? window.Sync.create() : {role: '', replay: false, on: () => false, may: () => true, mayZ: () => true, owned: () => true, who: () => null, by: (w, f) => f(), world: f => f(), zed: f => f(), push() {}, paint() {}, follow() {}, did() {}, tell() {}, hurt() {}, wound() {}, sever() {}, fell() {}, took() {}, step() {}, bind() {}};
+  const NET = window.Sync ? window.Sync.create() : {role: '', replay: false, on: () => false, may: () => true, mayZ: () => true, owned: () => true, who: () => null, by: (w, f) => f(), world: f => f(), zed: f => f(), hit: (w, tag, f) => f(), clawed: () => false, spot: () => null, push() {}, paint() {}, follow() {}, did() {}, tell() {}, hurt() {}, wound() {}, sever() {}, fell() {}, took() {}, step() {}, bind() {}};
   const hpOff = (i, d) => { if (NET.role) return NET.hp(i, d); horde.hp[i] -= d; return true; };
   let VW = 480, VH = 270; const VIEW = [VW, VH];                  // how much of the world is in the picture: 480x270 at 4x is exactly 1920x1080, layout() makes it as much as fills the window
   const TILE = 16, WALL_H = 18;
@@ -82,27 +82,44 @@
     }
     return c;
   }
-  /** A picture as big as the map, kept in pieces of 512 x 512 that are painted when they're first looked at and thrown away again when there are too many (one that
-   *  has been painted on since, with blood say, goes last). paint(g, cx, cy): draw that piece; g is already moved, so you draw at the map's own coordinates */
+  /** A picture as big as the map, kept in pieces of 512 x 512 that are painted when they're first looked at and thrown away again when there are too many: those
+   *  furthest away first. What has been spilt on one since is written down and comes back with it. paint(g, cx, cy): draw that piece; g is already moved, so you draw at the map's own coordinates */
   const PC5 = 512;
   class BigPic {
-    constructor(paint, max = 110) { this.paint = paint; this.max = max; this.L = new Map(); this.n = 0; this.last = null; this.lastK = ''; }
+    constructor(paint, max = 110) { this.paint = paint; this.max = max; this.L = new Map(); this.n = 0; this.last = null; this.lastK = ''; this.at = [0, 0]; this.spare = []; this.marks = new Map(); this.cols = []; this.colN = new Map(); this.made = 0; }
+    /** an empty piece: one that isn't needed any more, or a new one */
+    _blank(cx, cy) { let q = this.spare.pop(); if (!q) { q = {c: document.createElement('canvas')}; q.c.width = q.c.height = PC5; q.g = q.c.getContext('2d'); } else { q.g.setTransform(1, 0, 0, 1, 0, 0); if (!this.paint) q.g.clearRect(0, 0, PC5, PC5); } q.cx = cx; q.cy = cy; q.own = false; q.g.globalAlpha = 1; q.g.globalCompositeOperation = 'source-over'; q.g.imageSmoothingEnabled = false; q.g.setTransform(1, 0, 0, 1, -cx * PC5, -cy * PC5); return q; }
+    /** the ground of a piece, and then everything that has been spilt on it */
+    *_all(q, k) {
+      q.g.save(); const it = this.paint(q.g, q.cx, q.cy); if (it && it.next) while (!it.next().done) yield; q.g.restore(); this.made++; const M = this.marks.get(k); if (!M) return; const g = q.g, x0 = q.cx * PC5, y0 = q.cy * PC5; let col = -1; for (let i = 0; i < M.n; i++) { const v = M.a[i], c = v >>> 18; if (c !== col) { col = c; g.fillStyle = this.cols[c]; } g.fillRect(x0 + (v & 511), y0 + (v >> 9 & 511), 1, 1); if (i % 250 === 249) yield; }
+    }
     get(cx, cy, make = true) {
-      const k = cx + ',' + cy; if (k === this.lastK && this.last) return this.last; let q = this.L.get(k); if (!q) { if (!make || cx < 0 || cy < 0 || cx * PC5 >= WW || cy * PC5 >= WH) return null; q = {c: document.createElement('canvas'), used: 0, own: false}; q.c.width = q.c.height = PC5; q.g = q.c.getContext('2d'); q.g.imageSmoothingEnabled = false; q.g.translate(-cx * PC5, -cy * PC5); if (this.paint) { const J = this.job; if (J && J.k === k) { this.job = null; q = J.q; while (!J.it.next().done); } else { q.g.save(); const it = this.paint(q.g, cx, cy); if (it && it.next) while (!it.next().done); } q.g.restore(); } this.L.set(k, q); if (this.L.size > this.max) this._drop(k); }
-      q.used = ++this.n; this.last = q; this.lastK = k; return q;
+      const k = cx + ',' + cy; if (k === this.lastK && this.last) return this.last; let q = this.L.get(k); if (!q) { if (!make || cx < 0 || cy < 0 || cx * PC5 >= WW || cy * PC5 >= WH) return null; const J = this.job; if (J && J.k === k) { this.job = null; q = J.q; while (!J.it.next().done); } else { q = this._blank(cx, cy); if (this.paint) for (const it = this._all(q, k); !it.next().done;); } this._keep(k, q); }
+      this.last = q; this.lastK = k; return q;
     }
-    _drop(not) { let b = null, bu = Infinity; for (const [k, q] of this.L) { const u = q.used + (q.own ? 1e9 : 0); if (k !== not && u < bu) { bu = u; b = k; } } if (b !== null) { const q = this.L.get(b); q.c.width = q.c.height = 0; this.L.delete(b); if (this.lastK === b) { this.last = null; this.lastK = ''; } } }
+    /** one more. Too many: whatever is furthest from where you look goes, never what is near. (Those with blood on them used to stay whatever happened: after a long fight there was no room left for the ones in sight, and they were painted anew in every picture) */
+    _keep(k, q) {
+      this.L.set(k, q); while (this.L.size > this.max) { let b = '', bd = 0; for (const [n, p] of this.L) { const d = Math.max(Math.abs((p.cx + 0.5) * PC5 - this.at[0]), Math.abs((p.cy + 0.5) * PC5 - this.at[1]) * 1.2); if (n !== k && d > bd) { bd = d; b = n; } } if (bd < 1100) return; const p = this.L.get(b); this.L.delete(b); if (this.lastK === b) { this.last = null; this.lastK = ''; } if (this.spare.length < 4) this.spare.push(p); else p.c.width = p.c.height = 0; }
+    }
     draw(g, sx, sy, sw, sh, dx, dy) {
-      for (let cy = Math.floor(sy / PC5); cy * PC5 < sy + sh; cy++) for (let cx = Math.floor(sx / PC5); cx * PC5 < sx + sw; cx++) { const q = this.get(cx, cy, !!this.paint); if (!q) continue; const x0 = Math.max(sx, cx * PC5), y0 = Math.max(sy, cy * PC5), w = Math.min(sx + sw, (cx + 1) * PC5) - x0, h = Math.min(sy + sh, (cy + 1) * PC5) - y0; if (w > 0 && h > 0) g.drawImage(q.c, x0 - cx * PC5, y0 - cy * PC5, w, h, dx + x0 - sx, dy + y0 - sy, w, h); }
+      this.at[0] = sx + sw / 2; this.at[1] = sy + sh / 2; for (let cy = Math.floor(sy / PC5); cy * PC5 < sy + sh; cy++) for (let cx = Math.floor(sx / PC5); cx * PC5 < sx + sw; cx++) { const q = this.get(cx, cy, !!this.paint); if (!q) continue; const x0 = Math.max(sx, cx * PC5), y0 = Math.max(sy, cy * PC5), w = Math.min(sx + sw, (cx + 1) * PC5) - x0, h = Math.min(sy + sh, (cy + 1) * PC5) - y0; if (w > 0 && h > 0) g.drawImage(q.c, x0 - cx * PC5, y0 - cy * PC5, w, h, dx + x0 - sx, dy + y0 - sy, w, h); }
     }
-    dot(x, y, col) { if (x < 0 || y < 0 || x >= WW || y >= WH) return; const q = this.get(Math.floor(x / PC5), Math.floor(y / PC5)); if (!q) return; q.own = true; if (q.g.fillStyle !== col) q.g.fillStyle = col; q.g.fillRect(x, y, 1, 1); }
+    /** one dot spilt on the ground. Written down as well, so that the piece can go and come back with it; where no piece is just now it's only written down */
+    dot(x, y, col) {
+      if (x < 0 || y < 0 || x >= WW || y >= WH) return; const cx = x >> 9, cy = y >> 9, k = cx + ',' + cy, lost = this.max < 1e8;
+      if (lost) { let c = this.colN.get(col); if (c === undefined) { c = Math.min(16383, this.cols.length); this.cols[c] = col; this.colN.set(col, c); } let M = this.marks.get(k); if (!M) this.marks.set(k, M = {a: new Uint32Array(256), n: 0}); if (M.n >= M.a.length) this._room(M); M.a[M.n++] = (c << 18 | (y & 511) << 9 | x & 511) >>> 0; if (k !== this.lastK && !this.L.has(k)) return; }
+      const q = this.get(cx, cy); if (!q) return; q.own = true; if (q.col !== col || q.g.fillStyle !== q.was) { q.g.fillStyle = col; q.col = col; q.was = q.g.fillStyle; } q.g.fillRect(x, y, 1, 1);
+    }
+    /** more room for a list of dots; when it's very long, only the last three on each spot stay: nobody sees more than those */
+    _room(M) { if (M.a.length >= 32768) { const seen = new Uint8Array(PC5 * PC5); let w = M.n; for (let i = M.n - 1; i >= 0; i--) { const p = M.a[i] & 262143; if (seen[p] < 3) { seen[p]++; M.a[--w] = M.a[i]; } } M.a.copyWithin(0, w, M.n); M.n -= w; if (M.n < M.a.length * 0.7) return; } const a = new Uint32Array(M.a.length * 2); a.set(M.a); M.a = a; }
     /** f(g) for every piece that something within r of there can touch */
     on(x, y, r, f) { for (let cy = Math.floor((y - r) / PC5); cy <= Math.floor((y + r) / PC5); cy++) for (let cx = Math.floor((x - r) / PC5); cx <= Math.floor((x + r) / PC5); cx++) { const q = this.get(cx, cy); if (q) { q.own = true; f(q.g); } } }
     /** one piece that will soon be in sight, if there's any missing: so that walking never has to wait for one */
-    ahead(x, y, vx, vy) { if (!this.paint) return; const X = x + vx * 1.6, Y = y + vy * 1.6; for (let cy = Math.floor((Y - 330) / PC5); cy <= Math.floor((Y + 330) / PC5); cy++) for (let cx = Math.floor((X - 430) / PC5); cx <= Math.floor((X + 430) / PC5); cx++) if (cx >= 0 && cy >= 0 && cx * PC5 < WW && cy * PC5 < WH && !this.L.has(cx + ',' + cy)) {
+    ahead(x, y, vx, vy) { if (!this.paint) return; const X = x + vx * 1.6, Y = y + vy * 1.6, W = this.job; if (W && Math.abs((W.q.cx + 0.5) * PC5 - x) < 1000 && Math.abs((W.q.cy + 0.5) * PC5 - y) < 800) { this._work(W); return; } for (let cy = Math.floor((Y - 330) / PC5); cy <= Math.floor((Y + 330) / PC5); cy++) for (let cx = Math.floor((X - 430) / PC5); cx <= Math.floor((X + 430) / PC5); cx++) if (cx >= 0 && cy >= 0 && cx * PC5 < WW && cy * PC5 < WH && !this.L.has(cx + ',' + cy)) {
       // a slice of it at a time: a piece is some 20 ms of painting, far too much for one picture
-      const k = cx + ',' + cy, t0 = performance.now(); let J = this.job; if (!J || J.k !== k) { const q = {c: document.createElement('canvas'), used: 0, own: false}; q.c.width = q.c.height = PC5; q.g = q.c.getContext('2d'); q.g.imageSmoothingEnabled = false; q.g.translate(-cx * PC5, -cy * PC5); q.g.save(); const it = this.paint(q.g, cx, cy); if (!it || !it.next) { q.g.restore(); this.L.set(k, q); return; } J = this.job = {k, q, it}; }
-      do if (J.it.next().done) { J.q.g.restore(); this.job = null; J.q.used = this.n; this.L.set(k, J.q); if (this.L.size > this.max) this._drop(k); return; } while (performance.now() - t0 < 1.3); return; } }
+      const k = cx + ',' + cy; let J = this.job; if (!J || J.k !== k) { if (J) J.q.c.width = J.q.c.height = 0; const q = this._blank(cx, cy); J = this.job = {k, q, it: this._all(q, k)}; }
+      this._work(J); return; } }
+    _work(J) { const t0 = performance.now(); do if (J.it.next().done) { this.job = null; this._keep(J.k, J.q); return; } while (performance.now() - t0 < 1.3); }
   }
   /** a picture that's there already, cut up */
   const cutUp = c => new BigPic((g, cx, cy) => g.drawImage(c, cx * PC5, cy * PC5, PC5, PC5, cx * PC5, cy * PC5, PC5, PC5), 1e9);
@@ -324,7 +341,7 @@
     return w;
   }
   asPrey(pl);
-  const cam = {x: 0, y: 0, trauma: 0, lookX: 0, lookY: 0};
+  const cam = {x: 0, y: 0, left: 0, top: 0, trauma: 0, lookX: 0, lookY: 0};
   const horde = new window.Horde({max: 30000, tile: TILE, variants: S.zombies.length});
   const view = {heat: true, arrows: false, mini: true, debug: false, roles: false, teams: false, coords: false};
   const opts = {ragdolls: true, click: 'kill'};
@@ -351,6 +368,8 @@
   function newStain(w) { const q = stains.allocEntity(() => { if (w === pl) plStain = -1; else w._.plStain = -1; }); if (q >= 0) { stainOwner[q] = -2; stains.fadeEntity(q, {blood: [12, 40], other: [20, 50], max: 340}); } return q; }      // (it wears off them like it does off you)
   const stainOf = w => w === pl ? plStain : w._.plStain;
   // ---- with others in the world: a wound, a splash, a burn, a bandage on somebody is painted by his own computer, which says so; the rest paint the very same dots (the same dice)
+  /** the dice that decide what a hit does to somebody: while a hit is worked out with others in the world, the same ones on every computer (NET.hit) */
+  let rnd = () => Math.random(); const rolled = (n, fn) => { const was = rnd; rnd = diceOf(n); try { return fn(); } finally { rnd = was; } };
   let painting = false; const withDice = (n, fn) => { const was = Math.random; Math.random = diceOf(n); try { return fn(); } finally { Math.random = was; } }, PAINT = {};
   { const r2 = v => typeof v === 'number' ? Math.round(v * 100) / 100 : v;
     const HOW = {   // what is sent of each, and how it's put together again
@@ -358,7 +377,7 @@
       bandageEntity: [a => [Object.keys(CUT_CODES).find(k => CUT_CODES[k] === a[1]), a[2], a[3], a[4] ? 1 : 0], a => [REF.surv, CUT_CODES[a[0]], a[1], a[2], !!a[3]]], wash: [() => [], () => []], rinse: [a => [a[0]], a => a]};
     for (const k in HOW) { const f = stains[k].bind(stains); stains[k] = (s, ...a) => {
       if (!NET.role || painting || s < 0) return f(s, ...a); let w = null; for (const q of folk) if (stainOf(q) === s) w = q; if (!w) return f(s, ...a); if (!NET.owned(w)) return undefined;
-      const n = 1 + (Math.random() * 1e9 | 0); NET.paint(w, [k, n, ...HOW[k][0](a).map(r2)]); return withDice(n, () => f(s, ...a)); };
+      const n = 1 + (rnd() * 1e9 | 0); NET.paint(w, [k, n, ...HOW[k][0](a).map(r2)]); return withDice(n, () => f(s, ...a)); };
       PAINT[k] = (s, q) => withDice(q[1], () => f(s, ...HOW[k][1](q.slice(2)))); }
   }
   /** told by his computer. A splash of a bad cloud also shows as a puff of it */
@@ -473,7 +492,7 @@
   let mode = 'arena', NAV = null;                    // NAV: the ways through the whole map (nav.js)
   let BODIES = null;                                 // bodies that lie still for good: their own layer, so blood is always under them
   function newGround() {
-    if (MAP.kind === 'city') MAP.gix = groundIndex(); GROUND = MAP.kind === 'city' ? new BigPic(paintCity, 40) : cutUp(mode === 'horde' ? makeDebugGround() : makeGround()); BODIES = new BigPic(null, 60);
+    if (MAP.kind === 'city') MAP.gix = groundIndex(); GROUND = MAP.kind === 'city' ? new BigPic(paintCity, (navigator.deviceMemory || 8) <= 4 ? 32 : 48) : cutUp(mode === 'horde' ? makeDebugGround() : makeGround()); BODIES = new BigPic(null, 60);
   }
   let GROUND, WALLS, TORCH, GLOW, SH_P, SH_I;
   window.Particles.define('blood', {count: [6, 10], life: [.3, .6], speed: [20, 70], spread: Math.PI * 2, jitter: 3, vz: [20, 50], gravity: 220,
@@ -633,7 +652,7 @@
     const code = CUT_CODES[part][v], m = ref[v], pts = [];
     for (let k = 0; k < m.length; k++) if (m[k] === code) pts.push(k);
     if (!pts.length) for (let k = 0; k < m.length; k++) if (m[k] !== '.' && k / S.w > 10 && k / S.w < 30) pts.push(k);
-    const p = pts[(Math.random() * pts.length) | 0] || 20 * S.w + 16;
+    const p = pts[(rnd() * pts.length) | 0] || 20 * S.w + 16;
     return [p % S.w, Math.floor(p / S.w)];
   }
   function nearestZombie(x, y, r) {
@@ -704,7 +723,7 @@
     { const code = CUT_CODES[part][view], m = REF.surv[view]; let y0 = S.h, y1 = -1;
       for (let k = 0; k < m.length; k++) if (m[k] === code) { const y = (k / S.w) | 0; if (y < y0) y0 = y; if (y > y1) y1 = y; }
       B.woundRel = y1 > y0 ? (py - y0) / (y1 - y0) : 0.5; }
-    B.hp = Math.max(0, B.hp - 28 * power); cutPart(part, 0.6 * power, 0.1 * power); if (power > 0.5 && Math.random() < 0.16 * power) breakBone(part, 0.4 + 0.3 * power);
+    B.hp = Math.max(0, B.hp - 28 * power); cutPart(part, 0.6 * power, 0.1 * power); if (power > 0.5 && rnd() < 0.16 * power) breakBone(part, 0.4 + 0.3 * power);
     pl.vit.hp = Math.max(0, pl.vit.hp - hurt); pl.cause = 'shot';
     if (part === 'head') HP.concuss(pl, 0.3 * power);
     if (senses) senses.hurt(0.3 + 0.25 * power, Math.random() * Math.PI * 2);
@@ -1253,8 +1272,8 @@
     if (prag.count) { pl.x = prag.x[3]; pl.y = prag.y[3]; } pl.vx = pl.vy = 0;
     if (!D.thud && D.t > 0.16 && (!prag.count || prag.height(0) < 4)) { D.thud = true; landHard(D); }
     D.still = prag.state[0] === 2 ? D.still + dt : 0;
-    if (D.ko && !D.dead) { pl.ko -= dt; if (pl.ko <= 0) { D.ko = false; D.quick = true; D.t = 1.3; D.stay = 0; if (pl !== ME) pl.dazed = 3; } }
-    if (!D.dead && !D.ko && (D.quick ? D.t > 1.7 + (D.stay || 0) : D.still > 1.8 && D.t > 2.5 || D.t > 8)) {      // lie there a moment, then get up (dead, you stay down: respawn)
+    if (D.ko && !D.dead) { pl.ko -= dt; if (pl.ko <= 0 && !pl.net) { D.ko = false; D.quick = true; D.t = 1.3; D.stay = 0; if (pl !== ME) pl.dazed = 3; } }
+    if (!pl.net && !D.dead && !D.ko && (D.quick ? D.t > 1.7 + (D.stay || 0) : D.still > 1.8 && D.t > 2.5 || D.t > 8)) {      // lie there a moment, then get up (dead, you stay down: respawn)
       pl.down = null; prag.clear();
       fx.emit('stop', pl.x, pl.y, {count: [5, 8], colors: groundDust(pl.x, pl.y) || undefined});
       Snd.play('scuff', {vol: 0.8}); Snd.play('uigrab', {vol: 1.2});
@@ -1700,8 +1719,10 @@
   /** a person is hit: your own hits show on the crosshair like they do on zombies (small: armour or a shield took it) */
   function bulletHitsPerson(b, w, x, y, dx, dy, dmg) {
     const all = NET.role && !bullets.by[b] && NET.who() && NET.who().world; if (NET.role && !(NET.owned(w) && (all || NET.may()))) {                              // he's run somewhere else: the hit goes there. Or it's somebody else's shot: he'll tell
-      const alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0); if (!alive) return 'stop'; gore.spray(x, y, 16, Math.atan2(dy, dx), 0.7, 0.5); Snd.play('bullethitbody', {x, y, vol: 0.8, merge: 0.02}); if (all || !NET.may()) return 'stop';
-      NET.hurt(w, 'b', [bullets.gun[b].key, bullets.by[b] ? bullets.by[b].nid || 0 : 0, Math.round(x), Math.round(y), Math.round(dx * 1000), Math.round(dy * 1000), Math.round(dmg * 10) / 10]); if (bullets.owner[b] === 0) { gun.hit = 1; gun.hitKill = gun.hitHead = false; } return 'stop';
+      const alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0), sure = !all && NET.may(), puff = () => { gore.spray(x, y, 16, Math.atan2(dy, dx), 0.7, 0.5); Snd.play('bullethitbody', {x, y, vol: 0.8, merge: 0.02}); }; if (!alive) return 'stop';
+      if (!sure) { if (all || foeish(w) && foeish(bullets.by[b])) puff(); return 'stop'; }          // (somebody else's shot: whoever fired it says whom it hit, and then it shows. Splinters, and what the enemies do to each other: as it looks from here)
+      shotAt = ''; const g = gun, seen = NET.hurt(w, 'b', [bullets.gun[b].key, bullets.by[b] ? bullets.by[b].nid || 0 : 0, Math.round(x), Math.round(y), Math.round(dx * 1000), Math.round(dy * 1000), Math.round(dmg * 10) / 10]); if (!seen) puff();
+      if (bullets.owner[b] === 0) { g.hit = seen && !shotAt ? Math.max(g.hit, 0.6) : 1; g.hitKill = seen === 2; g.hitHead = !!seen && shotAt === 'head'; } return 'stop';
     }
     const own = bullets.owner[b] === 0 && w !== ME, alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0); shotAt = ''; const out = as(w, () => bulletHitsPlayer(b, x, y, dx, dy, dmg)); if (!own || !alive) return out;
     const g = stateOf(ME).gun; if (!shotAt) { g.hit = Math.max(g.hit, 0.6); g.hitKill = g.hitHead = false; } else { g.hit = 1; g.hitKill = w.vit.hp <= 0; g.hitHead = shotAt === 'head'; if (g.hitKill) ME.life.kills++; } return out;
@@ -3168,7 +3189,8 @@
     if (kind === 'flashbang' || K.flash) { flashbang(x, y, K); if (K.bang) { Snd.play(K.bang, {x, y, vol: 1.2}); Snd.play('explosionenergy', {x, y, vol: 0.6, rate: 1.2}); for (let q = 0; q < 26; q++) later(q * 0.03, () => { const a = Math.random() * 6.283, d = Math.random() * 60; fx.emit('flashsparks', x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, {z: 4 + Math.random() * 20, count: [2, 4], speed: [10, 60]}); }); } return; }
     const P = K.power, big = kind === 'dynamite' || kind === 'shellhigh', BANG = K.bang || 'explosion', lil = P < 0.5;
 { const V = big ? 1.25 : 1, m = big ? 0.8 : kind === 'impact' ? 1.12 : 1; Snd.duck(Math.max(0, 1 - Math.hypot(pl.x - x, pl.y - y) / 420)); Snd.play('boomcrack', {x, y, vol: (lil ? 0.7 : 1.1) * V, rate: m}); Snd.play(BANG, {x, y, vol: (lil ? 0.9 : 1.5) * V, rate: lil ? 1.15 + Math.random() * 0.25 : m}); Snd.play('boomsub', {x, y, vol: (lil ? 0.8 : 1.5) * V, rate: big ? 0.85 : 1}); if (big) Snd.play('explosion', {x, y, vol: 1.3, rate: 0.62, delay: 0.03}); }
-    if (K.kids) for (let q = 0; q < K.kids; q++) { const a = (q + Math.random() * 0.7) / K.kids * 6.283, v = 26 + Math.random() * 52, e = spawnItem(window.Inv.make('shellhe'), x + Math.cos(a) * 3, y + Math.sin(a) * 2, {z: 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8, vz: 110 + Math.random() * 70, va: 18}); e.live = {kind: 'bomblet', K: BM.K.bomblet, t: 0, fuse: 0.5 + q * 0.13 + Math.random() * 0.12, by: null, pvx: 0, pvy: 0, snd: 0}; lives.push(e); }
+    const fly = NET.role ? diceOf(1 + Math.abs(Math.round(x) * 7919 + Math.round(y) * 104729) % 1e9) : Math.random;          // (what it throws about flies the same way on every computer)
+    if (K.kids) for (let q = 0; q < K.kids; q++) { const a = (q + fly() * 0.7) / K.kids * 6.283, v = 26 + fly() * 52, e = spawnItem(window.Inv.make('shellhe'), x + Math.cos(a) * 3, y + Math.sin(a) * 2, {z: 8, vx: Math.cos(a) * v, vy: Math.sin(a) * v * 0.8, vz: 110 + fly() * 70, va: 18}); e.live = {kind: 'bomblet', K: BM.K.bomblet, t: 0, fuse: 0.5 + q * 0.13 + fly() * 0.12, by: null, pvx: 0, pvy: 0, snd: 0}; lives.push(e); }
     if (K.frags) Snd.play('shrapnelburst', {x, y, vol: 0.5, rate: 1.1}); Snd.play('boomdirt', {x, y, vol: big ? 1.1 : 0.9, delay: 0.55});
     flashLight(x, y, 300 * Math.sqrt(P), 3, [1, 0.88, 0.66], 0.07); later(0.06, () => flashLight(x, y, 230 * Math.sqrt(P), 2, [1, 0.62, 0.28], 0.12)); later(0.17, () => flashLight(x, y, 150 * Math.sqrt(P), 1.1, [1, 0.45, 0.16], 0.25)); later(0.41, () => flashLight(x, y, 90 * Math.sqrt(P), 0.6, [1, 0.36, 0.1], 0.35));
     // doors first: what was behind one is in the open now
@@ -3187,8 +3209,8 @@
     for (let r = 0; r < rag.count; r++) if (!rag.tag[r]) { const p = r * 8 + 3, dx = rag.x[p] - x, dy = rag.y[p] - y, d = Math.hypot(dx, dy); if (d < K.R && open2(x, y, rag.x[p], rag.y[p])) { jerk(r, dx, dy, 260 * P * force(K, d) + 30); liftRag(rag, r, 150 * P * force(K, d)); } }
     for (const e of items) { const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1, f = force(K, d); if (f < 0.05 || !open2(x, y, e.x, e.y)) continue; const w = Math.max(0.35, Math.min(1.2, 0.8 / (0.4 + window.Inv.itemWeight(e.it)))); e.rest = false; e.landed = false; e.hit = null; e.vx += dx / d * 230 * f * w; e.vy += dy / d * 190 * f * w; e.vz = 90 + 110 * f * w; e.z = Math.max(e.z, 1); e.va = (Math.random() - 0.5) * 26; }
     for (const G of gore.gibs) { const dx = G.x - x, dy = G.y - y, d = Math.hypot(dx, dy) || 1, f = force(K, d); if (f > 0.05) { G.vx += dx / d * 200 * f; G.vy += dy / d * 160 * f; G.vz = (G.vz || 0) + 130 * f; G.rest = false; } }
-    for (const w of folk.slice()) if (NET.owned(w)) as(w, () => blastPlayer(x, y, K, P));
-    if (K.frags) for (let k = 0; k < K.frags; k++) { const a = (k + Math.random() * 0.8) / K.frags * 6.283; bullets.fire({x: x + Math.cos(a) * 3, y: y + Math.sin(a) * 2, z: 7 + Math.random() * 9, dir: a, owner: 1, gun: SPLINTER}); }
+    for (const w of folk.slice()) NET.hit(w, ['b', Math.round(x), Math.round(y)], () => as(w, () => blastPlayer(x, y, K, P)));
+    if (K.frags) for (let k = 0; k < K.frags; k++) { const a = (k + fly() * 0.8) / K.frags * 6.283; bullets.fire({x: x + Math.cos(a) * 3, y: y + Math.sin(a) * 2, z: 7 + Math.random() * 9, dir: a, owner: 1, gun: SPLINTER}); }
     const d = Math.hypot(pl.x - x, pl.y - y); shake(Math.max(0, Math.min(1, (0.55 + 0.5 * P) * (1 - d / (430 * Math.sqrt(P)))))); if (d < 420) { const k = 1 - d / 420, l = d || 1; gun.camKick[0] += (pl.x - x) / l * 26 * k * P; gun.camKick[1] += (pl.y - y) / l * 20 * k * P; later(0.14, () => shake(0.35 * k * P)); }
     if (K.fire) ignite(x, y, K, kind);
   }
@@ -3216,7 +3238,7 @@
     }
     // people: they catch fire standing in it, and burn on for a few seconds after. Rolling on the ground or a bottle of water puts it out sooner
     for (const w of folk) {
-      if (w.down && w.down.dead) { w.fire = 0; continue; } if (!NET.owned(w)) { if (w.fire > 0) { if (Math.random() < dt * 7) fx.emit('fireember', w.x + (Math.random() - 0.5) * 8, w.y + 1, {z: Math.random() * (w.down ? 6 : 24), count: [1, 1]}); if (Math.random() < dt * 5) boom.fume(w.x, w.y, w.down ? 6 : 26); } continue; } const F = boom.fires.length ? boom.burning(w.x, w.y) : null; if (F && !(w.safeT > 0)) w.fire = Math.max(w.fire || 0, F.flare ? 1 : 3);
+      if (w.down && w.down.dead) { w.fire = 0; continue; } if (!NET.owned(w)) { if (w.net && boom.fires.length && !(w.safeT > 0) && boom.burning(w.x, w.y)) { w.net.hot = performance.now() + 500; w.fire = Math.max(w.fire || 0, 0.1); } if (w.fire > 0) { if (Math.random() < dt * 7) fx.emit('fireember', w.x + (Math.random() - 0.5) * 8, w.y + 1, {z: Math.random() * (w.down ? 6 : 24), count: [1, 1]}); if (Math.random() < dt * 5) boom.fume(w.x, w.y, w.down ? 6 : 26); } continue; } const F = boom.fires.length ? boom.burning(w.x, w.y) : null; if (F && !(w.safeT > 0)) w.fire = Math.max(w.fire || 0, F.flare ? 1 : 3);
       if (w.fire > 0) as(w, () => {
         w.fire -= dt * (pl.down ? 3 : 1); const k = 1 - 0.8 * guardOn('torso', 'burn'), hot = F ? F.burn : 5; pl.vit.hp = Math.max(0, pl.vit.hp - hot * k * dt); pl.cause = 'fire';
         if (Math.random() < dt * 7) fx.emit('fireember', pl.x + (Math.random() - 0.5) * 8, pl.y + 1, {z: Math.random() * (pl.down ? 6 : 24), count: [1, 1]}); if (Math.random() < dt * 5) boom.fume(pl.x, pl.y, pl.down ? 6 : 26);
@@ -3278,20 +3300,21 @@
   /** wounds from a blast, on whoever it is. Returns how much it took */
   function blastBody(who, f, K, soak) {
     const pk = perkOf(who), dmg = K.dmg * 0.8 * f * (1 - soak * 0.65) * (pk === 'bomb' ? 0.35 : pk === 'flak' ? 0.65 : 1); who.vit.hp = Math.max(0, who.vit.hp - dmg); who.cause = 'blast';
-    const parts = HP.PARTS.slice().sort(() => Math.random() - 0.5).slice(0, 2 + (f * 3 | 0));
-    for (const p of parts) { const B = who.body[p]; B.hp = Math.max(0, B.hp - dmg * (0.45 + Math.random() * 0.4)); if (Math.random() < 0.25 + f * 0.55) cutPart(p, (0.4 + f * 1.1) * (1 - soak * 0.5), 0.12 * f); if (K.frags && Math.random() < 0.3 + 0.4 * f) splinters(p, 1); if (Math.random() < 0.3 * f) scorch(p, 0.25 + 0.4 * f); if (Math.random() < 0.3 * f) breakBone(p, 0.6); }
+    const parts = HP.PARTS.map(p => [rnd(), p, 1 + (rnd() * 1e9 | 0)]).sort((a, b) => a[0] - b[0]).slice(0, 2 + (f * 3 | 0));          // (each part with dice of its own: a step nearer or further, and the rest comes out the same)
+    for (const [, p, own] of parts) { const B = who.body[p]; rolled(own, () => { B.hp = Math.max(0, B.hp - dmg * (0.45 + rnd() * 0.4)); const cut = rnd(), shrap = rnd(), burn = rnd(), bone = rnd(); if (cut < 0.25 + f * 0.55) cutPart(p, (0.4 + f * 1.1) * (1 - soak * 0.5), 0.12 * f); if (K.frags && shrap < 0.3 + 0.4 * f) splinters(p, 1); if (burn < 0.3 * f) scorch(p, 0.25 + 0.4 * f); if (bone < 0.3 * f) breakBone(p, 0.6); }); }
     HP.concuss(who, 0.55 * f * (1 - guardOn('head', 'conc'))); return dmg;
   }
   function blastPlayer(x, y, K, P) {
     const d = Math.hypot(pl.x - x, pl.y - y), clear = open2(x, y, pl.x, pl.y), near = Math.max(0, 1 - d / (K.R * 2.6)), k = Math.pow(near, 0.75) * (clear ? 1 : 0.42), ang = Math.atan2(y - pl.y, x - pl.x);
     if (pl.down && pl.down.dead) return;
-    if (k > 0.05) { if (perkOf(pl) !== 'bomb') Snd.deafen(Math.min(1, k * 1.2), 2 + 9 * k); senses.shock(k, clear ? ang : undefined); if (clear && k > 0.2) senses.flash(0.06 + 0.2 * k, (x - camLeft()) / VW, (y - 8 - camTop()) / VH); if (k > 0.3) { gun.sup = Math.min(1, gun.sup + k); gun.flinch = 0.3; if (pl.use) cancelUse(); } }
+    if (k > 0.05) { if (pl === ME && perkOf(pl) !== 'bomb') Snd.deafen(Math.min(1, k * 1.2), 2 + 9 * k); senses.shock(k, clear ? ang : undefined); if (clear && k > 0.2) senses.flash(0.06 + 0.2 * k, (x - camLeft()) / VW, (y - 8 - camTop()) / VH); if (k > 0.3) { gun.sup = Math.min(1, gun.sup + k); gun.flinch = 0.3; if (pl.use) cancelUse(); } }
     const f = clear ? force(K, d) : 0; if (f <= 0.02 || pl.safeT > 0) return;
     const nx = d > 1 ? (pl.x - x) / d : Math.cos(pl.face), ny = d > 1 ? (pl.y - y) / d : -1, soak = soakOn('torso'); blastBody(pl, f * foeHalf(bombBy), K, soak); senses.hurt(0.4 + 0.5 * f, ang); pokeHud();
-    if (plStain >= 0) for (let q = 0; q < 2 + f * 3; q++) { const parts = ['torso', 'armL', 'armR', 'legL', 'legR', 'head'], [px, py] = partPixel(REF.surv, parts[(Math.random() * 6) | 0], pl.face); stains.woundEntity(plStain, pl.face, px, py, 0.4 + f, SIL.surv && SIL.surv[pl.face]); }
-    if (Math.random() < f * 0.8) { const q = ['armL', 'armR', 'legL', 'legR'][(Math.random() * 4) | 0]; if (Math.random() < 0.3 * f) popJoint(q); else sprainPlayer(q, 0.3 + 0.4 * f); }
+    if (plStain >= 0) { const own = 1 + (rnd() * 1e9 | 0); rolled(own, () => { for (let q = 0; q < 2 + f * 3; q++) { const parts = ['torso', 'armL', 'armR', 'legL', 'legR', 'head'], [px, py] = partPixel(REF.surv, parts[(rnd() * 6) | 0], pl.face); stains.woundEntity(plStain, pl.face, px, py, 0.4 + f, SIL.surv && SIL.surv[pl.face]); } }); }
+    if (f > 0.15) { gore.spray(pl.x, pl.y, 14, Math.atan2(ny, nx), 0.3 + 0.7 * f, 0.9); gore.mist(pl.x, pl.y, 15, 0.3 + 0.5 * f); }
+    { const own = 1 + (rnd() * 1e9 | 0); rolled(own, () => { if (rnd() < f * 0.8) { const q = ['armL', 'armR', 'legL', 'legR'][(rnd() * 4) | 0]; if (rnd() < 0.3 * f) popJoint(q); else sprainPlayer(q, 0.3 + 0.4 * f); } }); }
     if (pl.down) { prag.impulse(x, y, K.R, 300 * P * f); return; }
-    if (f > 0.13) { pl.downCd = 0; if (ragdollPlayer(pl.x - nx * 12, pl.y - ny * 12, 0.9 + 2 * f * P, (50 + 170 * f) * P)) { pl.down.quick = f < 0.55; pl.down.stay = 0.4 + 1.6 * f; pl.downCd = 3; prag.px.forEach((v, q) => { if (q < 8) { prag.px[q] -= nx * 230 * f * P / 90; prag.py[q] -= ny * 190 * f * P / 90; } }); } }
+    if (f > (NET.guess ? 0.2 : 0.13)) { pl.downCd = 0; if (ragdollPlayer(pl.x - nx * 12, pl.y - ny * 12, 0.9 + 2 * f * P, (50 + 170 * f) * P)) { pl.down.quick = f < 0.55; pl.down.stay = 0.4 + 1.6 * f; pl.downCd = 3; prag.px.forEach((v, q) => { if (q < 8) { prag.px[q] -= nx * 230 * f * P / 90; prag.py[q] -= ny * 190 * f * P / 90; } }); } }
     else { pl.vx += nx * 160; pl.vy += ny * 130; pl.stagger = 0.5; }
     if (f > 0.5) knockCold(f * (1 - soakOn('head') * 0.4));
   }
@@ -3561,7 +3584,7 @@
     const by = pl;
     return as(v, () => {
       if (pl.safeT > 0 || pl.hitGrace > 0 && !pl.down) return true;
-      const low = !!pl.down, G0 = low ? null : melee.guard(h, o.heavy), dir = Math.atan2(h.dy, h.dx), r = Math.random();
+      const low = !!pl.down, G0 = low ? null : melee.guard(h, o.heavy), dir = Math.atan2(h.dy, h.dx), r = rnd();
       const part = low ? (r < 0.5 ? 'torso' : r < 0.75 ? 'head' : 'armL') : o.chop ? (r < 0.4 ? 'head' : r < 0.75 ? 'torso' : r < 0.88 ? 'armL' : 'armR') : r < 0.13 ? 'head' : r < 0.55 ? 'torso' : r < 0.72 ? 'armL' : r < 0.88 ? 'armR' : r < 0.94 ? 'legL' : 'legR';
       const soak = soakOn(part) * (o.cut ? 1 : 0.7), k = (1 - soak) * (G0 ? G0.k : 1), z = part === 'head' ? 27 : part.startsWith('leg') ? 7 : 16, B = pl.body[part], dmg = Math.min(80, o.d * 0.5) * foeHalf(by) * k * (part === 'head' ? 1.35 : part === 'torso' ? 1 : 0.75);
       pl.hitGrace = G0 ? G0.grace : 0.16; pl.foe = by; pokeHud(); if (!G0) dentArmour(part, o.d * 0.5);
@@ -3571,28 +3594,28 @@
       pl.cause = 'blade'; pl.vit.hp = Math.max(0, pl.vit.hp - dmg); B.hp = Math.max(0, B.hp - dmg * 1.6);
       if (!low) { pl.vx = pl.vx * 0.4 + o.dx * o.push * 0.9; pl.vy = pl.vy * 0.4 + o.dy * o.push * 0.75; pl.stagger = (o.heavy ? 0.9 : 0.4) * (perkOf(pl) === 'solid' ? 0.5 : 1); }
       gun.flinch = 0.25; shake(o.heavy ? 0.4 : 0.22); senses.hurt(0.35 + dmg / 60, dir + Math.PI); gun.camKick[0] += h.dx * 5; gun.camKick[1] += h.dy * 4; Snd.play('bullethitbody', {vol: 0.7});
-      if (o.cut && Math.random() < 0.35 + k * 0.5) {
+      if (o.cut && rnd() < 0.35 + k * 0.5) {
         const f = pl.face, [px, py] = partPixel(REF.surv, part, f); if (plStain >= 0) stains.woundEntity(plStain, f, px, py, 0.4 + Math.min(0.8, dmg / 40), SIL.surv && SIL.surv[f]);
         cutPart(part, 0.25 * foeHalf(by) + dmg / 45, o.heavy ? 0.2 : 0.07); B.woundRel = B.woundRel ?? 0.5; gore.spray(pl.x, pl.y, z, dir, 0.4 + dmg / 45, 0.8); gore.mist(pl.x, pl.y, z, 0.4);
-      } else if (!o.cut && part !== 'torso' && part !== 'head') { const v = Math.random(); if (v < dmg / 150) breakBone(part, 0.4 + dmg / 80); else if (v < dmg / 150 + 0.06 + dmg / 260) popJoint(part); else if (v < 0.2 + dmg / 70) sprainPlayer(part, 0.3 + dmg / 90); }
+      } else if (!o.cut && part !== 'torso' && part !== 'head') { const v = rnd(); if (v < dmg / 150) breakBone(part, 0.4 + dmg / 80); else if (v < dmg / 150 + 0.06 + dmg / 260) popJoint(part); else if (v < 0.2 + dmg / 70) sprainPlayer(part, 0.3 + dmg / 90); }
       if (part === 'head' && !o.cut) { headKnock(Math.min(0.7, dmg / 45)); knockCold(dmg / 45 * (1 - soakOn('head') * 0.6)); } else if (part === 'head') headKnock(0.1);
-      if (!pl.down && pl.vit.hp > 0 && Math.random() < o.fell * 0.8) knockDown(o.dx, o.dy, 0.7 * o.fellP);
+      if (!pl.down && pl.vit.hp > 0 && rnd() < o.fell * 0.8) knockDown(o.dx, o.dy, 0.7 * o.fellP);
       return true;
     });
   };
   /** their swing met a raised weapon: thrown back, and for a moment theirs is off its line */
-  const bounceOff = (who, a, v, parried) => NET.role && !NET.owned(who) ? NET.may() && NET.hurt(who, 'c', [a, v, parried]) : as(who, () => { pl.vx += Math.cos(a) * v; pl.vy += Math.sin(a) * v * 0.8; pl.stagger = Math.max(pl.stagger, parried ? 0.8 : 0.3); if (parried) { melee.cancel(); melee.m.raise = 0; melee.m.L = false; gun.camKick[0] += Math.cos(a) * 8; gun.camKick[1] += Math.sin(a) * 6; shake(0.4); } });
+  const bounceOff = (who, a, v, parried) => NET.guess ? undefined : NET.role && !NET.owned(who) ? NET.may() && NET.hurt(who, 'c', [a, v, parried]) : as(who, () => { pl.vx += Math.cos(a) * v; pl.vy += Math.sin(a) * v * 0.8; pl.stagger = Math.max(pl.stagger, parried ? 0.8 : 0.3); if (parried) { melee.cancel(); melee.m.raise = 0; melee.m.L = false; gun.camKick[0] += Math.cos(a) * 8; gun.camKick[1] += Math.sin(a) * 6; shake(0.4); } });
   /** a really hard blow to the head, or a big blast close by, can put you out for a few seconds. Rare on purpose: never twice within a
    *  minute and a half, never when it already nearly killed you, and while you're out nearly everything does far less to you */
   const COLD = {cd: 90, secs: 4.5};
   function knockCold(k) {
-    if (!(k > 0.45) || pl.koCd > 0 || pl.safeT > 0 || pl.vit.hp < 12 || (pl.down && pl.down.dead) || Math.random() > Math.min(0.4, (k - 0.35) * 0.45)) return false;
-    return goCold(COLD.secs * (0.8 + Math.random() * 0.4));
+    if (!(k > 0.45) || pl.koCd > 0 || pl.safeT > 0 || pl.vit.hp < 12 || (pl.down && pl.down.dead) || rnd() > Math.min(0.4, (k - 0.35) * 0.45)) return false;
+    return goCold(COLD.secs * (0.8 + rnd() * 0.4));
   }
   function goCold(secs) {
     if (!NET.owned(pl)) return false;
     if (!pl.down) { pl.downCd = 0; if (!ragdollPlayer(pl.x - pl.ax * 10, pl.y - pl.ay * 10, 0.7)) return false; }
-    pl.down.ko = true; pl.ko = secs; pl.koCd = COLD.cd; if (gun.act) cancelGunAct(); if (ui && ui.open) ui.close(); if (menu && menu.open && pl === ME) menu.close(); Snd.deafen(1, secs + 3); senses.cold(secs); return true;
+    pl.down.ko = true; pl.ko = secs; pl.koCd = COLD.cd; if (gun.act) cancelGunAct(); if (ui && ui.open) ui.close(); if (menu && menu.open && pl === ME) menu.close(); if (pl === ME) Snd.deafen(1, secs + 3); senses.cold(secs); return true;
   }
 
   // ---------------------------------------------------------------- the fake player: stands in for another player until there is networking
@@ -3634,6 +3657,11 @@
       if (show) { const name = named ? w.name : ''; if (el.firstChild.textContent !== name) el.firstChild.textContent = name; const at = `translate(${sx.toFixed(1)}px,${(sy - (w.down ? 16 : medical(pl.inv.hand) ? 44 : 38) * VW4).toFixed(1)}px) translate(-50%,-100%)`; if (el.at !== at) el.style.transform = el.at = at;          /* (moved, not laid out anew) */ }
     }
   }
+  /** names and what people say go where the picture just drawn has them: with the kick of a gun and the shaking of a blast in it */
+  function overHeads() {
+    const dx = (camLeft() - cam.left) * VW4, dy = (camTop() - cam.top) * VW4; if (Math.abs(dx) > 0.2 || Math.abs(dy) > 0.2) for (const el of tagEls.values()) if (!el.hidden && el.at) { const m = /translate\((-?[\d.]+)px,(-?[\d.]+)px\)/.exec(el.at); if (m) el.style.transform = el.at = `translate(${(+m[1] + dx).toFixed(1)}px,${(+m[2] + dy).toFixed(1)}px) translate(-50%,-100%)`; }
+    if (talk) talk.follow();
+  }
   /** stand and look at you, follow you, or walk about. He finds his way by flooding outwards from where he wants to be */
   function driveMate(w, dt) {
     const D = w.drive, d = Math.hypot(ME.x - w.x, ME.y - w.y), busy = (ME.use && ME.use.who === w) || (menu && menu._state.who === w); let gx = 0, gy = 0, fast = false; w.goalT -= dt;
@@ -3659,7 +3687,7 @@
       on: () => pref.talk && !HOSTING && !fly && !(mm && mm.on), dark: () => lightMode !== 'day', rain: w => sky.on.some(q => /rain/.test(q.k) && q.want > 0.1) && outdoors(w.x, w.y), bombs: () => { let L = null; for (const e of items) if (e.live) (L || (L = [])).push(e); return L || EMPTY; },
       zeds: (x, y, r) => { const q = horde.count ? horde.query(x - r, y - r, x + r, y + r, zbuf) : 0; let n = 0; for (let k = 0; k < q; k++) if (horde.alive[zbuf[k]]) n++; return n; },
       sees: w => !HOSTING && !w.lugged && (w === ME || seeK(w.x, w.y) > 0) && !(boom.hidden(w.x, w.y - 6) || boom.blind > 0.4) && Math.abs(w.x - cam.x) < VW / 2 + 30 && Math.abs(w.y - cam.y) < VH / 2 + 50,
-      place: w => { const el = tagEls.get(w); return [(w.x - camLeft()) * VW4 - UX, (w.y - camTop()) * VW4 - UY - (w.down ? 18 : (el && !el.hidden ? (medical(pl.inv.hand) ? 51 : 45) : 38)) * VW4]; },
+      view: () => [-UX, -UY, 1920 + UX, 1080 + UY], place: w => [((w === pl ? Math.round(w.x * 4) / 4 : w.x) - cam.left) * VW4 - UX, (w.y + (w.limpY || 0) - cam.top) * VW4 - UY - (w.down ? 18 : rival(w) ? 40 : medical(pl.inv.hand) && w !== ME ? 52 : 46) * VW4],          // (always as high over the head, whatever he does and wherever you look)
       loaded: (it, G) => it.tubes ? it.tubes.filter(Boolean).length : (it.mag ? it.mag.rounds : 0) + (it.rounds || 0) + (it.chamber ? 1 : 0), stamina: () => stateOf(ME).melee.m.st / melee.ST.max,
       spare: (w, it, G) => { let n = 0; if (G.mag && !it.tubes) for (const m of w.inv.mags(G.mag)) n += m.it.rounds; for (const q of w.inv.all()) if (q !== it && (it.tubes ? window.Inv.def(q).shell : q.key === G.ammo)) n += it.tubes ? 1 : q.n; return n; }});
   }
@@ -3895,7 +3923,7 @@
     if (phase === 'cancel') { hb.cancelAgent(uid); return; }
     if (phase === 'bite') { let w = null, bd = 34; for (const q of folk) if (q.down && !q.lugged) { const d = Math.hypot(q.x - x, q.y - y); if (d < bd) { bd = d; w = q; } } if (w) { const seed = 1 + (Math.random() * 1e9 | 0); if (NET.role) NET.tell('zb', uid, w.nid, seed); as(w, () => eatPlayer(i, seed)); } return; }
     if (phase === 'wind') return;
-    const a = own ? Math.atan2(horde.atkY[i], horde.atkX[i]) : ang, mine = {agents: own}, hits = (k, h) => h.ent ? !NET.owned(h.ent) ? false : NET.by(h.ent, () => as(h.ent, () => { const q = zombieHitsPlayer(k, h); if (q && k === 'swipe' && isMad(uid) && NET.owned(pl)) sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05); return q; })) : zombieHitsZombie(k, h, uid);
+    const a = own ? Math.atan2(horde.atkY[i], horde.atkX[i]) : ang, mine = {agents: own}, hits = (k, h) => h.ent ? !NET.owned(h.ent) ? NET.clawed(h.ent, uid, k, h) : NET.by(h.ent, () => as(h.ent, () => { const q = zombieHitsPlayer(k, h); if (q && k === 'swipe' && isMad(uid) && NET.owned(pl)) sporeIn(LIMBS[(Math.random() * 4) | 0], 0.05); return q; })) : zombieHitsZombie(k, h, uid);
     if (kind === 1) {
       Snd.play('clawmiss', {x, y, vol: 0.9});
       slashes.push({kind: 'claw', x, y, a, t: 0, life: 0.2, flip: horde.face[i] === 1 ? -1 : 1});
@@ -3916,7 +3944,7 @@
   }
   /** knocked off your feet: a short ragdoll, then you scramble up. Not again for a few seconds */
   function knockDown(dx, dy, power) {
-    if (pl.down || pl.downCd > 0 || pl.vit.hp <= 0) return false; if (perkOf(pl) === 'wall') { pl.stagger = Math.max(pl.stagger, 0.25); return false; } if (perkOf(pl) === 'steady' && Math.random() < 0.6) { pl.stagger = Math.max(pl.stagger, 0.4); return false; }
+    if (pl.down || pl.downCd > 0 || pl.vit.hp <= 0) return false; if (perkOf(pl) === 'wall') { pl.stagger = Math.max(pl.stagger, 0.25); return false; } if (perkOf(pl) === 'steady' && rnd() < 0.6) { pl.stagger = Math.max(pl.stagger, 0.4); return false; }
     if (!ragdollPlayer(pl.x - dx * 10, pl.y - dy * 10, power)) return false;
     pl.down.quick = true; pl.downCd = 7;
     return true;
@@ -3953,7 +3981,7 @@
   /** 0..0.8: how much the armour over that part takes. Arms are only half covered by a vest */
   const pieceAt = part => pl.inv.wear[part === 'head' ? 'head' : part.startsWith('leg') ? 'legs' : 'torso'], soakOn = part => Math.min(0.8, armourOn(part) * 0.055) * (part.startsWith('arm') ? 0.5 : 1);
   /** makeshift armour gives a bit with every blow: k is what the blow was worth */
-  function dentArmour(part, k) { const p = pieceAt(part); if (!CF.isWorn(p) || pl.brain) return; if (CF.wear(p, k)) { pl.inv.ver++; Snd.play('clankbig', {vol: 0.6, rate: 0.9}); remark('broken'); } }
+  function dentArmour(part, k) { const p = pieceAt(part); if (!CF.isWorn(p) || pl.brain || NET.guess) return; if (CF.wear(p, k)) { pl.inv.ver++; Snd.play('clankbig', {vol: 0.6, rate: 0.9}); remark('broken'); } }
   const armourOn = part => { const p = pieceAt(part); return (p ? (window.Inv.def(p).armour || 0) * CF.soak(p) : 0) + (part === 'head' && pl.inv.wear.face ? window.Inv.def(pl.inv.wear.face).armour || 0 : 0); };
   /** a zombie's blow lands on you. Returns false if it doesn't count (you were hit a blink ago) */
   function zombieHitsPlayer(kind, h) {
@@ -4011,20 +4039,20 @@
   /** a cut that bleeds; deep enough on an arm or a leg, and unlucky, it gets the artery */
   function cutPart(part, amount, artery = 0) {
     const B = pl.body[part]; HP.cut(B, amount * (1 - guardOn(part, 'bleed')));
-    if (artery && LIMBS.includes(part) && !B.art && Math.random() < artery * (1 - guardOn(part, 'artery'))) { B.art = 0.6 + Math.random() * 0.4; bodySnd('gore', 0.9, 1.15); gore.spray(pl.x, pl.y, part.startsWith('leg') ? 7 : 15, Math.random() * 6.283, 1.5, 0.9); pokeHud(); return true; } return false;
+    if (artery && LIMBS.includes(part) && !B.art && rnd() < artery * (1 - guardOn(part, 'artery'))) { B.art = 0.6 + rnd() * 0.4; bodySnd('gore', 0.9, 1.15); gore.spray(pl.x, pl.y, part.startsWith('leg') ? 7 : 15, Math.random() * 6.283, 1.5, 0.9); pokeHud(); return true; } return false;
   }
   /** a sound his body makes: whoever is near hears it too */
   function bodySnd(key, vol, rate = 1) { Snd.play(key, {vol, rate}); if (NET.role) NET.did('bs', [key, vol, rate]); }
   function breakBone(part, k) {
-    if (!LIMBS.includes(part) || pl.body[part].frac > 0.7 || Math.random() < guardOn(part, 'frac')) return false; const B = pl.body[part];
+    if (!LIMBS.includes(part) || pl.body[part].frac > 0.7 || rnd() < guardOn(part, 'frac')) return false; const B = pl.body[part];
     B.frac = Math.min(1, Math.max(B.frac, 0.5) + 0.4 * k); B.splinted = false; bodySnd('bonebreak', 1); senses.hurt(0.5, Math.random() * 6.283); shake(0.2); pokeHud(); return true;
   }
   function popJoint(part) {
-    if (!LIMBS.includes(part) || pl.body[part].disl || Math.random() < guardOn(part, 'joint')) return false; const B = pl.body[part];
+    if (!LIMBS.includes(part) || pl.body[part].disl || rnd() < guardOn(part, 'joint')) return false; const B = pl.body[part];
     B.disl = 1; B.strapped = false; bodySnd('bonebreak', 0.75, 1.35); pokeHud(); return true;
   }
-  function splinters(part, n = 1) { if (Math.random() < guardOn(part, 'shrap')) return false; const B = pl.body[part]; B.shrap = Math.min(3, B.shrap + n); B.bandaged = false; B.open = Math.max(B.open, 0.35); pokeHud(); return true; }
-  function scorch(part, k) { k *= 1 - guardOn(part, 'burn'); if (k < 0.02) return; HP.burnt(pl.body[part], k); if (plStain >= 0 && Math.random() < 0.6) { const [px, py] = partPixel(REF.surv, part, pl.face); stains.splatEntity(plStain, pl.face, px, py, 'scorch', 0.4 + k, SIL.surv && SIL.surv[pl.face]); } }
+  function splinters(part, n = 1) { if (rnd() < guardOn(part, 'shrap')) return false; const B = pl.body[part]; B.shrap = Math.min(3, B.shrap + n); B.bandaged = false; B.open = Math.max(B.open, 0.35); pokeHud(); return true; }
+  function scorch(part, k) { k *= 1 - guardOn(part, 'burn'); if (k < 0.02) return; HP.burnt(pl.body[part], k); if (plStain >= 0 && rnd() < 0.6) { const [px, py] = partPixel(REF.surv, part, pl.face); stains.splatEntity(plStain, pl.face, px, py, 'scorch', 0.4 + k, SIL.surv && SIL.surv[pl.face]); } }
   function sporeIn(part, k) { if (perkOf(pl) === 'sealed') return; const F = faceOf(pl); k *= (1 - guardOn(part, 'spore')) * (1 - (F && F.keeps && F.keeps.spore || 0));         // (it gets in through your mouth, wherever it shows)
     if (k > 0) HP.spores(pl, part, k); }
   /** blood and mud on the skin: harmless, until there's a wound */
@@ -4038,18 +4066,28 @@
     if (B.head.inf > 0.6 && !dead) { pl.spared = 0; if (!pl.down && (pl.faintT = (pl.faintT || 0) - dt) <= 0) { pl.faintT = 5; goCold(9 + 12 * B.head.inf); } }                     // the fever has your head: out cold, and it doesn't stop there
   }
   function sprainPlayer(part, sev) {
-    if (Math.random() < guardOn(part, 'joint') || !HP.sprain(pl, part, sev)) return false;
+    if (rnd() < guardOn(part, 'joint') || !HP.sprain(pl, part, sev)) return false;
     bodySnd('sprain', 1); pokeHud();
     return true;
   }
   /** a blow to the head: your ears ring, your sight goes, and for a while you can't trust either */
   function headKnock(k) {
     k *= 1 - guardOn('head', 'conc'); if (!(k > 0.02)) return; HP.concuss(pl, k); pokeHud();
-    if (k > 0.12) { Snd.play('earring', {vol: Math.min(1, 0.4 + k)}); senses.blink(0.5 + k * 0.6); }
+    if (k > 0.12 && pl === ME) { Snd.play('earring', {vol: Math.min(1, 0.4 + k)}); senses.blink(0.5 + k * 0.6); }
   }
 
   // ---- streaks in the air (the swing you see), on the pixel grid
   function updateSlashes(dt) { for (let k = slashes.length - 1; k >= 0; k--) if ((slashes[k].t += dt) > slashes[k].life) slashes.splice(k, 1); }
+  /** where the server has you just now (Settings, Video): a faint shape of you, only while that isn't where you are. It trails after you by as much as your line is slow */
+  let spotA = 0, spotCv = null;
+  function drawSpot(g, camX, camY) {
+    const s = NET.spot(), d = s ? Math.hypot(s[0] - ME.x, s[1] - ME.y) : 0; spotA += (Math.max(0, Math.min(1, (d - 4) / 14)) - spotA) * 0.14; if (!s || spotA < 0.04) return;
+    const x = Math.round(s[0] - camX), y = Math.round(s[1] - camY); g.save(); g.globalAlpha = 0.34 * spotA; g.fillStyle = '#cfe6ff'; for (const [dx, dy, w] of [[-3, -2, 7], [-3, 3, 7], [-5, -1, 2], [4, -1, 2], [-5, 2, 2], [4, 2, 2], [-6, 0, 1], [6, 0, 1], [-6, 1, 1], [6, 1, 1]]) g.fillRect(x + dx, y + dy, w, 1);          // (a ring where the feet are)
+    if (!ME.down) as(ME, () => {
+      if (!plSheet) return; if (!spotCv) { spotCv = document.createElement('canvas'); spotCv.width = S.w; spotCv.height = S.h; } const c = spotCv.getContext('2d'), q = S.seq[pl.anim]; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, S.w, S.h); c.drawImage(plSheet, (q[0] + pl.frame) * S.w, pl.face * S.h, S.w, S.h, 0, 0, S.w, S.h); c.globalCompositeOperation = 'source-in'; c.fillStyle = '#cfe6ff'; c.fillRect(0, 0, S.w, S.h);
+      g.globalAlpha = 0.15 * spotA; g.drawImage(spotCv, x - S.w / 2, y - S.foot);
+    }); g.restore();
+  }
   /** round you, only while they matter: weapon stamina under your feet; a block as a thick arc as wide as the stamina left
    *  (red and blinking = about to break); the parry as an arc in front of you (bright and
    *  shrinking = it's up, broken grey = missed it, filling = coming back, a flash = ready); a heavy winding up, further out */
@@ -4286,12 +4324,12 @@
       fx.emit('impactpop', qx, qy, {z: 15}); fx.emit('chips', qx, qy, {z: 15, dir: Math.atan2(-dy, -dx), count: [2, 4]}); shake(0.12); gun.camKick[0] += dx * 3; gun.camKick[1] += dy * 2;
       return 'stop';
     }
-    const r = Math.random(), part = r < 0.14 ? 'head' : r < 0.62 ? 'torso' : r < 0.8 ? (Math.random() < 0.5 ? 'armL' : 'armR') : (Math.random() < 0.5 ? 'legL' : 'legR');
+    const r = rnd(), part = r < 0.14 ? 'head' : r < 0.62 ? 'torso' : r < 0.8 ? (rnd() < 0.5 ? 'armL' : 'armR') : (rnd() < 0.5 ? 'legL' : 'legR');
     const slot = part === 'head' ? 'head' : part.startsWith('leg') ? 'legs' : 'torso', piece = pl.inv.wear[slot];
     dentArmour(part, dmg * 0.7); const ar = (piece ? (window.Inv.def(piece).armour || 0) * CF.soak(piece) : 0) * (part.startsWith('arm') ? 0.5 : 1), G = bullets.gun[b], low = !!pl.down;
     pl.foe = bullets.by[b] || pl.foe; if (pl.safeT > 0) return 'stop';
     const hx = pl.x - dx * 4, hy = pl.y - dy * 4, z = part === 'head' ? 27 : part === 'torso' ? 17 : part.startsWith('arm') ? 16 : 7;
-    const stopped = ar > 0 && !low && Math.random() < armourStops(ar, dmg); dmg *= foeHalf(bullets.by[b]);          // (what gets through armour stays what it is)
+    const stopped = ar > 0 && !low && rnd() < armourStops(ar, dmg); dmg *= foeHalf(bullets.by[b]);          // (what gets through armour stays what it is)
     if (stopped) {
       Snd.play('bullethitmetal', {x: hx, y: hy, vol: 1, rate: 0.85 + Math.random() * 0.25});
       fx.emit('impactpop', hx, hy, {z}); fx.emit('bsparks', hx, hy, {z, dir: Math.atan2(-dy, -dx)});
@@ -4303,7 +4341,7 @@
     if (ar > 0) Snd.play('bullethitmetal', {x: hx, y: hy, vol: 0.45, rate: 0.8});        // straight through the armour
     woundPlayer(part, Math.min(2, dmg / 45), Math.min(80, dmg * 0.3 * (G && G.kind === 'sniper' ? 1.5 : G && G.pellets ? 0.65 : 1) * (part === 'head' ? 2.1 : part === 'torso' ? 1 : 0.65) * (1 - ar * 0.012) * (low ? 1.6 : 1)));
     gun.flinch = 0.25; if (low) { if (bullets.by[b]) pl.spared = 0; return 'stop'; } { const v = Math.min(70, dmg * 0.9) * Math.max(0, 1 - Math.hypot(pl.vx, pl.vy) / 190); pl.vx += dx * v; pl.vy += dy * v; }
-    if (pl.vit.hp > 0 && (part.startsWith('leg') ? Math.random() < 0.5 : dmg > 60 && Math.random() < 0.5)) knockDown(dx, dy, 0.8);
+    if (pl.vit.hp > 0 && (part.startsWith('leg') ? rnd() < 0.5 : dmg > 60 && rnd() < 0.5)) knockDown(dx, dy, 0.8);
     return 'stop';
   }
   /** test: someone off screen shoots three rounds straight at you */
@@ -4853,7 +4891,7 @@
     const old = inv.hand, OG = old && gunOf(old);
     if (OG) {
       for (const c of inv.containers()) c.slots.forEach((it, i) => {
-        if (it && (I.magIs(it, OG.mag) || it.key === OG.speedloader || ((!G || OG.cal !== G.cal) && it.key === OG.ammo))) c.slots[i] = null;
+        if (it && (I.magIs(it, OG.mag, true) || it.key === OG.speedloader || ((!G || OG.cal !== G.cal) && it.key === OG.ammo))) c.slots[i] = null;
       });
       inv.hand = null;
     } else if (meleeOf(old)) inv.hand = null;
@@ -5259,7 +5297,7 @@
     const FX = PX === 1 && optic && optic.webgl && window.Optics.WHOLE[optic.want] ? 1 : pxScale, RP = useGLnow() ? FX : 1;
     const prx = Math.round(pl.x * RP) / RP, pry = Math.round(pl.y * RP) / RP;
     const left = prx + Math.round((cam.x - VW / 2 - pl.x + gun.camKick[0] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 6) * FX) / FX;
-    const top = pry + Math.round((cam.y - VH / 2 - pl.y + gun.camKick[1] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 5) * FX) / FX;
+    cam.left = left; const top = cam.top = pry + Math.round((cam.y - VH / 2 - pl.y + gun.camKick[1] * (0.25 + 0.75 * feel.shake) + (Math.random() * 2 - 1) * s2 * 5) * FX) / FX;
     plDraw.x = prx; plDraw.y = pry + pl.limpY;
     const seen = !(pl.safeT > 0 && Math.floor(pl.safeT * 11) % 3 === 0);     // just respawned: blinking, nothing can touch you yet
     const ox = Math.floor(left), oy = Math.floor(top), camX = ox - 1, camY = oy - 1; camSeen[0] = camX; camSeen[1] = camY;
@@ -5595,6 +5633,7 @@
         }
       }
     }
+    if (NET.wantSpot) drawSpot(tg, camX, camY);
     boom.draw(tg, camX, camY, CW, CH);               // (smoke hides the torches too)
     fx.draw(tg, camX, camY, 'high', topSep && lit ? true : undefined);   // in the dark only fire and sparks glow on top
     if (hideOn) { drawShots(tg, camX, camY); maskTop(tctx, camX, camY, !wholeNow()); if (!wholeNow() && sky.on.length && skyG) maskTop(skyG, camX, camY, false); }          // (what flies and burns where you can't see it doesn't show either)
@@ -5902,13 +5941,13 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     if (!EXE && window.claude && window.claude.use) window.claude.use('desktop').then(async d => { desk = d; if (!d || !d.window) return; try { await d.app.dock.setIcon(appIcon()); } catch (e) { /* keeps the plain one */ } try { await d.window.setOptions({width: 1456, height: 860, minWidth: 640, minHeight: 400, backgroundColor: '#000000'}); } catch (e) { /* keeps its size */ } }).catch(() => {});
   }
   // ---------------------------------------------------------------- the menu: what's on its pages (mainmenu.js draws it)
-  let benchOn = false, loopN = 0, gfxWas = '', mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, sight: false, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', hair: 'none', paint: 'none', scar: 'none', talk: true, typing: 'tick', pitch: 'mid', font: 'block', ink: 'white', hat: 'none', specs: 'none', ears: 'none', neck: 'none', arms: 'none', mix: {}, shake: 1, effects: 1, parts: 1, marks: true, hints: true, fps: true, ping: true, full: true, cap: 0, gfx: 'auto', lvl: -1};
+  let benchOn = false, loopN = 0, gfxWas = '', mm = null, frames2 = 0, letGo = () => {}; const PREF = 'tikiGame', pref = {place: 'city', size: 'small', time: 'day', sky: 'clear', zombies: 0, foes: 0, seed: '', decor: 100, sight: false, foeSkill: 'normal', name: '', where: '', skin: 'grey', eyes: 'none', brows: 'none', paint: 'none', scar: 'none', talk: true, typing: 'tick', pitch: 'mid', font: 'block', ink: 'white', hat: 'none', specs: 'none', ears: 'none', neck: 'none', arms: 'none', mix: {}, shake: 1, effects: 1, parts: 1, marks: true, hints: true, fps: true, ping: true, spot: false, full: true, cap: 0, gfx: 'auto', lvl: -1};
   let playedBefore = false; try { playedBefore = !!localStorage.getItem(PREF); } catch (e) { /* storage may be off */ }
   try { const q = JSON.parse(localStorage.getItem(PREF) || '{}'); for (const k in pref) if (typeof q[k] === typeof pref[k]) pref[k] = q[k]; } catch (e) { /* storage may be off */ }
   if (Array.isArray(pref.mix)) pref.mix = {}; for (const [k] of window.Snd && Snd.KINDS || []) if (typeof pref.mix[k] === 'number') Snd.setKind(k, pref.mix[k]);
   const savePref = () => { try { localStorage.setItem(PREF, JSON.stringify(pref)); } catch (e) { /* storage may be off */ } };
   const menuLooks = new Map(); function setLook(o) { Object.assign(pref, o); savePref(); ME.look = window.Looks ? window.Looks.fair(pref) : null; ME.inv.ver++; }
-  function usePrefs() { if (pref.gfx !== 'auto') { setEco(pref.gfx === 'low' || pref.gfx === 'min'); least = pref.gfx === 'min'; } else if (gfxWas !== 'auto') { if (gfxWas || pref.lvl < 0) pref.lvl = (navigator.hardwareConcurrency || 4) <= 2 ? 2 : (navigator.deviceMemory || 8) <= 4 ? 1 : 0; setEco(pref.lvl > 0); least = pref.lvl > 1; ecoT = 0; }          /* (automatic: what this computer needed last time; at first a guess by its cores and memory) */ gfxWas = pref.gfx; feel.shake = pref.shake; feel.fx = pref.effects; fx.much = gore.much = pref.parts; if (senses) senses.much = pref.effects; if (sky.want) sky.want(pref.parts, pref.effects); feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
+  function usePrefs() { if (pref.gfx !== 'auto') { setEco(pref.gfx === 'low' || pref.gfx === 'min'); least = pref.gfx === 'min'; } else if (gfxWas !== 'auto') { if (gfxWas || pref.lvl < 0) pref.lvl = (navigator.hardwareConcurrency || 4) <= 2 ? 2 : (navigator.deviceMemory || 8) <= 4 ? 1 : 0; setEco(pref.lvl > 0); least = pref.lvl > 1; ecoT = 0; }          /* (automatic: what this computer needed last time; at first a guess by its cores and memory) */ gfxWas = pref.gfx; feel.shake = pref.shake; feel.fx = pref.effects; fx.much = gore.much = pref.parts; if (senses) senses.much = pref.effects; if (sky.want) sky.want(pref.parts, pref.effects); feel.marks = pref.marks; feel.hints = pref.hints; feel.fps = pref.fps; feel.ping = pref.ping; NET.wantSpot = !!pref.spot; screenEl.classList.toggle('nohints', !feel.hints); if (brains) brains.level = Math.max(0, ['easy', 'normal', 'hard'].indexOf(pref.foeSkill)); }
   /** a new game as it's set on the Play page: its place, you as you start out, then whoever else is to be there */
   function newGame() {
     const run = t => con.run(t); setFly(false); if (ui.open) ui.close(); if (pl !== ME) return; decorAmount = pref.decor; if (pref.place === 'arena') run('map arena'); else run(`map ${pref.place} ${pref.size}` + (/^\d+$/.test(pref.seed) ? ' ' + pref.seed : '')); run('clear'); run('light ' + pref.time); run('sight ' + (pref.sight ? 'on' : 'off')); run(pref.sky === 'clear' ? 'weather clear' : 'weather ' + pref.sky + ' 80');
@@ -5961,13 +6000,18 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       skins: window.Looks ? window.Looks.SKINS : [], parts: window.Looks ? window.Looks.PARTS : [], news: window.CHANGES ? since => { const L = window.CHANGES; return since ? L.filter(q => q.v > since) : L; } : null, newsDue: () => { const L = window.CHANGES; if (!L || !L.length) return 0; let had = 0; try { had = +(localStorage.getItem('tikiSeen') || 0); if (!had && playedBefore) had = L[0].v - 1; localStorage.setItem('tikiSeen', L[0].v); } catch (e) { return 0; } return had && had < L[0].v ? had : 0; },          /* (somebody new isn't told what used to be different) */
       wornParts: window.Looks ? window.Looks.WORN : [], talk: window.Talk ? () => [{t: 'Speech', ...set('talk'), of: ONOFF}, {t: 'Typing sound', get: () => pref.typing, set: v => { pref.typing = v; savePref(); }, of: window.Speech.SOUNDS, say: 'sound'}, {t: 'Voice pitch', get: () => pref.pitch, set: v => { pref.pitch = v; savePref(); }, of: window.Speech.PITCHES, say: 'pitch'}, {t: 'Letters', get: () => pref.font, set: v => { pref.font = v; savePref(); }, of: window.Speech.FONTS, say: 'font'}, {t: 'Text colour', get: () => pref.ink, set: v => { pref.ink = v; savePref(); }, of: window.Speech.COLOURS, say: 'colour'}] : null, sample: (text, over, mood, o) => talk && talk.sample(text, {...window.Speech.style(myStyle()), ...over}, mood, UK * (window.devicePixelRatio || 1), o), family: k => window.Speech.family(k), ink: k => window.Speech.COLOURS.find(q => q[0] === k)[2], look: () => window.Looks.fair(pref), setLook,
       /** what a choice looks like on you: part k as v, everything else as it is. 20 x 20 of your head or of your body, or 15 x 15 of your face */
-      portrait(c, k, v) { const q = stillOf({...pref, [k]: v}); if (!q) return false; const n = /^(eyes|brows|hair|scar|paint|specs)$/.test(k) ? 15 : 20, [x, y] = n === 15 ? [8, 6] : k === 'arms' ? [6, 16] : k === 'neck' ? [6, 13] : k === 'hat' ? [6, 0] : [6, 2]; c.width = c.height = n; c.getContext('2d').drawImage(q, x, y, n, n, 0, 0, n, n); return true; },
+      portrait(c, k, v) { const q = stillOf({...pref, [k]: v}); if (!q) return false; const n = /^(eyes|brows|scar|paint|specs)$/.test(k) ? 15 : 20, [x, y] = n === 15 ? [8, 6] : k === 'arms' ? [6, 16] : k === 'neck' ? [6, 13] : k === 'hat' ? [6, 0] : [6, 2]; c.width = c.height = n; c.getContext('2d').drawImage(q, x, y, n, n, 0, 0, n, n); return true; },
+      /** a small picture of somebody dressed like that: the upper part of him */
+      figure(c, look) { const q = stillOf({...pref, ...look}); if (!q) return false; c.width = 24; c.height = 34; c.getContext('2d').drawImage(q, 4, 1, 24, 34, 0, 0, 24, 34); return true; },
+      /** outfits: everything about how you look, in places of its own. dice: something at random */
+      outfits: window.Looks ? {N: 10, list: () => { let L = []; try { L = JSON.parse(localStorage.getItem('tikiOutfits') || '[]'); } catch (e) { /* storage may be off */ } return Array.from({length: 10}, (_, i) => { const q = Array.isArray(L) && L[i]; return q && q.q ? {n: String(q.n || '').slice(0, 14), q: window.Looks.fair(q.q)} : null; }); },
+        put(i, o) { const L = this.list(); L[i] = o; try { localStorage.setItem('tikiOutfits', JSON.stringify(L)); } catch (e) { /* storage may be off */ } }, now: () => window.Looks.fair(pref), wear: q => setLook(window.Looks.fair(q)), dice: () => window.Looks.dice(Math.random)} : null,
       drawLook(g, dir, t, bare, over) { const inv = bare ? {wear: {}} : ME.inv, as = over ? {...pref, ...over} : pref, k = wearKey(inv, window.Looks && window.Looks.fair(as)); let L = menuLooks.get(k); if (!L) { L = composeLook(inv, as); if (L) { menuLooks.set(k, L); if (menuLooks.size > 4) menuLooks.delete(menuLooks.keys().next().value); } } g.clearRect(0, 0, 40, 50); if (!L) return; const q = S.seq[Math.floor(t / 4) % 2 ? 'walk' : 'idle'], f = Math.floor(t * (q[1] > 4 ? 9 : 2.2)) % q[1]; g.fillStyle = 'rgba(0,0,0,.3)'; g.fillRect(12, 41, 16, 3); g.fillRect(14, 40, 12, 5); g.drawImage(L.c, (q[0] + f) * S.w, dir * S.h, S.w, S.h, 4, 5, S.w, S.h); },
       tabs: {
         game: () => [{t: 'Enemy survivors', ...set('foeSkill'), of: [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]}, {t: 'Hit marks', ...set('marks'), of: ONOFF}, {t: 'Keys along the bottom', ...set('hints'), of: ONOFF}],
         video: () => [{t: 'Display', get: full, set: v => { if (EXE) { exeFull = pref.full = v; savePref(); EXE.full(v); setTimeout(() => { if (mm.on && mm.page === 'video') EXE.info().then(i => { exeV = i || exeV; mm.go('video'); }); }, 350); } else try { if (v) screenEl.parentElement.requestFullscreen().catch(() => {}); else document.exitFullscreen(); } catch (e) { /* not allowed here */ } }, of: [[true, 'Fullscreen'], [false, 'Window']]},
           ...(EXE && EXE.size && !exeFull && exeV && exeV.size ? [{t: 'Window size', get: () => exeV.size.join(' x '), set: v => { const s = v.split(' x ').map(Number); exeV.size = s; EXE.size(...s); }, of: winSizes()}] : []),
-        ...(glr ? [EXE && EXE.graphics && exeV && exeV.way !== undefined ? {t: 'Drawn by', get: () => renderer === 'canvas' ? 'canvas' : exeV.way, set: v => { renderer = v === 'canvas' ? v : 'webgl'; if (v !== 'canvas' && v !== exeV.way) { exeV.way = v; exeV.wayBad = ''; EXE.graphics(v); } syncToggles(); }, of: [['', exeV.wayNow ? 'Direct3D, after a restart' : 'Direct3D 11'], ['vulkan', exeV.wayNow ? 'Vulkan' : exeV.wayBad ? 'Vulkan (did not work)' : 'Vulkan, after a restart'], ['canvas', 'Processor']]} : {t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Graphics', ...set('gfx'), of: [['auto', 'Automatic'], ['full', 'Full'], ['low', 'Light'], ['min', 'Lightest']]}, {t: 'Fps limit', ...set('cap'), of: [[0, 'Off'], ...[30, 45, 60, 75, 90, 120, 144, 165, 240].map(n => [n, String(n)])]}, {t: 'Screen effects', ...set('effects'), of: [[1, 'Full'], [0.5, 'Less'], [0, 'Off']]}, {t: 'Particles', ...set('parts'), of: [[1, 'Full'], [0.4, 'Less'], [0, 'Off']]}, {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}],
+        ...(glr ? [EXE && EXE.graphics && exeV && exeV.way !== undefined ? {t: 'Drawn by', get: () => renderer === 'canvas' ? 'canvas' : exeV.way, set: v => { renderer = v === 'canvas' ? v : 'webgl'; if (v !== 'canvas' && v !== exeV.way) { exeV.way = v; exeV.wayBad = ''; EXE.graphics(v); } syncToggles(); }, of: [['', exeV.wayNow ? 'Direct3D, after a restart' : 'Direct3D 11'], ['vulkan', exeV.wayNow ? 'Vulkan' : exeV.wayBad ? 'Vulkan (did not work)' : 'Vulkan, after a restart'], ['canvas', 'Processor']]} : {t: 'Drawn by', get: () => renderer, set: v => { renderer = v; syncToggles(); }, of: [['webgl', 'Graphics card'], ['canvas', 'Processor']]}, {t: 'Sprite detail', get: () => glMode, set: setDetail, of: [['auto', 'Automatic'], ['full', 'Full'], ['half', 'Half']]}] : []), {t: 'Graphics', ...set('gfx'), of: [['auto', 'Automatic'], ['full', 'Full'], ['low', 'Light'], ['min', 'Lightest']]}, {t: 'Fps limit', ...set('cap'), of: [[0, 'Off'], ...[30, 45, 60, 75, 90, 120, 144, 165, 240].map(n => [n, String(n)])]}, {t: 'Screen effects', ...set('effects'), of: [[1, 'Full'], [0.5, 'Less'], [0, 'Off']]}, {t: 'Particles', ...set('parts'), of: [[1, 'Full'], [0.4, 'Less'], [0, 'Off']]}, {t: 'Screen shake', ...set('shake'), of: [[1, 'Full'], [0.5, 'Half'], [0, 'Off']]}, {t: 'Fps in the corner', ...set('fps'), of: ONOFF}, {t: 'Ping in the corner', ...set('ping'), of: ONOFF}, {t: 'Where the server sees you', ...set('spot'), of: ONOFF}],
         sound: () => [{t: 'Sound', get: () => !sndUserMuted, set: v => { if (v === sndUserMuted) $('soundBtn').click(); }, of: ONOFF}, {t: 'Volume', get: () => SND.level, set: v => { Snd.unlock(); setVolume(v); if (sndUserMuted && v > 0) $('soundBtn').click(); }, bar: [0, 100, 5], try: v => Snd.play('uitick', {vol: 0.7 * louder(v, SND.level)})},
           ...(Snd.KINDS || []).map(([k, t, key, o]) => k === 'voice' && voice ? {t, id: 'voice:vol', get: () => voice.set.vol, set: v => { Snd.unlock(); voice.change('vol', v); }, bar: [0, voice.MOST, 10]} : ({t, get: () => Snd.kind(k), set: v => { Snd.unlock(); Snd.setKind(k, v); pref.mix[k] = Snd.kind(k); savePref(); }, bar: [0, 100, 5], try: key ? v => Snd.play(key, {merge: 0.12, ...o, vol: (o && o.vol || 0.8) * louder(v, Snd.kind(k))}) : null}))],
       }, music: window.Music || null, intro: window.Title && window.Title.intro ? window.Title.intro : null,
@@ -6051,7 +6095,12 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     /** the wounds one already had when it came into view */
     scarred(i, L) { const slot = zombieStain(i); if (slot < 0) return; for (const [dx, dy, p, part] of L) { const v = M.dirOf(dx, dy), [px, py] = partPixel(REF.zomb, part || 'torso', v); stains.woundEntity(slot, v, px, py, p, SIL.zomb && SIL.zomb[v]); } },
     viewW: () => VW, solidAt: (tx, ty) => !!at(tx, ty), openTo: (a, b, c, d) => open2(a, b, c, d), litAt: (x, y) => litAt(x, y, true), lampPos: k => { const e = MAP.decor && MAP.decor[k]; return e ? [e.x, e.y] : null; }, byWork: id => works.byId(id), sheetOf, tableSays, mapsOut, mapsIn, decorDown: (k, how) => decorDown(k, how), decorHurt: (k, d) => { const e = MAP.decor && MAP.decor[k]; if (e) hurtDecor(e, d); }, lampDown: (k, quiet) => lampDown(k, quiet), lampAimed: (x, y) => as(ME, () => lampAimed(x, y)), lampAtOf, lampLit, get lampOut() { return lampOut; }, get ambient() { return ambient; }, decorNear, lookOf: (inv, look) => composeLook(inv, look), seeing: () => sightOn ? 1 : 0, friendly: () => friendK, radioHeld: inv => radioHeld(inv), radioIn: inv => radioIn(inv), tidy: s => window.Chat.tidy(s), moodOf: s => window.Speech.moodOf(s), reachOf: m => farOf(m), styled: s => window.Speech.pack(window.Speech.style(s)), spoken: (w, t, m) => spoken(w, t, m), chatIn: (w, t, k, s) => chatIn(w, t, k, s), talked: (w, q) => { if (talk) talk.got(w, q); }, seenAt: (x, y) => seeK(x, y), zedRules: () => [horde.active, horde.attacks, horde.behaviours, horde.avoidance, horde.sprinters, horde.lively, horde.separation, opts.ragdolls].map(v => v ? 1 : 0), slamLooks(i, nx, ny, into) { horde.slams.push([horde.uid[i], into, nx, ny, 'shove']); settleSlams(true); },
-    paint: paintOn, cleanSkin, leaveBody, bodySnd: ([k, vol, rate]) => Snd.play(k, {vol, rate}),
+    paint: paintOn, cleanSkin, leaveBody, dice: rolled, diceOf,
+    /** how somebody is, all of it, and back to that: what a hit shown before it was certain did to the numbers is forgotten, only what it looks like stays (sync.js) */
+    bodyKeep(w) { const q = {vit: {...w.vit}, body: {}, at: {}}; for (const p in w.body) q.body[p] = {...w.body[p]}; for (const k of ['conc', 'bleeding', 'koCd', 'ko', 'spared', 'cause', 'spored', 'downCd', 'dazed', 'foe']) q.at[k] = w[k]; return q; },
+    bodyBack(w, q) { Object.assign(w.vit, q.vit); for (const p in q.body) Object.assign(w.body[p], q.body[p]); Object.assign(w, q.at); },
+    stainKeep: w => { const s = stainOf(w); return s >= 0 ? stains.keepEntity(s) : null; }, stainBack: q => { stains.bringBack(q); },
+    near: w => Math.abs(w.x - cam.x) < VW / 2 + 240 && Math.abs(w.y - cam.y) < VH / 2 + 200, bleedPuff: w => { gore.spray(w.x, w.y, 14, Math.random() * 6.283, 0.6, 0.8); gore.mist(w.x, w.y, 15, 0.5); }, getUp() { fx.emit('stop', pl.x, pl.y, {count: [5, 8], colors: groundDust(pl.x, pl.y) || undefined}); Snd.play('scuff', {vol: 0.8}); }, bodySnd: ([k, vol, rate]) => Snd.play(k, {vol, rate}),
     /** how somebody else bleeds and limps */
     bodyLooks(dt, bl, art, limp) { pl.limpY = limp ? 1 : 0; const dead = pl.down && pl.down.dead; if (bl > 0 && !dead && Math.random() < dt * bl * 4) gore.drip(pl.x, pl.y, 6 + Math.random() * 14); if (art > 0 && (pl.artT = (pl.artT || 0) - dt) <= 0) { pl.artT = 60 / heartRate(pl) * 2; gore.spray(pl.x, pl.y, 6 + Math.random() * 8, Math.random() * 6.283, 0.55 + 0.4 * art, 0.7); } }, artOf: w => Math.max(...LIMBS.map(p => w.body[p].art || 0)), missOf: w => as(w, () => prag.count ? prag.miss[0] : 0), missIn(w, m) { as(w, () => { if (prag.count) prag.miss[0] |= m; }); },
     /** somebody else is hit by a zombie: what you see and hear of it */
@@ -6534,7 +6583,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       dress(); if (horde.count) tikiSoon(frameDt);
       } catch (e) { wrong(e, 'what goes on'); }
       try {
-      wearEyes(frameDt); lap('drawing'); if (ui.map !== atlas) ui.map = atlas; atlas.look(ME.x, ME.y); theirs(() => sky.update(frameDt, camSeen[0], camSeen[1])); if (!(mm && mm.covers && frames2++ > 3)) render(now / 1000); if (sky.on.length) sky.draw(skyG, camSeen[0], camSeen[1], VW + 2, VH + 2); finishPicture(now / 1000); drawEyes(now / 1000); atlas.frame();
+      wearEyes(frameDt); lap('drawing'); if (ui.map !== atlas) ui.map = atlas; atlas.look(ME.x, ME.y); theirs(() => sky.update(frameDt, camSeen[0], camSeen[1])); if (!(mm && mm.covers && frames2++ > 3)) { render(now / 1000); overHeads(); } if (sky.on.length) sky.draw(skyG, camSeen[0], camSeen[1], VW + 2, VH + 2); finishPicture(now / 1000); drawEyes(now / 1000); atlas.frame();
       lap('screen effects'); updateSenses(frameDt); lap('menus'); ui.update(frameDt); menu.update(frameDt); if (defibUI) defibUI.frame(frameDt); watchStep(); if (mm) mm.update(frameDt);
       } catch (e) { wrong(e, 'the picture'); }
       if ((miniT = (miniT + 1) % 4) === 0) drawMini();
@@ -6545,6 +6594,6 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
 
   /** (tests/foe_half.py) one hit each on you, from him or from nobody */
   const foeTest = {throwOver: (w, how) => as(w, () => { if (how === 'blast') { pl.downCd = 0; ragdollPlayer(pl.x - 12, pl.y - 5, 2.2, 170); } else if (how === 'fall') knockDown(1, 0, 0.8); else if (how === 'cold') goCold(5); else if (how === 'leg') knockDown(0.6, 0.8, 0.8); else die('bullet'); }), fresh() { ME.down = null; prag.clear(); HP.fresh(ME, 90, 90); ME.safeT = 0; ME.hitGrace = 0; ME.koCd = 99; }, shot(by, dmg) { const b = bullets.max - 1; bullets.gun[b] = GN.DEFS.ak47; bullets.by[b] = by; bullets.owner[b] = 1; bullets.dmg[b] = dmg; bullets.knock[b] = 60; bullets.low[b] = null; as(ME, () => bulletHitsPlayer(b, ME.x, ME.y, 1, 0, dmg)); }, blade(by, d) { const h = {dx: 1, dy: 0, x: ME.x, y: ME.y}; as(by || {...ME, brain: null, net: null}, () => personHit(ME, h, {d, heavy: false, cut: true, dx: 1, dy: 0, push: 60, fell: 0, fellP: 0}, true)); }, bomb(by) { blast(ME.x + 34, ME.y, BM.K.grenade || BM.K[Object.keys(BM.K)[0]], 'grenade', by); }};
-  window.Game = {get talk() { return talk; }, get chat() { return chat; }, get squads() { return squads; }, fit, capFps: n => { pref.cap = n; }, get framesDone() { return loopN; }, eco: v => { if (v !== undefined) { pref.gfx = v === 2 ? 'min' : v ? 'low' : 'full'; usePrefs(); } return least ? 2 : eco; }, foeTest, get defib() { return defibUI; }, NET, camLeft: () => camLeft(), camTop: () => camTop(), get ui() { return ui; }, get menu() { return menu; }, get world() { return WORLD; }, get host() { return HOST; }, get worldFrame() { return worldFrame; }, get watching() { return watching(); }, watchNext, voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, craft: {open: p => openCraft(p), make: craftMake, fix: craftFix, near: stationsNear, have: craftHave, apart: takeApart, mend: kitMend, table: openTable, sheetOf, salvage: salvageWork, smash: hurtDecor, down: decorDown, gone: goneDecor, get ui() { return menu && menu.craft; }, take: homeMade, step: updateCraft}, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, get mm() { return mm; }, feel, composeLook, get bloodySteps() { return bloodySteps; }};
+  window.Game = {get ground() { return GROUND; }, get talk() { return talk; }, get chat() { return chat; }, get squads() { return squads; }, fit, capFps: n => { pref.cap = n; }, get framesDone() { return loopN; }, eco: v => { if (v !== undefined) { pref.gfx = v === 2 ? 'min' : v ? 'low' : 'full'; usePrefs(); } return least ? 2 : eco; }, foeTest, get defib() { return defibUI; }, NET, camLeft: () => camLeft(), camTop: () => camTop(), get ui() { return ui; }, get menu() { return menu; }, get world() { return WORLD; }, get host() { return HOST; }, get worldFrame() { return worldFrame; }, get watching() { return watching(); }, watchNext, voice, get solid() { return solid; }, get plStain() { return plStain; }, get body() { return body; },  get voiceBox() { return voiceBox; }, squadOf, get AT() { return AT; }, get glr() { return glr; }, gunTip, bladeTip: () => { const P = meleePose(0, 0, 0); if (!P) return null; const l = (P.G.len || 16) - (P.G.grip ? P.G.grip[0] : 2); return [pl.x + P.px + Math.cos(P.a) * l - S.w / 2, pl.y + P.py + Math.sin(P.a) * l - S.foot + 13]; }, noseAt, room, fitBlade, meleePoseNow: () => meleePose(0, 0, 0), get nav() { return NAV; }, set nav(v) { NAV = v; }, goCity, sky, camSeen, setDetail, get atlas() { return atlas; }, earsOut, get roofIn() { return roofIn; }, decorAt, stuffBox, get MAP() { return MAP; }, craft: {open: p => openCraft(p), make: craftMake, fix: craftFix, near: stationsNear, have: craftHave, apart: takeApart, mend: kitMend, table: openTable, sheetOf, salvage: salvageWork, smash: hurtDecor, down: decorDown, gone: goneDecor, get ui() { return menu && menu.craft; }, take: homeMade, step: updateCraft}, pickUpBody, putDownBody, get numb() { return numb; }, hideOf: SQ.hideOf, sporeIn, filtered, light, get con() { return con; }, squadOf, squads, get fly() { return fly; }, get aiOff() { return aiOff; }, underMouse, bringZombies, placesAt, get binds() { return binds; }, get mateMode() { return mateMode; }, get soundOff() { return sndUserMuted; }, get optic() { return optic; }, faceOf, faceOn, toggleFace, wearFace, flashed, sporeIn, wearEyes, works, at, ignite, get MAP() { return MAP; }, get plan() { return plan; }, set plan(v) { plan = v; }, buildNow, turnPlan, buildKit, fenceIn, everyTrap, putChest, hammerButton, handWork, workDo, planSpot, wash: it => startWash(findPlace(it)), hurt: {cutPart, breakBone, popJoint, splinters, scorch, sporeIn, muddy, guardOn, perkOf}, groans, litAt, railOn, lampOn, AT, tikiSheet, get squad() { return brains; }, outdoors, tikiArmour, tikiKey, tikiLooks, folk, as, addPerson, removePerson, knockCold, goCold, COLD, newPerson, get state() { return pl._; }, boom, blast, lives, armNade, updateNades, get mate() { return mate; }, addMate, hurtMate, killMate, dropMate, knockOut, hovered, searchBody, lootList, takeFrom, set mateMode(v) { mateMode = v; }, treat, doors, get doorUI() { return doorUI; }, doorDo, startKick, breakGlass, get doorBy() { return doorBy; }, boot, pl, hb, melee, bulletHitsPlayer, downed, fell: fellZombie, startShove, die, respawn, sprainPlayer, headKnock, ghosts, slashes, bodyTest, zombieHitsPlayer, knockDown, get bodies() { return BODIES; }, settleSlams, get body() { return body; }, get menu() { return menu; }, get senses() { return senses; }, spawnGhost, cam, fx, keys, horde, view, rag, opts, killAt, stains, bloodSpray, stainDemo, setMode, gore, light, prag, setLightMode, woundZombie, severZombie, blastAt, woundPlayer, ragdollPlayer, goreClick, get eyes() { return eyes; }, playerParts: () => buildPlayerParts(), playerPose, lampAt, get lightMode() { return lightMode; }, items, spawnItem, spawnSet, pickUp, dropItem, throwItem, startThrow, releaseThrow, get target() { return target; }, heldPose, startUse, cancelUse, get ui() { return ui; }, get plSheet() { return plSheet; }, get mode() { return mode; }, get renderer() { return renderer; }, get glInfo() { return glInfo; }, stats, mouse, solidAt, giveGun, summonZombie, stunRoll, splatterPlayer, get plStain() { return plStain; }, gunLook: () => { const it = pl.inv.hand, G = gunOf(it); return G ? {ph: pumpPhase(it, G), st: actionState(it, G), a: gunDrawAngle()} : null; }, gun, bullets, casings, fireGun, startReload, startCheck, endCheck, shotsNearMe, gunMods, get mm() { return mm; }, feel, composeLook, get bloodySteps() { return bloodySteps; }};
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 })();

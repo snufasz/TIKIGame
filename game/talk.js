@@ -28,14 +28,21 @@
     const nameOf = w => L.NAMES[Math.abs((w.nid || +String(w.id || '').replace(/\D/g, '') || 0) * 31 + 7) % L.NAMES.length], idOf = w => w.nid || +String(w.id || '').replace(/\D/g, '') || 0, styleOf = (w, q) => player(w) ? V.style(q[4]) : V.ofFoe(idOf(w));
     function put(w, q) {
       const text = textOf(q); if (!text || !A.space) return; const b0 = said.get(w); if (b0) b0.el.remove(); const st = styleOf(w, q), mood = V.moodOf(text, q[0] === 'f' ? MOOD[q[1]] : q[0] === 'm' ? MYMOOD[q[1]] : q[0] === 't' ? q[2] : /\b(hm|la)( \1)+/i.test(text) ? 'bounce' : ''), B = new V.Bubble(text, st, mood, A.fine());
-      B.el.className = 'tk-say' + (w === A.me() ? ' me' : player(w) ? '' : ' foe'); B.el.hidden = true; A.space().prepend(B.el); said.set(w, {B, el: B.el, text, st, mood, n: 0, t: 0, typing: B.typing, full: B.typing + 0.25, end: B.typing + (q[0] === 't' ? 2.6 : 1.4) + text.length * 0.05, at: '', tick: 0, own: q[0] !== 't'});
+      B.el.className = 'tk-say' + (w === A.me() ? ' me' : player(w) ? '' : ' foe'); B.el.hidden = true; A.space().prepend(B.el); said.set(w, {B, el: B.el, text, st, mood, late: !!(w.down && w.down.dead), n: 0, t: 0, typing: B.typing, full: B.typing + 0.25, end: B.typing + (q[0] === 't' ? 2.6 : 1.4) + text.length * 0.05, at: '', tick: 0, own: q[0] !== 't'});
     }
     function drawAll(dt) {
       for (const [w, b] of said) {
-        b.t += dt; const dead = w.down && w.down.dead && w !== A.me() && b.t > 0.3; if (b.t > b.end || dead || !A.folk().includes(w)) { b.el.remove(); said.delete(w); continue; }
-        const p = A.sees(w) ? A.place(w) : null, show = !!p; if (b.el.hidden === show) b.el.hidden = !show; let n = b.n; if (show) n = b.B.step(b.t); else while (n < b.text.length && b.B.when[n] <= b.t) n++;
-        if (n > b.n) { const c = b.B.L[n - 1]; b.n = n; if (c && /[^\s.,!?]/.test(c.ch) && ++b.tick % 2) tickOf(w, b, c.ch); }
-        if (show) { const o = b.t > b.end - 0.35 ? Math.max(0, (b.end - b.t) / 0.35) : 1, at = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px) translate(-50%,-100%)`; if (at !== b.at) b.el.style.transform = b.at = at; if (o !== b.o) b.el.style.opacity = b.o = o; }
+        b.t += dt; const dead = w.down && w.down.dead && !b.late;          /* (whoever dies stops in the middle of the word, and it's gone) */ if (b.t > b.end || dead || !A.folk().includes(w)) { b.el.remove(); said.delete(w); continue; }
+        const show = A.sees(w); if (b.el.hidden === show) b.el.hidden = !show; let n = b.n; if (show) n = b.B.step(b.t); else while (n < b.text.length && b.B.when[n] <= b.t) n++;
+        if (n > b.n) { const c = b.B.L[n - 1]; b.n = n; if (show && c && /[^\s.,!?]/.test(c.ch) && ++b.tick % 2) tickOf(w, b, c.ch); }          // (only heard while it can be read: letters typing behind a wall are just an odd noise)
+        if (show) { const o = b.t > b.end - 0.35 ? Math.max(0, (b.end - b.t) / 0.35) : 1; if (o !== b.o) b.el.style.opacity = b.o = o; }
+      }
+    }
+    /** where they belong in the picture that has just been drawn: over the head, shaking along with it, and never over the edge of the screen */
+    function follow() {
+      if (!said.size) return; const V4 = A.view ? A.view() : null; for (const [w, b] of said) {
+        if (b.el.hidden) continue; const p = A.place(w); let x = p[0], y = p[1]; if (V4) { const h = b.B.h, r = b.B.w / 2 + 6; x = Math.max(V4[0] + r, Math.min(V4[2] - r, x)); y = Math.max(V4[1] + h + 6, Math.min(V4[3] - 6, y)); }
+        const at = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) translate(-50%,-100%)`; if (at !== b.at) b.el.style.transform = b.at = at;
       }
     }
     const tickOf = (w, b, ch) => V.tick(A.snd, b.st, b.mood, ch, w === A.me() ? null : w);
@@ -112,7 +119,7 @@
         for (let i = Q.length - 1; i >= 0; i--) if (Q[i].t <= t) { const q = Q.splice(i, 1)[0]; if (!q.S.men.includes(q.b) || q.b.w.down && q.topic !== 'thanks') continue; if (q.chat) { if (q.S.tk.hot) continue; q.S.tk.quiet = t; if (audience(q.b.w)) say(q.b.w, ['c', q.chat[0], q.chat[1], '']); } else if (!busy(q.b.w)) cue(q.S, q.b, q.topic, {at: q.at, force: !q.soft, last: q.topic !== 'mandown' && q.topic !== 'kill'}); }
         drawAll(dt);
       },
-      mine, got(w, q) { if (w && Array.isArray(q)) put(w, q); }, nameOf, styleOf,
+      follow, mine, got(w, q) { if (w && Array.isArray(q)) put(w, q); }, nameOf, styleOf,
       /** something typed: over his head, and whoever is near enough has an opinion about it */
       typed(w, text, style, mood) { put(w, ['t', text, mood || '', '', style]); },
       heardText(w, text, reach) {

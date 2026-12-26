@@ -1,6 +1,6 @@
 /*
  * looks.js — what somebody looks like under their clothes: the colour of their skin and what's on their face. Looks only.
- *   Looks.SKINS: [[key, name, colour], ...]   Looks.PARTS: [[key, name, [[key, name], ...]], ...]: eyes, brows, facial hair, paint, scars   Looks.fair({skin, eyes, ...}) -> the same with anything unknown put right
+ *   Looks.SKINS: [[key, name, colour], ...]   Looks.PARTS: [[key, name, [[key, name], ...]], ...]: eyes, brows, paint, scars   Looks.fair({skin, eyes, ...}) -> the same with anything unknown put right
  *   Looks.body(sheet, uv, ref, w, h, skin) -> canvas    the plain survivor's sheet with head, forearms and hands in that colour (the rest is his shirt and trousers)
  *   Looks.worn(look, ...) -> {hat, specs, ears, neck, arms}   the same for accessories (accessories.js)      Looks.chance(R) -> a look at random, for enemies
  *   Looks.face(look, uv, w, h, ref) -> [canvas, ...]    what's painted, grown or stitched on the face, on every frame (drawn like the face gear in optics.js)
@@ -11,7 +11,9 @@
     jade: ['Jade', '#3b7d58'], mint: ['Mint', '#93dcb4'], sea: ['Sea', '#3f95a3'], ice: ['Ice', '#aadcf0'], sky: ['Sky', '#5b8fd6'], navy: ['Navy', '#39508c'], violet: ['Violet', '#ae86e2'], plum: ['Plum', '#7f4f9e'], pink: ['Pink', '#ee86b6']};
   // [name, colours, front, facing left, facing right, back]: rows of the plain pose from (10, y) seen from the front and from behind, (9, y) from the side. The eyes are at 13 and 18, rows 16 and 17 (side: 12). Nobody has a mouth.
   // What isn't the same on both sides needs a drawing for each: facing left you see what's on the RIGHT in the front picture, facing right what's on the left (drawn as if facing left too, it's mirrored; null: nothing to see from there)
-  const K = '#26242c', H = {b: 'hair', B: 'hair2'}, two = (a, b) => [{a, b}, [16, ['...a....a...', '...b....b...']], [16, ['...a.........', '...b.........']]], EYES = {
+  const K = '#26242c', H = {b: 'hair', B: 'hair2'}, two = (a, b) => [{a, b}, [16, ['...a....a...', '...b....b...']], [16, ['...a.........', '...b.........']]],
+    /* both eyes the same: three dots wide each, the right one mirrored. cells from row y down; side: as it looks from the side (facing left), if that isn't the mirrored one */
+    pair = (y, cells, side) => { const back = c => [...c].reverse().join(''); return [[y, cells.map(c => '..' + c + '..' + back(c) + '..')], [y, (side || cells.map(back)).map(c => '..' + c + '........')]]; }, W = 'white', P = '#17161c', I = 'ink', big = (b, c) => [{k: P, h: '#ffffff', b, c}, ...pair(15, ['kkk', 'hbb', 'bbc', '.c.'], ['kkk', 'bbh', 'cbb', '.c.'])], EYES = {
     none: ['Plain'],
     sleepy: ['Sleepy', {s: 'skin'}, [16, ['...s....s...']], [16, ['...s.........']]],
     tired: ['Tired', {d: 'dark'}, [18, ['..dd....dd..']], [18, ['..ddd........']]],
@@ -19,6 +21,58 @@
     odd: ['Odd pair', {a: '#8fdcff', b: '#2b6be0', c: '#ffe667', d: '#e39a1c'}, [16, ['...a....c...', '...b....d...']], [16, ['...c.........', '...d.........']], [16, ['...a.........', '...b.........']]],
     patch: ['Eye patch', {k: '#17171c', K: '#2c2c35'}, [11, ['..........kk', '........kk..', '......kk....', '..kkkk......', '.kkKKk......', '.kKKkk......', 'kkKkkk......', 'k.kkk.......']], [11, ['.....kkkkkkkk', '...kk........', '.kk..........', 'k............']],
       [13, ['k............', '.kkkk........', '.kKKkk.......', '.kkKKk.......', '.kkkKkk......', '..kkk..kkkkkk']], [11, ['kk..........', '..kk........', '....k.......', '.....kk.....', '.......k....', '........kk..', '..........kk']]],
+    // plain ones, as they'd be in a cartoon
+    glint: ['Glint', {h: '#ffffff'}, ...pair(16, ['.h.'])],
+    wide: ['Wide open', {w: W, k: P}, ...pair(15, ['www', 'wkw', 'wkw'], ['www', 'kww', 'kww'])],
+    stare: ['Staring', {w: W, k: P}, ...pair(15, ['www', 'wkw', 'www'], ['www', 'kww', 'www'])],
+    googly: ['Googly', {w: W, k: P}, [14, ['..www..www..', '..www..wkk..', '..kkw..wkk..', '..kkw..www..', '..www..www..']], [14, ['..www........', '..kkw........', '..kkw........', '..www........', '..www........']]],
+    glance: ['Side glance', {w: W, k: P, s: 'skin'}, [16, ['..wwk..wwk..', '..wwk..wwk..']], [16, ['..kww........', '..kww........']]],
+    bored: ['Bored', {w: W, k: P, d: 'dark'}, ...pair(15, ['ddd', 'ddd', 'wkw'], ['ddd', 'ddd', 'kww'])],
+    squint: ['Squinting', {k: I, s: 'skin'}, ...pair(16, ['kkk', '.s.'])],
+    fierce: ['Fierce', {w: W, k: P}, ...pair(15, ['k..', 'wkk', '.ww'], ['..k', 'kkw', 'ww.'])],
+    sad: ['Sad', {w: W, k: P}, ...pair(15, ['..k', 'kkw', 'wkw'], ['k..', 'wkk', 'kww'])],
+    teary: ['Teary', {w: W, k: P, h: '#ffffff', t: '#7fcbff', T: '#4f9fe0'}, ...pair(15, ['kkk', 'hkw', 'wkw', 't..', 'T..'], ['kkk', 'wkh', 'wkw', '..t', '..T'])],
+    shut: ['Asleep', {k: I, s: 'skin'}, ...pair(16, ['.s.', 'ksk', '.k.'])],
+    happy: ['Happy', {k: I, s: 'skin'}, ...pair(16, ['.k.', 'ksk'])],
+    wink: ['Wink', {k: I, s: 'skin'}, [16, ['...k....s...', '...k...kkk..']], [16, ['...s.........', '..kkk........']], [16, ['...k.........', '...k.........']]],
+    lashes: ['Lashes', {w: W, k: P}, [15, ['.k........k.', '..kkk..kkk..', 'k.wkw..wkw.k']], [15, ['.....k.......', '..kkk........', '..kww.k......']]],
+    mascara: ['Run make-up', {k: P, K: '#3a3843', w: W}, ...pair(15, ['kkk', 'wkw', 'kkk', '.K.', '.K.', '.K.'], ['kkk', 'kww', 'kkk', '.K.', '.K.', '.K.'])],
+    // big shiny ones
+    bigblue: ['Big, blue', ...big('#2f62d8', '#8fd8ff')], biggreen: ['Big, green', ...big('#2a8f4a', '#a8f58c')], bigrose: ['Big, rose', ...big('#c23a7c', '#ffb0d6')], bigamber: ['Big, amber', ...big('#b8651a', '#ffd76a')],
+    // drawn on
+    out: ['Knocked out', {k: I, s: 'skin'}, ...pair(15, ['k.k', 'sks', 'ksk'])],
+    hearts: ['Hearts', {r: '#ff4f6d', R: '#c22744', h: '#ffd0da'}, ...pair(15, ['r.r', 'hrr', '.R.'], ['r.r', 'rrh', '.R.'])],
+    stars: ['Stars', {y: '#ffd83d', Y: '#fff6bf', o: '#e08a1c'}, ...pair(15, ['.y.', 'yYy', 'o.o'])],
+    buttons: ['Buttons', {b: '#6d4a2f', B: '#a87a4c', k: '#1d130c'}, ...pair(15, ['BBb', 'kBk', 'Bbb'])],
+    coins: ['Coins', {y: '#ffd447', Y: '#fff2b0', o: '#b8781a'}, ...pair(15, ['yYy', 'yoy', 'oyo'])],
+    code: ['Prompt', {g: '#6dff8a', s: 'skin'}, [15, ['..g.........', '...g....s...', '..gs...ggg..']], [16, ['...s.........', '..ggg........']], [15, ['....g........', '...g.........', '...sg........']]],
+    // animals and worse
+    cat: ['Cat', {y: '#ffe14d', g: '#9bbf2a', k: P}, ...pair(15, ['yk.', 'yky', 'gkg'])],
+    snake: ['Snake', {y: '#c9f04a', g: '#4f8a22', k: P}, ...pair(15, ['gk.', 'ykg', 'gky', '.k.'])],
+    goat: ['Goat', {y: '#e9c15a', o: '#a9762a', k: P}, ...pair(15, ['yyy', 'kkk', 'ooo'])],
+    owl: ['Owl', {o: '#ff9d2e', O: '#ffcf6b', k: P}, ...pair(14, ['OOO', 'OkO', 'oko', 'ooo'])],
+    spider: ['Spider', {k: P, r: '#d6313f'}, [13, ['..k......k..', '....r..r....', '.k........k.', '...r....r...', '............', '....k..k....']], [13, ['...k.........', '.r...........', '....k........', '...r.........', '.............', '..k..........']]],
+    demon: ['Demon', {k: P, r: '#ff3b30', o: '#ffb347'}, ...pair(15, ['k..', 'kkk', 'kok', '.r.'])],
+    hollow: ['Hollow', {k: '#0b0a0e', d: 'dark'}, ...pair(14, ['dkd', 'kkk', 'kkk', 'kkk', 'dkd'])],
+    lights: ['Lights in the dark', {k: '#0b0a0e', g: '#e6fbff', G: '#7fd6ea'}, ...pair(14, ['kkk', 'kGk', 'kgk', 'kkk'], ['kkk', 'Gkk', 'gkk', 'kkk'])],
+    blind: ['Blind', {w: '#e3ebee', v: '#a9b7bf'}, ...pair(15, ['vwv', 'www', 'vwv'])],
+    bloodshot: ['Bloodshot', {w: W, k: P, r: '#d8434a'}, ...pair(15, ['wrw', 'rkw', 'wkr'])],
+    cyclops: ['Only one', {w: W, v: '#c9c7bf', k: P, b: '#c77a22', s: 'skin'}, [14, ['....wwww....', '...wwwwww...', '...wbkkbw...', '...wbkkbw...', '....vvvv....']], [14, ['.ww..........', '.www.........', '.kbws........', '.kbws........', '.vv..........']]],
+    third: ['A third', {w: W, k: P, g: '#58c7a8'}, [10, ['.....ww.....', '....wggw....', '....wkkw....', '.....ww.....']], [10, ['..w..........', '.gww.........', '.kww.........', '..w..........']]],
+    // machines
+    screens: ['Screens', {c: '#1c8fb0', C: '#8ff2ff', w: '#eaffff'}, ...pair(15, ['ccc', 'cwC', 'cCC'], ['ccc', 'Cwc', 'CCc'])],
+    scanner: ['Scanner', {k: P, K: '#32323c', r: '#ff2f2f', o: '#ff9a7a'}, [15, ['.KKKKKKKKKK.', 'kkkkroorkkkk', '.kkkkkkkkkk.']], [15, ['KKKKKKKKK....', 'orrkkkkkkk...', 'kkkkkkkkk....']], undefined, [15, ['KKKKKKKKKKKK', 'kkkkkkkkkkkk', 'kkkkkkkkkkkk']]],
+    implant: ['Implant', {m: '#8d949e', M: '#5c636d', r: '#ff3b30'}, [14, ['.......mmm..', '......mMMMm.', '......mMrMm.', '......mMrMm.', '.......mmm..']], [14, ['..mmm........', '.mMMMm.......', '.mMrMm.......', '.mMrMm.......', '..mmm........']], null],
+    // tiki
+    rings: ['Tiki rings', {o: '#e08a2c', w: W, k: P}, ...pair(14, ['ooo', 'wow', 'wkw', 'wkw', 'ooo'])],
+    carved: ['Carved', {c: W, k: P, t: '#2f9a8a'}, ...pair(14, ['cc.', 'ckc', 'ckk', 'tcc'])],
+    // elements
+    fire: ['On fire', {r: '#d8341c', o: '#ff8a1f', y: '#fff0a0'}, ...pair(12, ['r..', 'or.', 'ro.', 'oyo', 'yyo', 'oyo'])],
+    frost: ['Frost', {b: '#3f8fe0', c: '#9fe2ff', w: '#ffffff'}, ...pair(14, ['.c.', 'bcb', 'cwc', 'bcb', '.b.'])],
+    toxic: ['Toxic', {g: '#4fbf2a', G: '#b6ff5a', y: '#f2ffc0'}, ...pair(15, ['ggg', 'GyG', 'gGg', '.g.', '.g.', '..g'])],
+    eclipse: ['Eclipse', {o: '#e06a1a', y: '#ffd76a', k: '#0b0a0e'}, ...pair(15, ['oyo', 'yky', 'oko'])],
+    space: ['Space', {p: '#4a2f8f', P: '#8a4fd6', w: '#ffffff', b: '#2b2350', c: '#6fd0ff'}, ...pair(14, ['.p.', 'pwP', 'Ppb', 'bPc', '.b.'])],
+    rainbow: ['Rainbow', {r: '#f2443c', y: '#ffd83d', g: '#46c95a', b: '#3f8fe0'}, ...pair(14, ['rrr', 'yyy', 'ggg', 'bbb'])],
   }, BROWS = {
     none: ['None'],
     stern: ['Stern', {k: K}, [14, ['............', '..kk....kk..', '............']], [14, ['.............', '..kkk........']]],
@@ -27,13 +81,7 @@
     raised: ['One up', {k: K}, [13, ['.......kkk..', '............', '..kkk.......']], [13, ['..kkk........']], [15, ['..kkk........']]],
     thick: ['Thick', H, [13, ['..bbb..bbb..', '.bbB....Bbb.']], [13, ['..bbbb.......', '.bb..b.......']]],
     long: ['One long one', H, [14, ['..bbbbbbbb..', '.bb......bb.']], [14, ['.bbbbb.......', '.....b.......']]],
-  }, HAIR = {                                          // (moustaches only: the user wants no other facial hair)
-    none: ['None'],
-    moustache: ['Full', H, [17, ['....bbbb....', '..bbb..bbb..', '.bb......bb.']], [17, ['.bbb.........', '..bbb........', '....b........']]],
-    thin: ['Thin', H, [18, ['...bbbbbb...']], [18, ['.bbb.........']]],
-    curled: ['Curled', H, [16, ['.b........b.', '.bb......bb.', '..bbbbbbbb..']], [16, ['....b........', '...bb........', '.bbb.........']]],
-    bushy: ['Bushy', H, [17, ['....bBBb....', '..bbBbbBbb..', '..bBb..bBb..']], [17, ['.bBb.........', '.bbBbb.......', '..bBb........']]],
-  }, PAINT = {
+  }, PAINT = {                                         // (no facial hair of any kind: the user's wish)
     none: ['None'],
     freckles: ['Freckles', {s: 'dot'}, [17, ['.s........s.', '...s....s...']], [17, ['....s........', '..s..........']]],
     stripes: ['Under the eyes', {k: K, r: '#a3322c'}, [17, ['.k........k.', '.rrr....rrr.', '..kk....kk..']], [17, ['.....k.......', '.krrrr.......', '..kkk........']]],
@@ -64,7 +112,7 @@
   const LIGHT = v => v > 185 ? 1.32 : v > 150 ? 1 : v > 118 ? 0.86 : v > 96 ? 0.7 : v > 78 ? 0.58 : 0.44;
   const skinOf = k => SKINS[k] && SKINS[k][1] ? rgb(SKINS[k][1]) : [160, 162, 167];
   /** what can be on a face, in the order it goes on, each its own thing: [key, name, what there is] */
-  const WORN = global.Acc ? [['hat', 'Headwear'], ['specs', 'Glasses'], ['ears', 'Ears'], ['neck', 'Neck'], ['arms', 'Arms']].map(([k, n]) => [k, n, global.Acc.LISTS[k]]) : [], PARTS = [['paint', 'Paint', PAINT], ['scar', 'Scars', SCARS], ['eyes', 'Eyes', EYES], ['hair', 'Moustache', HAIR], ['brows', 'Brows', BROWS], ...WORN], WORNS = new Set(WORN.map(q => q[0]));
+  const WORN = global.Acc ? [['hat', 'Headwear'], ['specs', 'Glasses'], ['ears', 'Ears'], ['neck', 'Neck'], ['arms', 'Arms']].map(([k, n]) => [k, n, global.Acc.LISTS[k]]) : [], PARTS = [['paint', 'Paint', PAINT], ['scar', 'Scars', SCARS], ['eyes', 'Eyes', EYES], ['brows', 'Brows', BROWS], ...WORN], WORNS = new Set(WORN.map(q => q[0]));
   const fair = q => { const o = {skin: q && SKINS[q.skin] ? q.skin : 'grey'}; for (const [k, , L] of PARTS) o[k] = q && Object.prototype.hasOwnProperty.call(L, q[k]) ? q[k] : 'none'; return o; }, plain = q => !q || q.skin === 'grey' && PARTS.every(([k]) => q[k] === 'none'), sig = q => [q.skin, ...PARTS.map(([k]) => q[k])].join(), bodies = new Map();
   /** which pixels of the plain pose are bare: the head, and the arms from the elbow down */
   const bare = (p, y) => p === 'h' || /[abnm]/.test(p || '') && y >= 25;
@@ -77,7 +125,7 @@
   /** the colours that go by the skin they are on */
   function mix(skin) {
     let M = mixed.get(skin); if (M) return M; const s = skinOf(skin), sum = s[0] + s[1] + s[2], deep = sum < 300, flesh = [176, 58, 62];
-    M = {skin: hex(s), dark: hex(tone(s, 0.62)), dot: hex(tone(s, 0.66).map((v, i) => i ? v : v + 26)), hair: deep ? '#17110e' : '#3d2b20', hair2: deep ? '#2a1f18' : '#553c2b',
+    M = {ink: deep ? '#e4e1d6' : '#17161c', white: sum > 640 ? '#c3cde0' : '#f4f2ea', skin: hex(s), dark: hex(tone(s, 0.62)), dot: hex(tone(s, 0.66).map((v, i) => i ? v : v + 26)), hair: deep ? '#17110e' : '#3d2b20', hair2: deep ? '#2a1f18' : '#553c2b',
       groove: hex(toward(deep ? toward(s, [0, 0, 0], 0.5) : tone(s, 0.42), deep ? [214, 120, 122] : [104, 22, 34], deep ? 0.55 : 0.42)), ridge: hex(toward(s, [255, 226, 220], deep ? 0.4 : 0.5)), shiny: hex(toward(tone(s, 0.86), [232, 142, 140], 0.38)), raw: hex(toward(tone(s, 0.7), flesh, 0.5)), burnt: hex(toward(tone(s, 0.56), [120, 34, 38], 0.45))};
     mixed.set(skin, M); return M;
   }
@@ -91,10 +139,16 @@
   const face = (q, uv, w, h, ref) => PARTS.filter(([k]) => !WORNS.has(k)).map(([k, , O]) => layer(k, O[q[k]], q[k], q, uv, w, h, ref)).filter(Boolean);
   /** what's worn for the look of it, one sheet each: {hat, specs, ears, neck, arms} */
   const worn = (q, uv, w, h, ref, body) => Object.fromEntries(WORN.map(([k]) => [k, q[k] && q[k] !== 'none' ? global.Acc.layer(k, q[k], uv, w, h, ref, body) : null]));
+  const HARD = {...EYES}; for (const k of ['hearts', 'stars', 'rainbow', 'coins', 'googly', 'happy', 'shut', 'teary', 'out', 'wink', 'bigblue', 'biggreen', 'bigrose', 'bigamber', 'code', 'lashes']) delete HARD[k];          // (nobody is frightened of those)
   /** somebody made up at random (enemies): always grey, seldom with everything. R: random numbers */
   function chance(R, gear = {}) {
-    const pick = (O, p) => { const K = Object.keys(O).filter(k => k !== 'none'); return R() < p ? K[(R() * K.length) | 0] : 'none'; }, o = {skin: 'grey', scar: pick(SCARS, 0.4), eyes: pick(EYES, 0.38), brows: pick(BROWS, 0.5), hair: pick(HAIR, 0.2), paint: pick(PAINT, 0.12)};
+    const pick = (O, p) => { const K = Object.keys(O).filter(k => k !== 'none'); return R() < p ? K[(R() * K.length) | 0] : 'none'; }, o = {skin: 'grey', scar: pick(SCARS, 0.4), eyes: pick(HARD, 0.38), brows: pick(BROWS, 0.5), paint: pick(PAINT, 0.12)};
     if (global.Acc) { const A = global.Acc.LISTS, tough = {...A.hat}; for (const k of ['bunny', 'unicorn', 'party', 'halo', 'propeller', 'santa', 'cone', 'mushroom', 'antenna', 'witch', 'chef', 'crown', 'bow', 'cat']) delete tough[k]; o.hat = pick(tough, 0.4); o.specs = gear.face ? 'none' : pick(A.specs, 0.12); o.ears = pick(A.ears, 0.16); o.neck = pick(A.neck, 0.28); o.arms = pick(A.arms, 0.34); } return fair(o);
   }
-  global.Looks = {worn, chance, WORN: [...WORNS], SKINS: Object.keys(SKINS).map(k => [k, SKINS[k][0], SKINS[k][1] || '#9ea1a6']), PARTS: PARTS.map(([k, n, O]) => [k, n, Object.keys(O).map(q => [q, O[q][0]])]), fair, plain, sig, body, face};
+  /** for a player who lets the dice choose: any colour, anything there is, but not everything at once. R: random numbers */
+  function dice(R) {
+    const pick = (O, p) => { const K = Object.keys(O).filter(k => k !== 'none'); return R() < p ? K[(R() * K.length) | 0] : 'none'; }, P = {eyes: 0.85, brows: 0.35, paint: 0.25, scar: 0.25, hat: 0.6, specs: 0.25, ears: 0.25, neck: 0.4, arms: 0.4}, S = Object.keys(SKINS), o = {skin: S[(R() * S.length) | 0]};
+    for (const [k, , O] of PARTS) o[k] = pick(O, P[k] || 0.3); return o;
+  }
+  global.Looks = {worn, chance, dice, WORN: [...WORNS], SKINS: Object.keys(SKINS).map(k => [k, SKINS[k][0], SKINS[k][1] || '#9ea1a6']), PARTS: PARTS.map(([k, n, O]) => [k, n, Object.keys(O).map(q => [q, O[q][0]])]), fair, plain, sig, body, face};
 })(typeof window !== 'undefined' ? window : globalThis);

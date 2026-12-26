@@ -8,6 +8,8 @@
  *                   it on. The server hands them out and runs those nobody is near. (The way Project Zomboid does it.)
  *   each player     himself: he walks, aims, shoots, reloads, bleeds and heals on his own computer at once, exactly as if he were alone, and says how he is.
  *   who shot        whether it hit: what he saw is what counts. The server is told "this one, this hard", does it, and tells the others.
+ *                   What a hit looks like on somebody run elsewhere shows at once on every screen (N.hit, guess), and his own computer's word puts it right if it was otherwise.
+ *   a bad line      whoever has one (a high ping, uneven, silent) doesn't run zombies while others are near him: the server does it (feel, handOut).
  * So nothing you do waits for the network. Other people and the zombies are shown a tenth of a second late, which is what makes them move smoothly.
  *
  * In game.js: NET.mayZ(i) - does whoever is acting right now do something to this zombie here? The world itself (a fire, a bomb, a trap: they're on every computer) only to those run here.
@@ -25,9 +27,10 @@
     let G = null, SEQ = [], who = null, except = null, tSnap = 0, tSlow = 0, real = null; const N = {role: '', id: 0, admin: false, who: () => who, stats: {}};
     // ================================================================ who decides
     N.on = () => !!N.role;
-    N.owned = w => !N.role || (N.role === 'client' ? w === G.ME : !w.net);
-    N.may = () => { if (!N.role) return true; const w = who || G.pl; return w === ZED || (N.role === 'client' ? w === G.ME : !w.net); };
-    N.mayZ = i => { if (!N.role) return true; const w = who || G.pl; return w === WORLD ? !!G.horde.own[i] : w === ZED || N.owned(w); };
+    N.guess = false; let cur = null;          // (cur: the hit being worked out just now, N.hit)
+    N.owned = w => !N.role || (N.guess ? w === cur.w : N.role === 'client' ? w === G.ME : !w.net);
+    N.may = () => { if (!N.role || N.guess) return true; const w = who || G.pl; return w === ZED || (N.role === 'client' ? w === G.ME : !w.net); };
+    N.mayZ = i => { if (!N.role) return true; if (N.guess) return false; const w = who || G.pl; return w === WORLD ? !!G.horde.own[i] : w === ZED || N.owned(w); };
     /** while fn runs, the zombies run here are the ones acting */
     N.zed = fn => N.by(ZED, fn); N.LATE = LATE;
     /** while fn runs, this person is the one acting (null: the world itself) */
@@ -41,9 +44,9 @@
     /** where he's looking from: himself, or wherever his camera is while he's dead or flying about */
     const eye = P => P.eye || P.w;
     /** somebody run here did something the others should see him do */
-    N.did = (kind, data) => { if (!N.role || !G.pl || !N.owned(G.pl) || N.replay || N.show) return; if (N.role === 'client') { if (link) say(link, ['a', kind, data]); } else if (G.pl.nid) all(['a', G.pl.nid, kind, data], null, G.pl.x, G.pl.y); };
+    N.did = (kind, data) => { if (!N.role || N.guess || !G.pl || !N.owned(G.pl) || N.replay || N.show) return; const by = cur ? [cur.tag] : []; if (N.role === 'client') { if (link) say(link, ['a', kind, data, ...by]); } else if (G.pl.nid) all(['a', G.pl.nid, kind, data, ...by], null, G.pl.x, G.pl.y); };
     /** something happened to the world. The server says so to everybody; somebody playing asks the server for it */
-    N.tell = (...m) => { if (N.role === 'client') { if (link) say(link, m); } else if (N.role === 'server') all(m, except); };
+    N.tell = (...m) => { if (N.guess) return; if (N.role === 'client') { if (link) say(link, m); } else if (N.role === 'server') all(m, except); };
 
     // ================================================================ people
     const invOut = I => ({h: I.hand, w: I.wear, p: I.pockets, s: I.second[0]}), real1 = it => it && G.Inv.DEFS && !G.Inv.DEFS[it.key] ? null : it || null, invIn = (I, q) => { if (!q) return; I.hand = real1(q.h); I.second[0] = real1(q.s); for (const k in q.w || {}) I.wear[k] = real1(q.w[k]); for (let i = 0; i < I.pockets.length; i++) I.pockets[i] = real1(q.p && q.p[i]); I.ver++; };          /* (things this version doesn't know are left out) */
@@ -54,7 +57,50 @@
     /** what's painted on him so far, for whoever comes later: the server keeps it */
     const FILM = {splatEntity: 1, smearEntity: 1, rinse: 1}, marksOf = w => (w.marks || []).filter(m => !FILM[m[1][0]] || now() - m[0] < 80000).map(m => m[1]);
     function markIn(w, q) { if (q[0] === 'new') { w.marks = []; return; } const L = w.marks || (w.marks = []); if (q[0] === 'wash') w.marks = L.filter(m => !FILM[m[1][0]]); else { L.push([now(), q]); if (L.length > 110) { const k = L.findIndex(m => FILM[m[1][0]]); L.splice(k < 0 ? 0 : k, 1); } } }
-    N.paint = (w, q) => { if (N.role === 'client') { if (link) say(link, ['st', q]); } else if (w.nid) { markIn(w, q); all(['st', w.nid, q]); } };
+    N.paint = (w, q) => { if (N.guess) { cur.g.marks.push(q); w.net.log.push({q, g: cur.g}); return; } const by = cur ? [cur.tag] : []; if (cur) cur.n++; if (N.role === 'client') { if (link) say(link, ['st', q, ...by]); } else if (w.nid) { markIn(w, q); all(['st', w.nid, q, ...by]); } };
+
+    // ================================================================ hurt in front of your eyes
+    /* A bomb goes off on every screen at once, but what it does to somebody is decided on his own computer, and his word for it takes a ping to get here. So what it does to him is worked out here
+     * as well, by the same code with the same dice, on a copy of how he is: he bleeds, falls and gets his wounds in the very moment of the bang, and none of it counts. Everything his computer then says
+     * about it carries the same tag: what's there already isn't done twice, what's missing is added, and what wasn't so after all goes away again. The same for bullets and blades: the server
+     * passes them on to everybody while it tells him.
+     * tag: ['b', x, y] a bomb there, or the number of a shot or a blow.   w.net.open: what was shown and isn't settled yet; .base, .log: his stains before the first of those, and everything since */
+    const same = (a, b) => a === b || Array.isArray(a) && Array.isArray(b) && a[0] === b[0] && Math.abs(a[1] - b[1]) < 5 && Math.abs(a[2] - b[2]) < 5, WAIT = 1800, DUD = 2600;
+    const seedOf = (tag, id) => 1 + Math.abs(Array.isArray(tag) ? Math.imul(R(tag[1] / 8), 73856093) ^ Math.imul(R(tag[2] / 8), 19349663) ^ Math.imul(id, 83492791) : Math.imul(tag, 2654435) ^ id) % 1e9;
+    const openOf = (w, tag) => w.net && w.net.open ? w.net.open.find(g => same(g.tag, tag)) : null;
+    /** something that hits w: fn does it. On his own computer for real; on the others to look at. Comes back: undefined, or (shown only) 1, 2 if it looks like the end of him */
+    N.hit = (w, tag, fn) => {
+      if (!N.role) return fn(); if (!N.owned(w)) return N.role === 'client' ? show(w, tag, fn) : undefined;
+      const was = cur, c = cur = {w, tag, n: 0}, x = w.x, y = w.y; try { return G.dice(seedOf(tag, w.nid), fn); } finally {
+        cur = was; if (w.nid && (!Array.isArray(tag) || c.n || Math.hypot(x - tag[1], y - tag[2]) < 340)) { const q = [tag, c.n, w.down || w.vit.hp <= 0 ? 1 : 0]; if (N.role === 'client') { if (link) say(link, ['gs', ...q]); } else all(['gs', w.nid, ...q], null, x, y); }
+      }
+    };
+    function show(w, tag, fn) {
+      const n = w.net, t = now(); if (!n || !w._ || N.guess || !n.buf.length || w.down && w.down.dead || w.safeT > 0) return undefined; if (!G.near(w)) return undefined;
+      if (n.dud) { n.dud = n.dud.filter(d => t - d.at < DUD); if (n.dud.some(d => same(d.tag, tag))) { G.bleedPuff(w); return 1; } }          // (his word was here before the bang)
+      if (openOf(w, tag)) return 1; const g = {tag, at: t, marks: [], down: false}, keep = G.bodyKeep(w), was = cur, lay = !!w.down; let end = false; if (!n.open || !n.open.length) { n.open = []; n.log = []; n.base = G.stainKeep(w); }
+      cur = {w, tag, g}; N.guess = true; try { N.by(w, () => G.dice(seedOf(tag, w.nid), () => G.as(w, fn))); end = w.vit.hp <= 0; if (end && !w.down) G.as(w, () => G.ragdoll(w.x - w.ax * 6, w.y - w.ay * 6 - 5, 0.5)); } catch (e) { N.lastError = 'hit: ' + (e && e.stack || e); } finally { N.guess = false; cur = was; G.bodyBack(w, keep); }
+      g.down = !lay && !!w.down; if (g.down) { n.hold = t + WAIT; n.fell = t; } if (g.marks.length || g.down) n.open.push(g); else if (!n.open.length) n.base = n.log = null; return end ? 2 : 1;
+    }
+    /** his computer has said all there is to say about it: what he had painted and whether he went down */
+    function settle1(w, tag, down) {
+      const n = w.net, g = openOf(w, tag); if (!g) { (n.dud || (n.dud = [])).push({tag, at: now()}); if (n.dud.length > 16) n.dud.shift(); return; } close1(w, g); if (g.down) { if (!down) { if (!n.open.some(o => o.down)) n.hold = 0; } else n.hold = Math.max(n.hold || 0, now() + LATE + 600); }
+    }
+    function close1(w, g) {
+      const n = w.net; n.open.splice(n.open.indexOf(g), 1); if (g.marks.length) { G.stainBack(n.base); n.log = n.log.filter(e => e.g !== g || !g.marks.includes(e.q)); for (const e of n.log) G.paint(w, e.q); }          // (it wasn't so: back to before, and everything that did happen again)
+      if (!n.open.length) n.base = n.log = null;
+    }
+    /** a stain he says he has */
+    function told(w, q, tag) {
+      const n = w.net; if (q[0] === 'new') { n.open = n.base = n.log = null; n.hold = 0; } const g = tag === undefined ? null : openOf(w, tag);
+      if (g) { const k = g.marks.findIndex(m => m[0] === q[0] && m[1] === q[1] && m[2] === q[2]); if (k >= 0) { g.marks.splice(k, 1); return; } } G.paint(w, q); if (n.log) n.log.push({q});
+    }
+    /** a zombie's claws reach somebody run elsewhere, here on the screen. If his word for it has come, it shows now, together with them. If the zombie isn't his own computer's, his word is still on its way: a splash of blood meanwhile */
+    N.clawed = (w, uid, kind, h) => {
+      const n = w.net, z = zeds.get(uid); if (N.role !== 'client' || !n || N.show && !z) return false; if (n.ow) { const d = n.ow.d; n.ow = null; owNow(w, d); return true; } if (!z || !z.own && z.f & FAR_RUN || w.hitGrace > 0 || w.safeT > 0 || w.down && w.down.dead || now() - (n.owPre || 0) < 300) return false;
+      n.owPre = now(); w.hitGrace = 0.26; owNow(w, [kind === 'ram' ? 1 : 0, R(Math.atan2(h.dy, h.dx) * 100), 16, 0]); return true;
+    };
+    const owNow = (w, d) => { const was = N.show; N.show = true; try { N.by(w, () => G.as(w, () => G.owLooks(d))); } finally { N.show = was; } };
     const flagsOf = w => { const g = w === G.pl ? G.gun : w._.gun; return (g.ads ? 1 : 0) | (g.trig ? 2 : 0) | (w.down ? 4 : 0) | (w.down && w.down.dead ? 8 : 0) | (w.down && w.down.ko ? 16 : 0) | (w.wasSprint ? 32 : 0) | (w.talking ? 64 : 0) | (G.lampOn(w) ? 128 : 0) | (w.safeT > 0 ? 256 : 0) | (w.hid ? 512 : 0) | (w.state === 'skid' ? 1024 : 0) | (w.down && w.down.still > 0.3 ? 2048 : 0) | (w.fire > 0 ? 4096 : 0) | (w.radioOn ? 8192 : 0) | (w.limpY ? 16384 : 0); };
     function putPerson(p, w) {
       const D = w.drive, tx = D ? D.tx : w.aimAt ? w.aimAt[0] : w.x + w.ax * 60, ty = D ? D.ty : w.aimAt ? w.aimAt[1] : w.y + w.ay * 60; p.u8(w.nid); p.i32(w.x * 32); p.i32(w.y * 32); p.i16(w.vx * 32); p.i16(w.vy * 32); p.u16(((Math.atan2(w.ay, w.ax) / tau + 1) % 1) * 65535); p.i16((tx - w.x) * 8); p.i16((ty - w.y) * 8);
@@ -65,11 +111,14 @@
     N.puppet = (w, dt) => {
       const n = w.net, L = n.buf; if (!L.length) return; let q = L[L.length - 1], x, y, a; const T = N.role === 'client' ? clock() : 1e15;
       if (N.role === 'client') { let i = L.length - 1; while (i > 0 && L[i].t > T) i--; const A = L[i], B = L[i + 1]; q = A; if (B) { const k = cl((T - A.t) / Math.max(1, B.t - A.t), 0, 1), far = Math.hypot(B.x - A.x, B.y - A.y) > 90; x = far ? B.x : A.x + (B.x - A.x) * k; y = far ? B.y : A.y + (B.y - A.y) * k; a = mixA(A.a, B.a, k); } else { const e = cl((T - A.t) / 1000, 0, 0.18); x = A.x + A.vx * e; y = A.y + A.vy * e; a = A.a; } while (L.length > 2 && L[1].t < T - 50) L.shift(); }
-      else { const e = cl((now() - q.at) / 1000, 0, 0.15); x = q.x + q.vx * e; y = q.y + q.vy * e; a = q.a; if (L.length > 1) L.splice(0, L.length - 1); }
+      else { const e = cl((now() - q.at) / 1000, 0, 0.15); x = q.x + q.vx * e; y = q.y + q.vy * e; a = q.a; if (L.length > 1) L.splice(0, L.length - 1);
+        if (q !== n.last) { const d = n.last ? Math.hypot(w.x - x, w.y - y) : 0; if (d > 5 && d < 260 && !w.down && now() - n.lastAt > 90) { n.kx = w.x - x; n.ky = w.y - y; } else if (d >= 260) n.kx = n.ky = 0; n.last = q; n.lastAt = q.at; } if (n.kx || n.ky) { const k = Math.exp(-dt * 9); n.kx = Math.abs(n.kx * k) < 0.4 ? 0 : n.kx * k; n.ky = Math.abs(n.ky * k) < 0.4 ? 0 : n.ky * k; x += n.kx; y += n.ky; } }          // (after a hole in his line he glides to where he is instead of jumping there)
       N.show = true; try { N.by(w, () => G.as(w, () => {
-        const pl = G.pl, D = pl.drive, f = q.f, g = G.gun, down = !!(f & 4); pl.vit.hp = q.hp; pl.hitGrace = Math.max(0, (pl.hitGrace || 0) - dt); pl.downCd = Math.max(0, (pl.downCd || 0) - dt); pl.shoveCd = Math.max(0, (pl.shoveCd || 0) - dt); pl.talking = !!(f & 64); pl.hid = !!(f & 512); pl.safeT = f & 256 ? 1 : 0; pl.netLamp = !!(f & 128); pl.fire = f & 4096 ? 1 : 0; pl.radioOn = !!(f & 8192); G.bodyLooks(dt, q.bl, q.art, !!(f & 16384));
-        if (down !== !!pl.down) { if (down) n.fall(pl, f); else { if (pl.down.dead && Math.hypot(x - pl.x, y - pl.y) > 60) G.leaveBody(); pl.down = null; G.prag.clear(); pl.stagger = 0; } }
-        if (pl.down) { pl.down.dead = !!(f & 8); pl.down.ko = !!(f & 16); if (pl.down.feast === undefined) pl.down.feast = 0; if (pl.down.dead) pl.down.feast += dt; G.updateRag(dt); const dx = x - pl.x, dy = y - pl.y, d = Math.hypot(dx, dy); if (d > 3 && !pl.lugged && G.prag.count) { const k = d > 60 ? 1 : Math.min(1, dt * 7), P = G.prag; for (let i = 0; i < 8; i++) { P.x[i] += dx * k; P.px[i] += dx * k; P.y[i] += dy * k; P.py[i] += dy * k; } pl.x += dx * k; pl.y += dy * k; } return; }
+        const pl = G.pl, D = pl.drive, f = q.f, g = G.gun, down = !!(f & 4); pl.vit.hp = q.hp; pl.hitGrace = Math.max(0, (pl.hitGrace || 0) - dt); pl.downCd = Math.max(0, (pl.downCd || 0) - dt); pl.shoveCd = Math.max(0, (pl.shoveCd || 0) - dt); pl.talking = !!(f & 64); pl.hid = !!(f & 512); pl.safeT = f & 256 ? 1 : 0; pl.netLamp = !!(f & 128); pl.fire = f & 4096 || n.hot > now() ? 1 : 0; if (N.role === 'server' && n.P && n.P.mute) pl.hid = true;          /* (nobody there: nothing to hunt) */ pl.radioOn = !!(f & 8192); G.bodyLooks(dt, q.bl, q.art, !!(f & 16384));
+        if (n.open && n.open.length) for (const o of n.open.slice()) if (now() - o.at > WAIT) { close1(w, o); if (o.down) n.hold = 0; } if (n.ow && now() - n.ow.at > LATE + 90) { const d = n.ow.d; n.ow = null; G.owLooks(d); }
+        const held = !down && n.hold > now(); if (down) n.hold = 0; if (down !== !!pl.down && !held) { if (down) n.fall(pl, f); else { if (pl.down.dead && Math.hypot(x - pl.x, y - pl.y) > 60) G.leaveBody(); else if (!pl.down.dead && N.role === 'client') G.getUp(); pl.down = null; G.prag.clear(); pl.stagger = 0; n.hold = 0; } }
+        if (pl.down && held) { G.updateRag(dt); return; }          // (he went down here before his computer could say so)
+        if (pl.down) { pl.down.dead = !!(f & 8); pl.down.ko = !!(f & 16); if (pl.down.feast === undefined) pl.down.feast = 0; if (pl.down.dead) pl.down.feast += dt; G.updateRag(dt); const dx = x - pl.x, dy = y - pl.y, d = Math.hypot(dx, dy); if (d > 3 && !pl.lugged && G.prag.count) { const fresh = n.fell ? cl((now() - n.fell - 250) / 900, 0.02, 1) : 1, k = d > 60 && fresh === 1 || d > 220 ? 1 : Math.min(1, dt * 7 * fresh), P = G.prag; for (let i = 0; i < 8; i++) { P.x[i] += dx * k; P.px[i] += dx * k; P.y[i] += dy * k; P.py[i] += dy * k; } pl.x += dx * k; pl.y += dy * k; } return; }
         pl.x = x; pl.y = y; pl.vx = q.vx; pl.vy = q.vy; pl.ax = Math.cos(a); pl.ay = Math.sin(a); D.tx = x + q.tx; D.ty = y + q.ty; D.x = D.y = 0; pl.face = G.M.dirOf(pl.ax, pl.ay); pl.state = f & 1024 ? 'skid' : Math.hypot(q.vx, q.vy) > 3 ? 'move' : 'idle'; pl.wasSprint = !!(f & 32); g.ads = !!(f & 1); g.trig = false;
         G.melee.m.st = Math.max(60, G.melee.m.st || 0); G.melee.step(dt); if (pl.shove) G.stepShove(dt); pl.toss = Math.max(0, (pl.toss || 0) - dt); if (pl.nade) pl.nade.t += dt;
         pl.anim = q.anim; pl.frame = q.frame; pl.phase = q.phase; if (pl.use) { pl.use.t += dt; G.useLooks(dt); if (pl.use && pl.use.t >= pl.use.dur) pl.use = null; }
@@ -85,15 +134,20 @@
       rl: () => { if (!G.gun.act) G.startReload(); }, sv: (d, pl) => { pl.shoveCd = 0; pl.shove = null; G.startShove(); }, kk: (d, pl) => { const q = G.doorById(d); pl.shove = null; if (q) G.startKick(q); }, mp: () => G.melee.press(), mr: () => G.melee.release(), pa: () => { G.melee.m.parryCd = 0; G.melee.parry(); }, un: () => G.melee.unguard(),
       us: (d, pl) => { const it = [...pl.inv.all()].find(q => q.id === d); if (it && !G.Inv.DEFS[it.key].revive) G.startUse(G.findPlace(it), true); }, uc: () => G.cancelUse(), ar: () => { if (G.pl.nade) G.putBack(); G.armNade(); }, pb: () => G.putBack(), nt: (d, pl) => { if (!pl.nade) G.armNade(); if (pl.nade) { pl.nade.fuse = d[3]; G.tossNade([d[0], d[1], d[2]]); } }, sl: (d, pl) => G.lob(d),
       jo: d => G.jolt(d), bo: d => G.goOff(d[0], d[1], d[2]), pm: () => G.pump(), ow: d => G.owLooks(d), bs: d => G.bodySnd(d), lg: d => { const w = G.folk.find(q => q.nid === d); if (w) G.lug(w); }, ld: d => G.putDown(!!d), lt: d => G.throwOff([d[0], d[1], d[2]], d[3]), bl: (d, pl) => { pl.nade = null; G.blastSoon(d[0], d[1], d[2]); },
-      dn: (d, pl) => { pl.net.falls = {d, at: now()}; },
+      dn: (d, pl, tag) => { const n = pl.net; if (tag !== undefined && N.role === 'client') { if (pl.down) return; n.falls = {d, at: now()}; fall(pl, 4); n.hold = now() + LATE + 600; n.fell = now(); return; } n.falls = {d, at: now()}; },          // (a bomb, a shot, a blow: he falls the moment it's known, not a tenth of a second later with everything else)
     };
-    const replay = (w, kind, d) => { const f = ACT[kind]; if (!f || !w._) return; N.show = true; try { N.by(w, () => G.as(w, () => f(d, G.pl))); } catch (e) { N.lastError = kind + ': ' + (e && e.stack || e); } N.show = false; };
+    const replay = (w, kind, d, tag) => { const f = ACT[kind]; if (!f || !w._) return; if (tag !== undefined && kind === 'bs' && openOf(w, tag)) return; if (kind === 'ow' && N.role === 'client') { const n = w.net; if (now() - (n.owPre || -1e9) < 1200) { n.owPre = 0; return; } if (n.ow) owNow(w, n.ow.d); n.ow = {d, at: now()}; return; } N.show = true; try { N.by(w, () => G.as(w, () => f(d, G.pl, tag))); } catch (e) { N.lastError = kind + ': ' + (e && e.stack || e); } N.show = false; };
 
     // ================================================================ hurting somebody who is run elsewhere: he does it to himself
     /** kind: b bullet, m blade or bat, p pushed, x anything by name */
-    N.hurt = (w, kind, d) => { if (N.role === 'client') { if (link) say(link, ['h', w.nid, kind, d]); } else if (w.net && w.net.P) say(w.net.P, ['h', kind, d]); };
+    N.hurt = (w, kind, d) => {
+      if (N.guess) return undefined; const hits = kind === 'b' || kind === 'm'; if (hits) d.push(1 + (Math.random() * 1e9 | 0)); if (N.role === 'client') { if (link) say(link, ['h', w.nid, kind, d]); return hits ? seenHit(w, kind, d, G.ME) : undefined; }
+      if (w.net && w.net.P) { say(w.net.P, ['h', kind, d]); if (hits) all(['hl', w.nid, kind, d], w.net.P, w.x, w.y); } return undefined;
+    };
+    /** the hit as it looks, on whoever isn't run here */
+    const seenHit = (w, kind, d, by) => N.hit(w, d[d.length - 1], () => kind === 'b' ? G.shotBy(d) : G.struckBy(d, by || null));
     const HURT = {
-      b: d => G.shotBy(d), m: d => G.struckBy(d, G.folk.find(w => w.nid === d[0])), p: d => { G.ME.vx += d[0]; G.ME.vy += d[1]; }, c: d => G.bounce(d), t: d => G.treated(d[0], d[1]),
+      b: d => N.hit(G.ME, d[7], () => G.shotBy(d)), m: d => N.hit(G.ME, d[6], () => G.struckBy(d, G.folk.find(w => w.nid === d[0]))), p: d => { G.ME.vx += d[0]; G.ME.vy += d[1]; }, c: d => G.bounce(d), t: d => G.treated(d[0], d[1]),
     };
 
     // ================================================================ zombies: each is run by one computer. Whoever does something to one that is run elsewhere says so
@@ -106,14 +160,15 @@
     const mine = i => { if (!G.horde.own[i]) return false; const z = zeds.get(G.horde.uid[i]); return !(z && z.ghost); };
     /** to whoever runs it */
     const ask = (i, m) => { if (N.role === 'client') { if (link) say(link, m); } else { const r = runs.get(G.horde.uid[i]); if (r) say(r.P, m); } };
-    const lag = () => (N.role === 'client' && link && link.conn.rtt || 60) + LATE + 50;
+    let slowest = 0; const FAR_RUN = 128;          // (the longest ping among those who run zombies; a zombie that somebody playing runs, not the server)
+    const lag = z => (N.role === 'client' && link && link.conn.rtt || 60) + LATE + 50 + (z && z.f & FAR_RUN ? slowest + 60 : 0);
     const looksWounded = (uid, hx, hy, p, part) => { const i = G.indexOf(uid); if (i >= 0) G.woundLooks(i, hx, hy, p, part); };
     /** the horde's own ways of being changed, looked after while there is a network */
     function takeHorde() {
       const H = G.horde; real = {hit: H.hit, stun: H.stun, shove: H.shove, infect: H.infect, killOne: H.killOne, kill: H.kill, stagger: H.stagger, spawn: G.rag.spawn};
       for (const [name, k] of [['hit', 'zh'], ['shove', 'zv'], ['stun', 'zs'], ['infect', 'zi']]) H[name] = function (i, ...a) {
         if (!N.mayZ(i)) return false; if (mine(i)) return real[name].call(H, i, ...a); ask(i, [k, H.uid[i], ...a.map(v => typeof v === 'number' ? R(v * 100) / 100 : v)]);
-        const z = zeds.get(H.uid[i]); if (z && !z.ghost && N.role === 'client') { if (name === 'infect') return false; z.pred = true; z.hold = now() + lag(); } return real[name].call(H, i, ...a);          // (and here it's played out at once)
+        const z = zeds.get(H.uid[i]); if (z && !z.ghost && N.role === 'client') { if (name === 'infect') return false; z.pred = true; z.hold = now() + lag(z); } return real[name].call(H, i, ...a);          // (and here it's played out at once)
       };
       H.killOne = function (i, out, remove) {
         if (!N.mayZ(i)) return 0; const u = H.uid[i]; dying = {uid: u}; zeds.delete(u); runs.delete(u); if (N.role === 'client') gone.set(u, now()); const n = real.killOne.call(H, i, out, remove), d = dying; if (n && N.role === 'server') dead.push(u);
@@ -138,8 +193,8 @@
     // ---- one of them as it goes over the line: 16 bytes, both ways
     const ZSIZE = 16, ROOM = 70, DOORS = 64;
     function putZed(p, i, x0, y0) {
-      const H = G.horde, a = H.anim[i], at = H.atk[i], door = !at && H.dAtk[i]; p.u32(H.uid[i]); p.i16((H.x[i] - x0) * 8); p.i16((H.y[i] - y0) * 8); p.u8(a | (H.face[i] << 4) | (H.variant[i] << 6)); p.u8(cl(H.animT[i] * 50, 0, 255)); p.u8(((H.phase[i] % 8) + 8) % 8 * 31);
-      p.u8((H.arm[i] ? 1 : 0) | (H.down[i] ? 2 : 0) | (H.madT[i] > 0 ? 4 : 0) | (H.stunT[i] > 0 ? 8 : 0) | (at << 4) | (door ? DOORS : 0)); p.u8(cl(Math.ceil(H.hp[i]), 0, 255)); p.u8(H.miss[i]);
+      const H = G.horde, a = H.anim[i], at = H.atk[i], door = !at && H.dAtk[i], r = N.role === 'server' && runs.get(H.uid[i]); p.u32(H.uid[i]); p.i16((H.x[i] - x0) * 8); p.i16((H.y[i] - y0) * 8); p.u8(a | (H.face[i] << 4) | (H.variant[i] << 6)); p.u8(cl(H.animT[i] * 50, 0, 255)); p.u8(((H.phase[i] % 8) + 8) % 8 * 31);
+      p.u8((H.arm[i] ? 1 : 0) | (H.down[i] ? 2 : 0) | (H.madT[i] > 0 ? 4 : 0) | (H.stunT[i] > 0 ? 8 : 0) | (at << 4) | (door ? DOORS : 0) | (r && r.on ? FAR_RUN : 0)); p.u8(cl(Math.ceil(H.hp[i]), 0, 255)); p.u8(H.miss[i]);
       p.u8(H.shv[i] ? H.shv[i] << 6 | cl(R(H.shvT[i] * 50), 0, 63) : at || door ? ((Math.atan2(door ? H.dY[i] : H.atkY[i], door ? H.dX[i] : H.atkX[i]) / tau + 1) % 1) * 255 : cl(H.stunT[i] * 25, 0, 255)); p.u8(H.team[i]);
     }
     const sample = () => ({t: 0, x: 0, y: 0, a: 0, fc: 0, aT: 0, ph: 0, f: 0, e: 0});
@@ -164,15 +219,15 @@
       const H = G.horde, t = now(), client = N.role === 'client', E = client ? G.eyeAt() : null; if (gone.size && (N.sweep = (N.sweep || 0) + dt) > 2) { N.sweep = 0; for (const [u, at] of gone) if (t - at > 6000) gone.delete(u); }
       if (client) { have.clear(); for (let i = 0; i < H.count; i++) have.add(H.uid[i]); for (const [uid, z] of zeds) if (!have.has(uid)) { if (z.own || z.ghost || !z.n) { zeds.delete(uid); continue; } if (t - z.seen > 1500 || H.count >= H.max) continue; const i = H.count++, s = z.s[z.h]; H._init(i, s.x, s.y); H.uid[i] = uid; H.nature(i); H.own[i] = 0; H.variant[i] = z.variant; H.arm[i] = z.f & 1; H.phase[i] = s.ph; } }
       for (let i = H.count - 1; i >= 0; i--) {
-        const uid = H.uid[i], z = zeds.get(uid); if (!z) { if (client) H._remove(i); continue; } if (z.own) { if (client) continue; } const T = client ? clock() : t - (z.src.zoff || 0) - 70;
+        const uid = H.uid[i], z = zeds.get(uid); if (!z) { if (client) H._remove(i); continue; } if (z.own) { if (client) continue; } const T = client ? clock() : t - (z.src.zoff || 0) - (z.src.wait || 70);
         if (z.ghost) { let first = 1e18; for (let k = 0; k < z.n; k++) if (z.s[k].t < first) first = z.s[k].t; if (T < first) { if (t - z.ghost > 1800) { zeds.delete(uid); G.lie(uid); H._remove(i); } continue; } z.ghost = 0; const s = at(z, T); z.kx = H.x[i] - s[0]; z.ky = H.y[i] - s[1]; H.own[i] = 0; }          // (it went on here till the other one's word for it came through)
-        if (client && t - z.seen > (Math.abs(H.x[i] - (E ? E[0] : G.ME.x)) < NEAR - 60 && Math.abs(H.y[i] - (E ? E[1] : G.ME.y)) < NEAR * 0.7 - 60 ? 700 : 2600)) { zeds.delete(uid); G.lie(uid); H._remove(i); continue; }
+        if (client && t - heardAt < 350 && t - z.seen > (Math.abs(H.x[i] - (E ? E[0] : G.ME.x)) < NEAR - 60 && Math.abs(H.y[i] - (E ? E[1] : G.ME.y)) < NEAR * 0.7 - 60 ? 700 : 2600)) { zeds.delete(uid); G.lie(uid); H._remove(i); continue; }
         H.own[i] = 0; const [x, y, s] = at(z, T), down = !!(z.f & 2);
         if (down && H.down[i]) { z.pred = false; z.downT = 0; G.lieAt(uid, x, y, dt); H.hp[i] = Math.min(H.hp[i], z.hp); continue; }
         if (down && t > z.hold) { if ((z.downT += dt) > 0.25) { z.downT = 0; N.replay = true; try { G.fellLooks(i, 0.01, 0.01, 0.25, 0); } finally { N.replay = false; } if (H.down[i]) continue; } } else z.downT = 0;
         if (!down && H.down[i]) { if (t < z.hold) continue; G.riseLooks(i); z.kx = H.x[i] - x; z.ky = H.y[i] - y; }
         // you did something to it just now: it does what it would do if you were alone. The same is on its way back from its own computer; when that has got as far, it takes over again
-        if (z.pred) { if (H.coast(i, dt)) { z.hold = t + lag(); continue; } if (t < z.hold) { H.vx[i] = H.vy[i] = 0; continue; } z.pred = false; z.kx = H.x[i] - x; z.ky = H.y[i] - y; }
+        if (z.pred) { if (H.coast(i, dt)) { z.hold = t + lag(z); continue; } if (t < z.hold) { H.vx[i] = H.vy[i] = 0; continue; } z.pred = false; z.kx = H.x[i] - x; z.ky = H.y[i] - y; }
         if (z.kx || z.ky) { const d = Math.hypot(z.kx, z.ky), m = d > 220 ? d : Math.min(d, Math.max(8, Math.min(d * (1 - Math.exp(-dt * 6)) / dt, d > 60 ? 260 : 85)) * dt), k = d > 0.3 ? (d - m) / d : 0; z.kx *= k; z.ky *= k; }          // (no quicker than it could have walked there)
         const ox = H.x[i], oy = H.y[i], nx = x + z.kx, ny = y + z.ky; if (dt > 0) { H.vx[i] = cl((nx - ox) / dt, -400, 400); H.vy[i] = cl((ny - oy) / dt, -400, 400); } H.x[i] = nx; H.y[i] = ny; wear(i, z, s, T, dt);
       }
@@ -181,7 +236,9 @@
     /** where it was at that time, and the last thing known about it by then */
     const AT = [0, 0, null]; function at(z, T) {
       let A = null, B = null; for (let k = 0; k < z.n; k++) { const s = z.s[k]; if (s.t <= T) { if (!A || s.t > A.t) A = s; } else if (!B || s.t < B.t) B = s; } if (!A) { AT[0] = B.x; AT[1] = B.y; AT[2] = B; return AT; }
-      if (B) { const u = cl((T - A.t) / Math.max(1, B.t - A.t), 0, 1), far = Math.hypot(B.x - A.x, B.y - A.y) > 150; AT[0] = far ? B.x : A.x + (B.x - A.x) * u; AT[1] = far ? B.y : A.y + (B.y - A.y) * u; } else { AT[0] = A.x; AT[1] = A.y; } AT[2] = A; return AT;
+      if (B) { const u = cl((T - A.t) / Math.max(1, B.t - A.t), 0, 1), far = Math.hypot(B.x - A.x, B.y - A.y) > 150; AT[0] = far ? B.x : A.x + (B.x - A.x) * u; AT[1] = far ? B.y : A.y + (B.y - A.y) * u; }
+      else { AT[0] = A.x; AT[1] = A.y; if (A.a <= 2 && z.n > 1) { let C = null; for (let k = 0; k < z.n; k++) { const s = z.s[k]; if (s.t < A.t && (!C || s.t > C.t)) C = s; } const d = C ? A.t - C.t : 0, e = Math.min(T - A.t, 160); if (d > 15 && d < 300 && Math.hypot(A.x - C.x, A.y - C.y) < 40) { AT[0] += (A.x - C.x) / d * e; AT[1] += (A.y - C.y) / d * e; } } }          // (nothing newer yet: it walks on for a moment)
+      AT[2] = A; return AT;
     }
     /** what it is doing, down to the sounds and the dust: the same things horde.js would have set going here */
     function wear(i, z, s, T, dt) {
@@ -218,16 +275,36 @@
       say(P, ['wel', {id: P.id, name, admin: P.admin, map: G.mapNow(), env: env(), t: now(), x, y, old: old ? {inv, hp: old.hp, food: old.food, water: old.water, dead: old.dead} : null, folk: G.folk.filter(w => w.nid && w !== P.w).map(describe), items: G.itemsOut(), doors: G.doorsOut(), works: G.worksOut(), server: O.name}]); all(['in', describe(P.w)], P); O.log(name + ' joined' + (P.admin ? ' (admin)' : '')); O.changed();
     }
     function leave(P, why) { if (!players.has(P.id) || players.get(P.id) !== P) return; players.delete(P.id); P.in = false; offTable(P); for (let i = 0; i < G.horde.count; i++) { const r = runs.get(G.horde.uid[i]); if (r && r.P === P) back(i, G.horde.uid[i]); } N.o.keep(P.key, saved(P)); G.removePerson(P.w); all(['out', P.id]); N.o.log(P.name + ' left' + (why && why !== 'closed' ? ' (' + why + ')' : '')); N.o.changed(); }
+    /* How good somebody's line is: the ping, the longest wait between two of his messages (it wears off over a few seconds), how many get lost. He sends 30 a second. When the server itself stood still, nobody's line is to blame */
+    let tickAt = 0, heldAt = -1e9; const POOR = {rtt: 140, gap: 250, lost: 0.16}, FINE = {rtt: 115, gap: 150, lost: 0.07};
+    function feel(P, seq) {
+      const t = now(), g = t - (P.fastAt || t); P.fastAt = t; if (P.wasSeq === undefined) P.wasSeq = seq; else if (seq > P.wasSeq) { const miss = Math.min(20, seq - P.wasSeq - 1); P.lost = (P.lost || 0) * Math.pow(0.985, miss + 1) + (1 - Math.pow(0.985, miss)); P.wasSeq = seq; } else P.lost = Math.max(0, (P.lost || 0) - 0.015);          /* (only overtaken, not lost) */
+      if (t - tickAt > 120) heldAt = t; const own = t - heldAt < 400 ? 0 : g; P.gap = Math.max(own, (P.gap || 0) * Math.exp(-g / 2600)); P.wait = cl((P.wait || 70) + cl(70 + cl(P.gap - 70, 0, 110) - (P.wait || 70), -g * 0.03, g * 0.25), 70, 180);
+    }
+    /** a line that would make zombies jerk about for everybody else. Not good again before it has been good for a while */
+    function poor(P, t) {
+      const r = P.conn.rtt || 0; if (r > POOR.rtt || P.gap > POOR.gap || P.lost > POOR.lost) P.poorTill = t + 6000; P.poor = P.poorTill > t || !!P.poor && !(r < FINE.rtt && P.gap < FINE.gap && P.lost < FINE.lost); return P.poor;
+    }
+    /** is there anybody near enough to see what his line does to them? On his own he keeps them, whatever it's like: then nothing round him waits for the network */
+    const company = P => { for (const Q of players.values()) if (Q !== P && Q.in && Q.w && Math.abs(eye(Q).x - P.w.x) < 1100 && Math.abs(eye(Q).y - P.w.y) < 800) return true; return false; };
+    /** he has gone quiet: all of his at once, before anybody sees them stand still. They go on from where they were seen last */
+    function takeAll(P, t) {
+      const L = [], H = G.horde; for (let i = 0; i < H.count; i++) { const uid = H.uid[i], r = runs.get(uid); if (r && r.P === P) { back(i, uid); L.push(uid); } } if (L.length) say(P, ['z!', L]); P.poorTill = t + 6000;
+    }
+    function lines(t) {
+      let most = 0; for (const P of players.values()) { if (!P.in || !P.w) continue; const quiet = t - (P.heard || 0); P.mute = quiet > 1500; if (quiet > 230 && t - heldAt > 400 && company(P)) takeAll(P, t); if (P.runsAny) most = Math.max(most, P.conn.rtt || 0); }
+      if (t - pgAt > 2000) { pgAt = t; for (const uid of runs.keys()) if (G.indexOf(uid) < 0) { runs.delete(uid); zeds.delete(uid); } for (const P of players.values()) if (P.in) say(P, ['pg', R(most)]); }
+    } let pgAt = 0;
     /** who runs which zombie: the nearest player who has it on his screen, so that a hit is felt at once. The ones nobody sees are run here: that spares everybody's computer, and nobody can tell. Never while it's in the middle of something */
     const sees = (P, i, more) => { const H = G.horde, x = H.x[i], y = H.y[i], V = P.view; return !!V && Math.abs(x - V[0]) < V[2] + more && Math.abs(y - V[1]) < V[3] + more || Math.hypot(P.w.x - x, P.w.y - y) < (V ? 240 : 420) + more; };
     let tGive = 0; const busy = i => { const H = G.horde; return H.atk[i] || H.shv[i] || H.dAtk[i] || H.down[i] || H.stunT[i] > 0 || H.anim[i] === 4; };
     function handOut(t) {
-      if (t - tGive < 200) return; tGive = t; const H = G.horde, L = [...players.values()].filter(P => P.in && P.w && t - (P.heard || 0) < 450 && !(P.idle > t)); for (const P of players.values()) P.zg = 0;
+      lines(t); if (t - tGive < 200) return; tGive = t; const H = G.horde, L = [...players.values()].filter(P => P.in && P.w && t - (P.heard || 0) < 450 && !(P.idle > t)), BAD = new Set(L.filter(P => poor(P, t) && company(P))); for (const P of players.values()) { P.zg = 0; P.runsAny = false; } for (const r of runs.values()) r.P.runsAny = true;
       for (let near = 1; near >= 0; near--) for (let i = 0; i < H.count; i++) {
-        if (!H.alive[i]) continue; const uid = H.uid[i], r = runs.get(uid); let b = null, bd = 1e9, md = 1e9; for (const P of L) { const d = Math.hypot(P.w.x - H.x[i], P.w.y - H.y[i]); if (r && r.P === P) md = d; if (d < bd && sees(P, i, 110)) { bd = d; b = P; } }
+        if (!H.alive[i]) continue; const uid = H.uid[i], r = runs.get(uid); let b = null, bd = 1e9, md = 1e9; for (const P of L) { const d = Math.hypot(P.w.x - H.x[i], P.w.y - H.y[i]); if (r && r.P === P) md = d; if (d < bd && !BAD.has(P) && sees(P, i, 110)) { bd = d; b = P; } }
         if (!r) { if (b && (!near || bd < 300) && b.zg < (b.most || 60) && !busy(i)) give(i, b, t); continue; } if (near) continue;
-        if (!L.includes(r.P)) { back(i, uid); continue; } if (!r.on) { if (t - r.at > 2500) { r.P.idle = t + 15000; back(i, uid); } continue; } if (r.left) { if (t - r.left > 900) back(i, uid); continue; }
-        if (!sees(r.P, i, 230) && (!busy(i) || md > 900) || b && b !== r.P && bd + 56 < md && !busy(i)) { r.left = t; say(r.P, ['z-', uid]); }
+        if (!L.includes(r.P)) { if (r.P.in) takeAll(r.P, t); else back(i, uid); continue; } if (!r.on) { if (t - r.at > 2500) { r.P.idle = t + 15000; back(i, uid); } continue; } if (r.left) { if (t - r.left > 900) back(i, uid); continue; }
+        if (!sees(r.P, i, 230) && (!busy(i) || md > 900) || b && b !== r.P && bd + 56 < md && !busy(i) || BAD.has(r.P)) { r.left = t; say(r.P, ['z-', uid]); }
       }
     }
     function give(i, P, t) { const H = G.horde, uid = H.uid[i]; if (P.zg !== undefined) P.zg++; runs.set(uid, {P, at: t, on: false, left: 0}); known1(P, i); say(P, ['z+', packZ(i)]); }
@@ -262,7 +339,7 @@
       const b = new Uint8Array(d); if (b.length < 4 || b.length > 1500 || P.w.down && P.w.down.ko && !P.w.down.dead) return; const o = new Uint8Array(b.length + 1); o[0] = 4; o[1] = P.id; o.set(b.subarray(1), 2); if (isDead(P)) { for (const Q of players.values()) if (Q !== P && Q.in && isDead(Q)) Q.conn.fast(o.buffer); return; } const radio = G.radioHeld(P.w.inv);
       for (const Q of players.values()) if (Q !== P && Q.in && (radio || Math.abs(eye(Q).x - P.w.x) < 1000 && Math.abs(eye(Q).y - P.w.y) < 1000)) Q.conn.fast(o.buffer); if (b[1] & 1 && now() - (P.loudT || 0) > 300) { P.loudT = now(); N.world(() => G.noise(P.w, b[2] / 255)); }
     }
-    function state(P, d) { const u = new Unpack(d); if (u.u8() !== 2) return; const seq = u.u32(); if (P.seq !== undefined && seq <= P.seq) return; P.seq = seq; P.heard = now(); const q = getPerson(u); q.at = now(); q.t = 0; P.w.net.buf.push(q); }
+    function state(P, d) { const u = new Unpack(d); if (u.u8() !== 2) return; const seq = u.u32(); feel(P, seq); if (P.seq !== undefined && seq <= P.seq) return; P.seq = seq; P.heard = now(); const q = getPerson(u); q.at = now(); q.t = 0; P.w.net.buf.push(q); }
     /** something done to a zombie by somebody playing: done here if it's run here, otherwise passed on to whoever runs it */
     function zop(P, m) { const i = G.indexOf(m[1]); if (i < 0) return; const r = runs.get(m[1]); if (r && r.on) { if (r.P !== P) say(r.P, m); return; } N.zed(() => OPS[m[0]](i, ...m.slice(2))); }
     /** something everybody sees: knocked over, a part off. Whoever runs it does it, the rest show it */
@@ -284,15 +361,17 @@
       vw: (P, m) => { P.view = m.slice(1, 5).map(Number); if (P.view.some(v => !isFinite(v))) P.view = null; },
       bo: (P, m) => { P.box = m[1]; showBox(P, m[1]); }, bc: P => { P.box = null; }, bs: (P, m) => { const k = m[1], p = boxOf(k), v = boxVer.get(k) || 0; if (!p) return; if (m[3] !== v || !Array.isArray(m[2])) { showBox(P, k, true); return; } for (let i = 0; i < p.slots.length; i++) p.slots[i] = m[2][i] || null; boxVer.set(k, v + 1); say(P, ['bv', k, v + 1]); for (const o of players.values()) if (o !== P && o.in && o.box === k) showBox(o, k); },
       tk: (P, m) => { const w = G.folk.find(q => q.nid === m[1]); if (!w) return; const L = [...w.inv.all()], it = L.find(q => q.id === m[2]); if (!it) { say(P, ['i!', m[2]]); return; } if (m[3] > 0) { it.n = m[3]; w.inv.ver++; } else w.inv.lose(it); if (w.net && w.net.P) { say(w.net.P, ['tk', m[2], m[3]]); all(['iv', w.nid, invOut(w.inv)], w.net.P); } },
-      see: (P, m) => { P.eye = Number.isFinite(m[1]) && Number.isFinite(m[2]) ? {x: m[1], y: m[2]} : null; }, bd: (P, m) => { bodyIn(P.w, m[1]); for (const o of players.values()) if (o !== P && o.in && Math.abs(o.w.x - P.w.x) < 460 && Math.abs(o.w.y - P.w.y) < 330) say(o, ['bd', P.id, m[1]]); }, st: (P, m) => { markIn(P.w, m[1]); all(['st', P.id, m[1]], P); },
-      a: (P, m) => { if (P.w._) { replay(P.w, m[1], m[2]); all(['a', P.id, m[1], m[2]], P, P.w.x, P.w.y); } },
+      see: (P, m) => { P.eye = Number.isFinite(m[1]) && Number.isFinite(m[2]) ? {x: m[1], y: m[2]} : null; }, bd: (P, m) => { bodyIn(P.w, m[1]); for (const o of players.values()) if (o !== P && o.in && Math.abs(o.w.x - P.w.x) < 460 && Math.abs(o.w.y - P.w.y) < 330) say(o, ['bd', P.id, m[1]]); }, st: (P, m) => { markIn(P.w, m[1]); all(['st', P.id, ...m.slice(1, 3)], P); }, gs: (P, m) => all(['gs', P.id, ...m.slice(1, 4)], P, P.w.x, P.w.y),
+      a: (P, m) => { if (P.w._) { replay(P.w, m[1], m[2], m[3]); all(['a', P.id, ...m.slice(1, 4)], P, P.w.x, P.w.y); } },
       zf: zshow, zc: zshow, zb: (P, m) => { all(m, P, P.w.x, P.w.y); const w = G.folk.find(q => q.nid === m[2]); if (w && !w.net) N.zed(() => G.bite(m[1], w, m[3])); }, ta: (P, m) => all(m, P), ak: (P, m) => { all(m, P); G.kitIn(m[1], m[2]); },
+      /** what became of the ones he ran on while nothing of his got through */
+      zy: (P, m) => { for (const [uid, hp, miss] of m[1] || []) { const i = G.indexOf(uid); if (i < 0) continue; const r = runs.get(uid); if (r && r.P !== P) say(r.P, ['zd', uid, Math.max(0, G.horde.hp[i] - hp)]); else G.horde.hp[i] = Math.max(1, Math.min(G.horde.hp[i], hp)); G.horde.miss[i] |= miss; } }, sp: (P, m) => { P.spot = !!m[1]; },
       'z=': (P, m) => { const r = runs.get(m[1][0]), i = G.indexOf(m[1][0]); if (!r || r.P !== P || i < 0) return; back(i, m[1][0]); unpackZ(i, m[1], true); },
       zk: (P, m) => { const i = G.indexOf(m[1]); runs.delete(m[1]); zeds.delete(m[1]); scars.delete(m[1]); if (i < 0) return; const o = []; real.killOne.call(G.horde, i, o, true); P.w.life.kills++; if (m[2]) real.spawn.apply(G.rag, m[2]); all(['zk', m[1], m[2] || 0], P); },
       zw: (P, m) => { all(m, P); const i = G.indexOf(m[1]); if (i >= 0) scar(m[1], m[2] - R(G.horde.x[i]), m[3] - R(G.horde.y[i]), m[4], m[5]); },
       ct: chat, sy: (P, m) => { const q = m[1]; if (!Array.isArray(q) || q.length > 6 || q[0] !== 'm' || now() - (P.sayT || 0) < 250) return; P.sayT = now(); all(['sy', P.id, q], P, P.w.x, P.w.y, 640); },
       iv: (P, m) => { invIn(P.w.inv, m[1]); all(['iv', P.id, m[1]], P); }, lk: (P, m) => { P.w.look = m[1]; P.w.inv.ver++; all(['lk', P.id, m[1]], P); }, vt: (P, m) => { P.food = m[1]; P.water = m[2]; },
-      h: (P, m) => { const w = G.folk.find(q => q.nid === m[1]); if (!w) return; if (w.net && w.net.P) { say(w.net.P, ['h', m[2], m[3]]); return; } except = P; try { N.by(null, () => G.as(w, () => HURTFOE[m[2]] && HURTFOE[m[2]](m[3], P.w))); } finally { except = null; } },
+      h: (P, m) => { const w = G.folk.find(q => q.nid === m[1]); if (!w) return; const hits = (m[2] === 'b' || m[2] === 'm') && Array.isArray(m[3]); if (w.net && w.net.P) say(w.net.P, ['h', m[2], m[3]]); if (hits) for (const Q of players.values()) if (Q.in && Q !== P && Q.w !== w && Math.abs(eye(Q).x - w.x) < FAR && Math.abs(eye(Q).y - w.y) < FAR) say(Q, ['hl', w.nid, m[2], m[3]]); if (w.net && w.net.P) return; except = P; try { N.by(null, () => G.as(w, () => HURTFOE[m[2]] && HURTFOE[m[2]](m[3], P.w))); } finally { except = null; } },
       fg: (P, m) => { const k = m[1] | 0, e = G.lampPos(k), how = m[2] === 'apart' ? 'apart' : 'hands'; if (e && Math.hypot(e[0] - P.w.x, e[1] - P.w.y) < 120 && G.decorDown(k, how)) all(['fg', k, how], P); }, fh: (P, m) => { const k = m[1] | 0, e = G.lampPos(k), d = Math.min(400, +m[2] || 0); if (e && Math.hypot(e[0] - P.w.x, e[1] - P.w.y) < 120) N.by(null, () => G.decorHurt(k, d)); },
       lx: (P, m) => { const k = m[1] | 0, e = G.lampPos(k); if (e && Math.hypot(e[0] - P.w.x, e[1] - P.w.y) < 1200 && G.lampDown(k)) all(['lx', k], P); }, ds: (P, m) => { const d = G.doorById(m[1]); if (!d) return; except = P; try { N.by(null, () => G.strikeDoor(d, m[2])); } finally { except = null; } }, dd: (P, m) => { const d = G.doorById(m[1]); if (!d || Math.hypot(d.cx - P.w.x, d.cy - P.w.y) > 80) return; except = P; try { N.by(null, () => G.doorAct(d, m[2], m[3])); } finally { except = null; } all(m, P); },
       gl: (P, m) => { const w = G.pane(m[1], m[2]); if (w) N.by(null, () => G.breakGlass(w, m[3], m[4], m[5] / 100, m[6] / 100, m[7])); },
@@ -301,11 +380,11 @@
     };
     for (const k of WORKS) FROM[k] = built;
     /** hits on somebody the server runs (an enemy) */
-    const HURTFOE = {b: d => G.shotBy(d), m: (d, by) => G.struckBy(d, by), p: d => { G.pl.vx += d[0]; G.pl.vy += d[1]; }, c: d => G.bounce(d), t: d => G.treated(d[0], d[1])};
+    const HURTFOE = {b: d => N.hit(G.pl, d[7], () => G.shotBy(d)), m: (d, by) => N.hit(G.pl, d[6], () => G.struckBy(d, by)), p: d => { G.pl.vx += d[0]; G.pl.vy += d[1]; }, c: d => G.bounce(d), t: d => G.treated(d[0], d[1])};
     let itemN = 0; N.itemId = () => ++itemN;
 
     function serverTick(dt) {
-      const t = now(), H = G.horde; for (const w of G.folk) if (!w.net && w !== G.ME && !w.nid) { w.nid = freeId(); w.fk = w.fk || 0; all(['in', describe(w)]); w.nver = w.inv.ver; } else if (!w.net && w !== G.ME && w.nver !== w.inv.ver && (w.nverT = (w.nverT || 0) - dt) <= 0) { w.nver = w.inv.ver; w.nverT = 0.5; all(['iv', w.nid, invOut(w.inv)]); }
+      const t = now(), H = G.horde; if (tickAt && t - tickAt > 150) heldAt = t; tickAt = t; for (const w of G.folk) if (!w.net && w !== G.ME && !w.nid) { w.nid = freeId(); w.fk = w.fk || 0; all(['in', describe(w)]); w.nver = w.inv.ver; } else if (!w.net && w !== G.ME && w.nver !== w.inv.ver && (w.nverT = (w.nverT || 0) - dt) <= 0) { w.nver = w.inv.ver; w.nverT = 0.5; all(['iv', w.nid, invOut(w.inv)]); }
       for (const id of [...known.keys()]) if (!G.folk.some(w => w.nid === id)) { const w = known.get(id); known.delete(id); all(['out', id, w && w.laid ? 1 : 0]); } for (const w of G.folk) if (w.nid && !w.net) known.set(w.nid, w);
       if (doorsNew.size) for (const [d, at] of doorsNew) if (t - at > 400) { doorsNew.delete(d); if (!d.gone) all(['do', G.doorOut(d)]); }
       envLook(dt); if (dead.length) { for (const u of dead) scars.delete(u); all(['zx', dead.splice(0)]); } handOut(t); if (t - tSnap < 1000 / HZ) return; tSnap = Math.max(t - 30, tSnap + 1000 / HZ); N.tick = (N.tick || 0) + 1;
@@ -314,7 +393,7 @@
     /** a door that moved: how it is in the end, once it has settled, so everybody has the same */
     const doorsNew = new Map(); N.doorDirty = d => doorsNew.set(d, now());
     const known = new Map();
-    function sendPeople(P, t) { const L = G.folk.filter(w => w.nid && w !== P.w && (N.tick % 10 === P.id % 10 || Math.abs(w.x - eye(P).x) < FAR && Math.abs(w.y - eye(P).y) < FAR * 0.7)); const p = new Pack(6 + L.length * PSIZE); p.u8(1); p.u32(t); p.u8(L.length); for (const w of L) putPerson(p, w); P.conn.fast(p.done()); }
+    function sendPeople(P, t) { const L = G.folk.filter(w => w.nid && (w !== P.w || P.spot) && (w === P.w || N.tick % 10 === P.id % 10 || Math.abs(w.x - eye(P).x) < FAR && Math.abs(w.y - eye(P).y) < FAR * 0.7)); const p = new Pack(6 + L.length * PSIZE); p.u8(1); p.u32(t); p.u8(L.length); for (const w of L) putPerson(p, w); P.conn.fast(p.done()); }
     const zq = new Int32Array(6000);
     /** the zombies round him: those he can see every time, those further off now and then */
     function sendZeds(P, t) {
@@ -336,19 +415,21 @@
       }});
     });
     function settle(q) {
-      giveBack(); N.role = 'client'; N.id = q.id; N.admin = q.admin; N.name = q.name; N.server = q.server; zeds.clear(); gone.clear(); waiting.clear(); G.workIds(q.id * 1e7 + Math.floor(Math.random() * 1e5) * 10); G.Inv.ids(q.id * 1e8 + Math.floor(Math.random() * 1e6) * 10); N.world(() => { G.goMap(q.map); G.setEnv(q.env); }); takeHorde(); const ME = G.ME; ME.nid = q.id; ME.name = q.name; ME.x = q.x; ME.y = q.y; G.lookAtMe(); G.cleanSkin(ME);
+      giveBack(); spotAsked = false; spots.length = 0; slowest = 0; heardAt = now(); N.role = 'client'; N.id = q.id; N.admin = q.admin; N.name = q.name; N.server = q.server; zeds.clear(); gone.clear(); waiting.clear(); G.workIds(q.id * 1e7 + Math.floor(Math.random() * 1e5) * 10); G.Inv.ids(q.id * 1e8 + Math.floor(Math.random() * 1e6) * 10); N.world(() => { G.goMap(q.map); G.setEnv(q.env); }); takeHorde(); const ME = G.ME; ME.nid = q.id; ME.name = q.name; ME.x = q.x; ME.y = q.y; G.lookAtMe(); G.cleanSkin(ME);
       if (q.old) try { invIn(ME.inv, q.old.inv); G.healTo(q.old); } catch (e) { N.lastError = 'old: ' + (e && e.stack || e); } if (!q.old) G.roundStart(); G.itemsIn(q.items); G.worksIn(q.works); G.doorsIn(q.doors); for (const w of q.folk) addPuppet(w); invVer = ME.inv.ver; say(link, ['iv', invOut(ME.inv)]); lookWas = '';
     }
     N.leave = why => { if (!N.role) return; const r = N.role; N.role = ''; giveBack(); if (r === 'client') { const l = link; link = null; if (l) l.conn.close(why || 'closed'); zeds.clear(); for (const w of G.folk.slice()) if (w.net) G.removePerson(w); G.ME.nid = 0; } else { for (const P of players.values()) P.conn.close('the server stopped'); players.clear(); } N.admin = false; };
     N.lost = why => { const l = link; link = null; N.role = ''; giveBack(); zeds.clear(); for (const w of G.folk.slice()) if (w.net) G.removePerson(w); if (l) l.conn.close(); if (N.onLost) N.onLost(why); };
     const person = id => G.folk.find(w => w.nid === id && w !== G.ME);
     const TO = {
-      in: m => { const w = person(m[1].id); if (w) G.removePerson(w); if (m[1].id !== N.id) addPuppet(m[1]); }, out: m => { const w = person(m[1]); if (w) { if (m[2]) G.as(w, () => G.leaveBody()); G.removePerson(w); } }, st: m => { const w = person(m[1]); if (w) G.paint(w, m[2]); }, a: m => { const w = person(m[1]); if (w) replay(w, m[2], m[3]); }, iv: m => { const w = person(m[1]); if (w) invIn(w.inv, m[2]); }, lk: m => { const w = person(m[1]); if (w) { w.look = m[2]; w.inv.ver++; } },
+      in: m => { const w = person(m[1].id); if (w) G.removePerson(w); if (m[1].id !== N.id) addPuppet(m[1]); }, out: m => { const w = person(m[1]); if (w) { if (m[2]) G.as(w, () => G.leaveBody()); G.removePerson(w); } }, st: m => { const w = person(m[1]); if (w) told(w, m[2], m[3]); }, gs: m => { const w = person(m[1]); if (w && w.net) settle1(w, m[2], m[4]); }, hl: m => { const w = person(m[1]); if (w) seenHit(w, m[2], m[3], m[2] === 'm' ? G.folk.find(q => q.nid === m[3][0]) : null); }, a: m => { const w = person(m[1]); if (w) replay(w, m[2], m[3], m[4]); }, iv: m => { const w = person(m[1]); if (w) invIn(w.inv, m[2]); }, lk: m => { const w = person(m[1]); if (w) { w.look = m[2]; w.inv.ver++; } },
       h: m => { if (HURT[m[1]]) G.as(G.ME, () => HURT[m[1]](m[2])); },
       /** this one is yours now: it goes on from what you see of it */
       'z+': m => { const q = m[1], uid = q[0], H = G.horde; if (gone.has(uid)) return; let i = G.indexOf(uid), z = zeds.get(uid); const isNew = i < 0; if (isNew) { if (H.count >= H.max) return; i = H.count++; H._init(i, q[1], q[2]); H.uid[i] = uid; } if (!z) zeds.set(uid, z = fresh(uid)); const hit = z.hit; unpackZ(i, q, isNew); if (!isNew && (H.atk[i] === 1 || H.atk[i] === 2) && hit) H.atkLive[i] = 1; H.own[i] = 1; H.dAtk[i] = 0; z.own = true; z.ghost = 0; z.pred = false; z.n = 0; z.h = -1; z.lt = -1; z.kx = z.ky = 0; },
       /** and now somebody else's: here it goes on till the first word from him */
       'z-': m => { const i = G.indexOf(m[1]), z = zeds.get(m[1]); if (i < 0 || !z || !z.own) return; say(link, ['z=', packZ(i)]); z.own = false; z.ghost = now(); z.n = 0; z.h = -1; z.lt = -1; z.seen = now(); },
+      /** the server runs these again: nothing of yours got through for a moment. Yours go on till its first word; what you did to them meanwhile counts */
+      'z!': m => { const L = []; for (const uid of m[1]) { const i = G.indexOf(uid), z = zeds.get(uid); if (i < 0 || !z || !z.own) continue; L.push([uid, R(G.horde.hp[i] * 10) / 10, G.horde.miss[i]]); z.own = false; z.ghost = now(); z.n = 0; z.h = -1; z.lt = -1; z.seen = now(); } if (L.length) say(link, ['zy', L]); }, pg: m => { slowest = +m[1] || 0; },
       zb: m => { const w = m[2] === N.id ? G.ME : person(m[2]); if (w) N.by(w, () => G.bite(m[1], w, m[3])); }, zq: m => { scarsIn.set(m[1], m[2]); },
       mt: m => { G.tableSays(m[1], m[2]); }, lx: m => { G.lampDown(m[1] | 0); }, fg: m => { G.decorDown(m[1] | 0, String(m[2])); }, ct: m => { G.chatIn(m[3] === 4 ? null : person(m[1]), m[2], m[3], m[4]); }, sy: m => { const w = person(m[1]); if (w) G.talked(w, m[2]); },
       zk: m => { const i = G.indexOf(m[1]); zeds.delete(m[1]); gone.set(m[1], now()); if (i >= 0) { const o = []; real.killOne.call(G.horde, i, o, true); } if (m[2]) { const n = real.spawn.apply(G.rag, m[2]); void n; G.deathLooks(m[2]); } }, zx: m => { for (const u of m[1]) { const i = G.indexOf(u); zeds.delete(u); gone.set(u, now()); if (i >= 0) { const o = []; real.killOne.call(G.horde, i, o, true); } } },
@@ -373,12 +454,18 @@
     }
     function boxStep() { if (!box) return; const I = G.ME.inv; if (!I.box) { say(link, ['bc']); box = null; return; } if (box.v < 0 || box.sent) return; const S = I.box.slots, t = ids(S); if (t === box.is) return; box.is = t; box.sent = JSON.parse(JSON.stringify(S)); say(link, ['bs', box.k, S, box.v]); }
     function fromFast(b) {
-      const u = new Unpack(b), k = u.u8(); if (k === 4) { const w = person(u.u8()), f = u.u8(), l = u.u8() / 255; if (w) G.said(w, new Uint8Array(b, 4), !!(f & 1), l); return; } if (k === 5) { const w = person(u.u8()); if (w) G.air(w, new Uint8Array(b, 2)); return; } const t = u.u32(); tick(t);
-      if (k === 1) { const n = u.u8(); for (let i = 0; i < n; i++) { const q = getPerson(u), w = person(q.id); q.t = t; q.at = now(); if (w && w.net) { const L = w.net.buf; if (!L.length || L[L.length - 1].t < t) L.push(q); if (L.length > 40) L.shift(); } } }
+      const u = new Unpack(b), k = u.u8(); if (k === 4) { const w = person(u.u8()), f = u.u8(), l = u.u8() / 255; if (w) G.said(w, new Uint8Array(b, 4), !!(f & 1), l); return; } if (k === 5) { const w = person(u.u8()); if (w) G.air(w, new Uint8Array(b, 2)); return; } const t = u.u32(); tick(t); heardAt = now();
+      if (k === 1) { const n = u.u8(); for (let i = 0; i < n; i++) { const q = getPerson(u); if (q.id === N.id) { spots.push([t, q.x, q.y]); if (spots.length > 12) spots.shift(); continue; } const w = person(q.id); q.t = t; q.at = now(); if (w && w.net) { const L = w.net.buf; if (!L.length || L[L.length - 1].t < t) L.push(q); if (L.length > 40) L.shift(); } } }
       else if (k === 3) zedsIn(u, t, null);
     }
+    /** where the server has you by its latest word (a twentieth of a second ago, so that it glides): [x, y], or null */
+    let heardAt = 0, spotAsked = false; const spots = []; N.wantSpot = false;
+    N.spot = () => {
+      if (N.role !== 'client' || !spotAsked || !spots.length || now() - heardAt > 4000) return null; const T = now() - (offset || 0) - 60; let A = spots[0], B = null; for (const s of spots) if (s[0] <= T) A = s; else { B = s; break; }
+      if (!B || B[0] <= A[0]) return [A[1], A[2]]; const k = cl((T - A[0]) / (B[0] - A[0]), 0, 1); return Math.hypot(B[1] - A[1], B[2] - A[2]) > 90 ? [B[1], B[2]] : [A[1] + (B[1] - A[1]) * k, A[2] + (B[2] - A[2]) * k];
+    };
     function clientTick(dt) {
-      if (!link) return; const t = now(), ME = G.ME; if (ME.inv.ver !== invVer && (invT -= dt) <= 0) { invVer = ME.inv.ver; invT = 0.2; say(link, ['iv', invOut(ME.inv)]); } const lk = JSON.stringify(ME.look || null); if (lk !== lookWas) { lookWas = lk; say(link, ['lk', ME.look || null]); } if ((vitT -= dt) <= 0) { vitT = 5; say(link, ['vt', R(ME.vit.food), R(ME.vit.water)]); }
+      if (!link) return; const t = now(), ME = G.ME; if (N.wantSpot !== spotAsked) { spotAsked = N.wantSpot; spots.length = 0; say(link, ['sp', spotAsked ? 1 : 0]); } if (ME.inv.ver !== invVer && (invT -= dt) <= 0) { invVer = ME.inv.ver; invT = 0.2; say(link, ['iv', invOut(ME.inv)]); } const lk = JSON.stringify(ME.look || null); if (lk !== lookWas) { lookWas = lk; say(link, ['lk', ME.look || null]); } if ((vitT -= dt) <= 0) { vitT = 5; say(link, ['vt', R(ME.vit.food), R(ME.vit.water)]); }
       const E = G.eyeAt(); if (E || seeing) { if ((seeT -= dt) <= 0 || !E) { seeT = 0.2; say(link, E ? ['see', R(E[0]), R(E[1])] : ['see']); } seeing = !!E; } boxStep(); if ((bodyT -= dt) <= 0) { bodyT = 1; if (G.folk.some(w => w.net && !w.net.foe && Math.abs(w.x - ME.x) < 440 && Math.abs(w.y - ME.y) < 310)) { const q = bodyOut(ME), s = JSON.stringify(q); if (s !== bodyWas) { bodyWas = s; say(link, ['bd', q]); } } }
       if (scarsIn.size) for (const [u, L] of scarsIn) { const i = G.indexOf(u); if (i >= 0) { scarsIn.delete(u); G.scarred(i, L); } else if (scarsIn.size > 500) scarsIn.delete(u); }
       if (t - tZed >= 1000 / HZ - 4) { tZed = Math.max(t - 20, tZed + 1000 / HZ); zedsOut(t); }

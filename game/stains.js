@@ -85,6 +85,10 @@
       for (let y = 0; y < EH * EVIEWS; y++) L.perm.set(this.buf.subarray(((oy + y) * this.W + ox) * 4, ((oy + y) * this.W + ox + EW) * 4), y * EW * 4);
       this.fade.set(s, L);
     }
+    /** all that's on a character now, to go back to (sync.js: something shown before it was certain) */
+    keepEntity(s) { const L = this.fade.get(s); return L ? {s, L, perm: L.perm.slice(), film: L.film.slice(), born: L.born.slice(), life: L.life.slice(), kind: L.kind.slice(), live: L.live} : null; }
+    /** as it was then. False: the map is somebody else's by now */
+    bringBack(q) { const L = q && this.fade.get(q.s); if (!L || L !== q.L) return false; L.perm = q.perm.slice(); L.film = q.film.slice(); L.born.set(q.born); L.life.set(q.life); L.kind.set(q.kind); L.live = q.live; this._compose(L); return true; }
     /** wash it all off (what's splashed on; wounds and bandages stay) */
     wash(s) { const L = this.fade.get(s); if (L) { L.film.fill(0); L.live = 0; this._compose(L); } }
     /** rain takes some of it off (k: 0..1 of what's there), all but the wet */

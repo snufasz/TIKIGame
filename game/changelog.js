@@ -2,6 +2,19 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 24, date: '26 December 2026', list: [
+      'Big frame drops after long fights fixed: walking back over old ground, opening and closing screens',
+      'Explosions, bullets and blades: you see the blood, the wounds and the fall on other players at once, whatever anybody\u2019s ping is',
+      'A laggy player no longer makes the zombies round him lag for everybody else, and moves more smoothly himself',
+      'Outfits: ten places under Character to keep how you look, with names of your own. And a button that picks at random',
+      '48 new kinds of eyes. Moustaches are gone',
+      'Sleeves and bare arms no longer change places while walking',
+      'Home-made guns take every normal magazine of their calibre, and home-made magazines go into normal guns',
+      'Right click on a thing: Main hand comes first, then Second slot',
+      'Speech stays right over the head: it shakes along, keeps its height, never leaves the screen and is gone the moment somebody dies',
+      'You no longer hear people type whose words you can\u2019t see',
+      'Settings, Video: Where the server sees you. A faint shape of you, only while it isn\u2019t where you are',
+    ]},
     {v: 23, date: '26 December 2026', list: [
       'Map table: its kit is made at the crafting bench, or found among papers. Press E at it to plan together',
       'What everybody at it has explored, marked and drawn lies on one map. You see what the others draw while they draw it',

@@ -471,15 +471,15 @@
       if (p.k === 'g') {
         acts.push([st.tab === 'them' ? 'TAKE' : 'PICK UP', 'E', () => api.pickUp(groundOf(p.id))]);
         if (d.slot && !I.wear[d.slot]) acts.push(['WEAR', '', () => api.pickUp(groundOf(p.id), {k: 'wear', s: d.slot})]);
-        if (!I.hand) acts.push(['HOLD', '', () => api.pickUp(groundOf(p.id), {k: 'hand'})]);
+        if (!I.hand) acts.push(['MAIN HAND', '', () => api.pickUp(groundOf(p.id), {k: 'hand'})]); if (!d.slot && !I.second[0]) acts.push(['SECOND SLOT', '', () => api.pickUp(groundOf(p.id), {k: 'c', c: 'second', i: 0})]);
       } else {
         if (d.use) acts.push([UP(useVerb(it)), p.k === 'hand' ? 'HOLD LMB' : '', () => { if (!api.use(p)) snd('uideny'); }]);
         if (it.key === 'bottle') acts.push(['POUR OVER YOURSELF', p.k === 'hand' ? 'RMB' : '', () => { if (!api.wash(p)) snd('uideny'); }]);
         if (p.k === 'wear') acts.push(['TAKE OFF', 'DRAG', () => quick(ps)]);
         else if (d.slot) acts.push(['WEAR', 'DRAG', () => { const r = I.move(p, {k: 'wear', s: d.slot}); if (r) snd('uideny'); else snd('wear', it); }]);
         if (it.key === 'walkie') acts.push([it.lit === false ? 'SWITCH ON' : 'SWITCH OFF', p.k === 'hand' ? 'LMB' : '', () => api.radio(it)]);
-        if (p.k === 'hand') acts.push(['PUT AWAY', '', () => quick(ps)]); if (p.c !== 'second' && !d.slot) acts.push(['SECOND SLOT', '', () => { const r = I.move(p, {k: 'c', c: 'second', i: 0}); if (r) snd('uideny'); else snd('uiplace', it); }]);
-        else if (p.k !== 'wear' || !it.slots || Inv.isEmpty(it)) acts.push(['HOLD', '', () => { const r = I.move(p, {k: 'hand'}); if (r) snd('uideny'); else snd('uiplace', it); }]);
+        const to = q => () => { const r = I.move(p, q); if (r) snd('uideny'); else snd('uiplace', it); };
+        if (p.k === 'hand') acts.push(['PUT AWAY', '', () => quick(ps)]); else if (p.k !== 'wear' || !it.slots || Inv.isEmpty(it)) acts.push(['MAIN HAND', '', to({k: 'hand'})]); if (p.c !== 'second' && !d.slot) acts.push(['SECOND SLOT', '', to({k: 'c', c: 'second', i: 0})]);          // (the main hand always first)
         if (worn(it) && it.c < (it.cx || 1) - 0.01 && api.mend && I.count('repairkit') > 0) acts.push(['MEND', 'REPAIR KIT', () => { if (!api.mend(it)) snd('uideny'); }]); if (CF && api.apart && CF.parts(it)) acts.push(['TAKE APART', '', () => { if (!api.apart(it)) snd('uideny'); }]);
         if (it.n > 1) acts.push(['SPLIT', `${Math.floor(it.n / 2)} ON CURSOR`, () => split(ps)]);
         // magazines and guns

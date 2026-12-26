@@ -236,6 +236,8 @@
           : `${g.cap} rounds of ${GN.CAL[g.cal].name} when full. Load it from loose rounds; it goes in on R.`,
         stats: [['Fits', fits[key].join(', ')], ['Holds', String(g.cap)]]};
     }
+    // home-made guns take every magazine of their calibre, and the other way round: it says so on both
+    if (STUFF) for (const k of Object.keys(MAGS)) { const D = DEFS[k]; if (!D || !D.mag || D.loader || D.clip) continue; const home = k in STUFF.MAGS, L = Object.values(GN.DEFS).filter(g => g.mag && g.cal === D.mag.cal && g.feed === 'mag' && (g.mag === k || home || g.mag in STUFF.MAGS)).map(g => g.name); D.stats[0][1] = L.join(', '); }
     if (global.Attach) global.Attach.items(DEFS);
     for (const k of ['nails', 'xbolts']) if (DEFS[k]) DEFS[k].stats = [['Fits', Object.values(GN.DEFS).filter(d => GN.CAL[d.cal].ammo === k).map(d => d.name).join(', ')]];
     for (const [key, [name, w, stack]] of Object.entries(ROUNDS)) {
@@ -347,7 +349,8 @@
   const itemWeight = it => def(it).w * it.n + (it.slots ? it.slots.reduce((a, s) => a + (s ? itemWeight(s) : 0), 0) : 0)
     + (it.rounds || 0) * ROUND_W + (it.spent || 0) * ROUND_W * 0.4 + (it.mag ? itemWeight(it.mag) : 0) + (it.chamber ? ROUND_W : 0) + (it.cell ? itemWeight(it.cell) : 0) + (it.att ? Object.values(it.att).reduce((a, q) => a + itemWeight(q), 0) : 0) + (it.tubes ? it.tubes.reduce((a, q) => a + (q ? itemWeight(q) : 0), 0) : 0);
   /** does this magazine go in where that one does? (bigger ones stand in for the ordinary kind) */
-  const magIs = (it, key) => !!it && !!key && (it.key === key || !!def(it).mag && def(it).mag.for === key);
+  /** does this magazine go into a gun made for that one? Home-made guns take any magazine of their calibre, and home-made magazines go into any gun of theirs. own: only its own kind counts */
+  const HOMEMADE = new Set(STUFF ? Object.keys(STUFF.MAGS) : []), magIs = (it, key, own) => { if (!it || !key) return false; const m = def(it).mag; if (it.key === key || !!m && m.for === key) return true; if (own || !m) return false; const k = DEFS[key] && DEFS[key].mag; return !!k && k.cal === m.cal && (HOMEMADE.has(key) || HOMEMADE.has(it.key)) && !def(it).loader && !def(it).clip; };
   /** how a battery is doing, in words (a flashlight's, or a loose one's) */
   const batteryWord = c => c === null || c === undefined ? 'None' : c <= 0 ? 'Dead' : c < 0.15 ? 'Nearly dead' : c < 0.45 ? 'Low' : c < 0.85 ? 'Good' : 'Full';
 
