@@ -5,7 +5,7 @@
  *   3 half     half a survivor still: carries a weapon and uses it, slowly, and can't parry
  *   4 rusher   almost no health, very fast: pounces, claws, slides in under you, and is gone again
  *   5 cursed   shoots its tongue at you from far off, drags you in and chokes you; a lash close up, a hex under your feet
- *   7 mimic    a wooden statue like any other, until you're next to it: bites, holds and chews, bursts into splinters; stands still again when nobody is about
+ *   7 mimic    whatever stands about near it (a crate, a chair, a fridge; a tiki statue where there's nothing to copy), until you're next to it: bites, holds and chews, bursts into splinters; stands still again when nobody is about
  *   8 shaman   keeps away from you: gets the fallen up again, throws cursed fire, heals and rouses the ones around him, and has a staff
  *   6 ghost    hardly to be seen until it strikes, from behind if it can; slips behind you, chills you, leaves a likeness of itself to walk up to
  *
@@ -43,14 +43,14 @@
   const FELL = [0, 0, 0.14, 1, 0.3, 2, 0.46, 3, 0.6, 4], ARMS = ['machete', 'bat', 'axe', 'crowbar', 'spear', 'katana'], PULL = 52;
 
   class Tikis {
-    constructor(C, kinds) { this.C = C; this.kinds = kinds; this.by = new Map(); this.dead = []; this.air = []; this.fresh = []; this.rising = []; this.hexes = []; this.fakes = []; this.gas = []; this.fires = []; }
-    clear() { for (const k of this.by.values()) this._free(k); this.by.clear(); for (const L of [this.dead, this.air, this.fresh, this.rising, this.hexes, this.fakes, this.gas, this.fires]) L.length = 0; }
+    constructor(C, kinds) { this.C = C; this.kinds = kinds; this.by = new Map(); this.dead = []; this.air = []; this.fresh = []; this.rising = []; this.hexes = []; this.fakes = []; this.gas = []; this.fires = []; this.shapes = new Map(); }
+    clear() { for (const k of this.by.values()) this._free(k); this.by.clear(); for (const L of [this.dead, this.air, this.fresh, this.rising, this.hexes, this.fakes, this.gas, this.fires]) L.length = 0; this.shapes.clear(); }
     make(i, kind, weak) { const H = this.C.horde; this.kinds.set(H.uid[i], kind); H.kind[i] = kind; H.arm[i] = 0; H.miss[i] = 0; H.sprinter[i] = 0; H.sprinting[i] = 0; H.tough[i] = KINDS[kind].tough * (weak ? 0.6 : 1); if (weak) H.toughBy.set(H.uid[i], H.tough[i]); H.pace[i] = KINDS[kind].pace; if (H.madT[i] > 0) H._sober(i); H.gasT[i] = 0; const k = this.of(i); k.weak = !!weak; return k; }
     of(i) {
-      const H = this.C.horde, uid = H.uid[i]; let k = this.by.get(uid); if (!k) { const u = (uid * 7919) % 997; k = {uid, i, kind: H.kind[i], act: '', t: 0, a: 0, tx: 0, ty: 0, z: 0, cd: {}, gap: rnd(0.2, 0.7), x: H.x[i], y: H.y[i], v: 0, ph: 0, idle: R() * 3, flash: 0, growl: rnd(1, 5), see: H.kind[i] === GHOST ? 0.1 : 1, hp: H.hp[i], arm: ARMS[u % ARMS.length], hurtT: 0, bit: new Set(), still: H.kind[i] === MIMIC, calm: 0}; this.by.set(uid, k); const A = ACT[k.kind]; for (const q in A) if (A[q].cd > 3) k.cd[q] = rnd(0, A[q].cd * 0.4); } k.i = i; return k;
+      const H = this.C.horde, uid = H.uid[i]; let k = this.by.get(uid); if (!k) { const u = (uid * 7919) % 997; k = {uid, i, kind: H.kind[i], act: '', t: 0, a: 0, tx: 0, ty: 0, z: 0, cd: {}, gap: rnd(0.2, 0.7), x: H.x[i], y: H.y[i], v: 0, ph: 0, idle: R() * 3, flash: 0, growl: rnd(1, 5), see: H.kind[i] === GHOST ? 0.1 : 1, hp: H.hp[i], arm: ARMS[u % ARMS.length], hurtT: 0, bit: new Set(), still: H.kind[i] === MIMIC && this.shapes.get(uid) !== '', calm: 0}; this.by.set(uid, k); const A = ACT[k.kind]; for (const q in A) if (A[q].cd > 3) k.cd[q] = rnd(0, A[q].cd * 0.4); } k.i = i; return k;
     }
     look(i) {
-      const H = this.C.horde, k = this.of(i), f = H.face[i], q = {kind: KINDS[k.kind].k, view: f === 0 ? 'd' : f === 3 ? 'u' : 's', flip: f === 1, anim: 'idle', f: 0, tint: k.flash > 0 ? 1.7 : 1, see: k.see, z: k.z, arm: k.kind === HALF ? k.arm : null, still: k.still, act: k.act, t: k.t}; const A = k.act && ACT[k.kind][k.act];
+      const H = this.C.horde, k = this.of(i), f = H.face[i], q = {kind: KINDS[k.kind].k, view: f === 0 ? 'd' : f === 3 ? 'u' : 's', flip: f === 1, anim: 'idle', f: 0, tint: k.flash > 0 ? 1.7 : 1, see: k.see, z: k.z, arm: k.kind === HALF ? k.arm : null, still: k.still, shape: k.still ? this.shapes.get(k.uid) || null : null, act: k.act, t: k.t}; const A = k.act && ACT[k.kind][k.act];
       if (H.stunT[i] > 0 || H.shv[i] || k.hurtT > 0) { q.anim = 'hurt'; q.f = H.shv[i] || k.hurtT > 0.4 ? 0 : 1; return q; }
       if (k.act === 'flurry') { q.anim = 'flurry'; q.f = Math.floor(k.t * 15) % 4; return q; } if (k.act === 'raise' || k.act === 'ward') { q.anim = 'raise'; q.f = k.t < 0.25 ? 0 : k.t < 0.5 ? 1 : 2 + Math.floor(k.t * 9) % 2; return q; } if (k.act === 'choke' || k.act === 'chew') { q.anim = 'spew'; q.f = 2 + Math.floor(k.t * 6) % 2; return q; } if (A && A.fr) { q.anim = A.a; q.f = frameAt(A.fr, k.t); return q; }
       if (k.v > 7) { q.anim = 'walk'; q.f = Math.floor(k.ph) % 6; } else q.f = Math.floor(k.idle * 4) % 4; return q;
@@ -63,8 +63,9 @@
     think(i, dt, P, d) {
       const C = this.C, H = C.horde, k = this.of(i), A = ACT[k.kind]; for (const q in k.cd) if (k.cd[q] > 0) k.cd[q] -= dt; k.gap -= dt; H.pace[i] = KINDS[k.kind].pace * (k.kind === GHOST && k.see > 0.5 ? 0.8 : 1);
       if (k.kind === MIMIC && !k.act) {          // a statue, till somebody is within reach or puts something into it
+        if (k.still && !this.shapes.has(k.uid)) this._hide(k, i, true);
         if (k.still) { H.vx[i] = H.vy[i] = 0; H.anim[i] = 0; H.face[i] = 0; if (P && !(P.off && P.off()) && !(P.over && P.over()) && H.attacks && (d < WAKE && H._sees(H.x[i], H.y[i], P.x, P.y) || H.hp[i] < k.hp0s - 1)) { this.start(i, 'spring', {a: Math.atan2(P.y - H.y[i], P.x - H.x[i]), x: P.x, y: P.y, w: P.w || null}); return true; } return true; }
-        k.calm = P && d < 190 && !(P.off && P.off()) && !(P.over && P.over()) ? 0 : k.calm + dt; if (k.calm > 7) { this._still(k, i); C.say([k.uid, 'still', H.x[i], H.y[i]]); return true; }
+        k.calm = P && d < 190 && !(P.off && P.off()) && !(P.over && P.over()) ? 0 : k.calm + dt; if (k.calm > 7) { this._hide(k, i, false); return true; }
       }
       if (k.act) { this._moving(k, i, dt, P, d); return true; } if (!P || !H.attacks || P.off && P.off() || P.over && P.over() || H.anim[i] === H.ANIM_HIT) return false;
       const sees = d < 300 && H._sees(H.x[i], H.y[i], P.gx === undefined ? P.x : P.gx, P.gy === undefined ? P.y : P.gy), a = Math.atan2(P.y - H.y[i], P.x - H.x[i]);
@@ -82,8 +83,12 @@
     /** those who fell near there and haven't got up yet */
     _fallen(x, y) { return this.fresh.filter(f => !f.used && f.t > 0.8 && Math.hypot(f.x - x, f.y - y) < 230); }
     _mates(i) { const H = this.C.horde; let n = 0; for (let j = 0; j < H.count; j++) if (j !== i && H.alive[j] && H.team[j] === H.team[i] && Math.hypot(H.x[j] - H.x[i], H.y[j] - H.y[i]) < 130) n++; return n; }
-    /** the mimic stands still again: it's a statue */
-    _still(k, i) { const H = this.C.horde; k.still = true; k.hp0s = H.hp[i]; k.calm = 0; H.vx[i] = H.vy[i] = 0; this.C.dust(H.x[i], H.y[i], 6); this.C.snd('woodcrack', {x: H.x[i], y: H.y[i], vol: 0.6, rate: 0.7}); }
+    /** (only where he's run) picks something standing near him and becomes one more of it, in line with the rest. first: nobody has seen him yet, so he can go and stand beside it */
+    _hide(k, i, first) { const C = this.C, H = C.horde, s = C.shapeNear(H.x[i], H.y[i], first, k.uid); if (s) { H.x[i] = s.x; H.y[i] = s.y; } this._still(k, i, s ? s.key : 'tiki-statue', first); C.say([k.uid, 'still', Math.round(H.x[i] * 10) / 10, Math.round(H.y[i] * 10) / 10, s ? s.key : 'tiki-statue', first ? 1 : 0]); }
+    /** for somebody who has only just come near: what he looks like at the moment */
+    shown(i) { const H = this.C.horde, uid = H.uid[i], k = this.by.get(uid); return H.kind[i] === MIMIC && k && this.shapes.has(uid) ? [uid, 'shape', k.still ? this.shapes.get(uid) : ''] : null; }
+    /** the mimic stands still again: it's a piece of furniture */
+    _still(k, i, key, quiet) { const H = this.C.horde; this.shapes.set(k.uid, key); k.still = true; k.hp0s = H.hp[i]; k.calm = 0; H.vx[i] = H.vy[i] = 0; if (quiet) return; this.C.dust(H.x[i], H.y[i], 6); this.C.snd('woodcrack', {x: H.x[i], y: H.y[i], vol: 0.6, rate: 0.7}); }
     _behind(P, a, x0, y0) { const C = this.C, f = P.ax !== undefined ? Math.atan2(P.ay, P.ax) + Math.PI : a; for (const [da, r] of [[0, 30], [0.5, 30], [-0.5, 30], [0.9, 34], [-0.9, 34], [0, 22]]) { const x = P.x + Math.cos(f + da) * r, y = P.y + Math.sin(f + da) * r * 0.85; if (C.free(x, y) && C.open(P.x, P.y, x, y) && C.open(x0, y0, x, y)) return [x, y]; } return null; }
     /** one step of his own, not the horde's */
     _walk(k, i, ix, iy, dt, sp) { const H = this.C.horde, l = Math.hypot(ix, iy) || 1, tx = ix / l * sp, ty = iy / l * sp, m = Math.min(1, dt * 9); H.vx[i] += (tx - H.vx[i]) * m; H.vy[i] += (ty - H.vy[i]) * m; H.x[i] += H.vx[i] * dt; H.y[i] += H.vy[i] * dt; H._walls(i); if (sp > 10 && !k.act) H.face[i] = global.MOVE.dirOf(H.vx[i], H.vy[i]); H.anim[i] = sp > 8 ? 1 : 0; }
@@ -111,8 +116,8 @@
 
     // ------------------------------------------------------------ every computer
     hear(m) {
-      const C = this.C, i = C.index(m[0]); if (m[1] === 'rise0') { this._riseFx(m[2], m[3], m[4]); return; } if (i < 0) return; if (!this.kinds.has(m[0])) return; const k = this.of(i), H = C.horde, w = m[7] ? C.folk.find(q => q.nid === m[7]) || null : null;
-      if (m[1] === 'still') { this._still(k, i); return; } if (m[1] === 'aim') { if (k.act) { k.a = m[2]; this._face(k, k.a); } return; } if (m[1] === 'end') { this._stop(k); return; } if (m[1] === 'struck' || m[1] === 'turned' || m[1] === 'free') { if (H.own[i] && k.act) this.end(i, m[1] === 'struck' ? 1.15 : 1.5); return; }
+      const C = this.C, i = C.index(m[0]); if (m[1] === 'shape' || m[1] === 'still') { const v = m[1] === 'shape' ? m[2] : m[4]; this.shapes.set(m[0], v); if (i >= 0 && this.by.has(m[0])) { const k = this.of(i); if (!v) k.still = false; else if (m[1] === 'still') this._still(k, i, v, m[5]); else k.still = true; } return; } if (m[1] === 'rise0') { this._riseFx(m[2], m[3], m[4]); return; } if (i < 0) return; if (!this.kinds.has(m[0])) return; const k = this.of(i), H = C.horde, w = m[7] ? C.folk.find(q => q.nid === m[7]) || null : null;
+      if (m[1] === 'aim') { if (k.act) { k.a = m[2]; this._face(k, k.a); } return; } if (m[1] === 'end') { this._stop(k); return; } if (m[1] === 'struck' || m[1] === 'turned' || m[1] === 'free') { if (H.own[i] && k.act) this.end(i, m[1] === 'struck' ? 1.15 : 1.5); return; }
       if (m[1] === 'caught') { if (H.own[i] && w && k.act === 'tongue') this.start(i, 'choke', {a: k.a, w}); return; }
       if (m[1] === 'got') { const v = C.folk.find(q => q.nid === m[2]); if (v) this._hold(k, i, v); return; } if (ACT[k.kind][m[1]]) this._begin(k, m, w);
     }
@@ -121,7 +126,7 @@
     /** lets go of whoever it has */
     _free(k) { const w = k.got; k.got = null; if (!w) return; w.aloft = 0; w.choke = null; if (this.C.mine({w})) w.caught = 0; }
     _begin(k, m, w) {
-      const C = this.C, H = C.horde, act = m[1], at = {x: H.x[k.i], y: H.y[k.i]}, V = KINDS[k.kind].voice, say = (r, vol, delay = 0) => C.snd('zombieidle', {...at, vol, rate: V * r * rnd(0.95, 1.05), delay}); const keep = act === 'heave' || act === 'choke' || act === 'chew'; k.still = false; if (!keep) this._free(k);
+      const C = this.C, H = C.horde, act = m[1], at = {x: H.x[k.i], y: H.y[k.i]}, V = KINDS[k.kind].voice, say = (r, vol, delay = 0) => C.snd('zombieidle', {...at, vol, rate: V * r * rnd(0.95, 1.05), delay}); const keep = act === 'heave' || act === 'choke' || act === 'chew'; if (k.kind === MIMIC) { k.still = false; this.shapes.set(k.uid, ''); } if (!keep) this._free(k);
       k.act = act; k.t = 0; k.a = m[4]; k.tx = m[5]; k.ty = m[6]; k.who = w || null; k.bit = new Set(); k.jx = undefined; k.moved = false; k.aimed = false; k.tip = 0; k.hits = 0; if (act !== 'choke') this._face(k, k.a);
       if (act === 'vomit') { say(0.8, 1.3); C.snd('drink', {...at, vol: 1, rate: 0.5, delay: 0.1}); } else if (act === 'pounce' || act === 'slide') say(1.15, 1.2); else if (act === 'flurry') say(1.3, 1); else if (act === 'tongue') { say(0.9, 1.5); say(0.7, 1.2, 0.3); } else if (act === 'grab' || act === 'chop') say(0.85, 1.3); else if (act === 'slip') C.snd('zombieidle', {...at, vol: 0.8, rate: 1.9}); else if (act === 'chill') say(0.6, 1.4); else if (act === 'hex') { say(0.55, 1.5); this.hexes.push({x: k.tx, y: k.ty, t: 0, T: ACT[5].hex.hit, uid: k.uid}); } else if (act === 'roots') say(0.7, 1.4); else if (act === 'spring') { say(0.7, 2); C.snd('woodbreak', {...at, vol: 1.4, rate: 0.9}); C.snd('woodcrack', {...at, vol: 1.2, rate: 0.7}); C.splinters(at.x, at.y, 12); C.shakeAt(at.x, at.y, 0.5, 120); } else if (act === 'raise' || act === 'ward') { say(0.7, 1.7); say(0.85, 1.2, 0.5); say(0.6, 1.4, 1); } else if (act === 'burst') { C.snd('woodcrack', {...at, vol: 1.3, rate: 0.6}); say(0.75, 1.3); } else if (act !== 'away' && act !== 'rise' && act !== 'choke') say(1, 1);
       if (act === 'choke' && w) { k.hp0 = H.hp[k.i]; this._hold(k, k.i, w); } if ((act === 'heave' || act === 'chew') && w) { k.got = w; } if (act === 'rise') this._riseFx(at.x, at.y);
@@ -223,7 +228,7 @@
     falls(i, whole = true) {
       const C = this.C, H = C.horde, kind = H.kind[i], x = H.x[i], y = H.y[i];
       if (kind < 2) { if (!kind && C.host() && whole && !(H.miss[i] & C.HEAD)) { const f = {x, y, t: 0, used: false}; if (H.madT[i] > 0 || H.gasT[i] > 0.3) { f.used = true; this.rising.push({x, y, t: rnd(2.6, 4.2)}); } this.fresh.push(f); if (this.fresh.length > 60) this.fresh.shift(); } return false; }
-      const k = this.by.get(H.uid[i]), f = H.face[i]; if (k) { this._free(k); this.by.delete(k.uid); } this.kinds.delete(H.uid[i]); if (this.dead.length > 40) this.dead.shift(); this.dead.push({kind: KINDS[kind].k, x, y, view: f === 0 ? 'd' : f === 3 ? 'u' : 's', flip: f === 1, t: 0}); C.snd('zombieidle', {x, y, vol: 1.4, rate: KINDS[kind].voice * 0.7}); C.snd('bodyfall', {x, y, vol: 0.9, delay: 0.4});
+      const k = this.by.get(H.uid[i]), f = H.face[i]; if (k) { this._free(k); this.by.delete(k.uid); } this.kinds.delete(H.uid[i]); this.shapes.delete(H.uid[i]); if (this.dead.length > 40) this.dead.shift(); this.dead.push({kind: KINDS[kind].k, x, y, view: f === 0 ? 'd' : f === 3 ? 'u' : 's', flip: f === 1, t: 0}); C.snd('zombieidle', {x, y, vol: 1.4, rate: KINDS[kind].voice * 0.7}); C.snd('bodyfall', {x, y, vol: 0.9, delay: 0.4});
       if (kind === FUNGAL) { C.gas(x, y); C.puff(x, y, 14, 22); C.snd('gore', {x, y, vol: 1.1, rate: 0.8}); if (C.host()) this.gas.push({x, y, t: 0}); } else if (kind === GHOST) { C.frostPuff(x, y); for (const q of this.fakes) if (k && q.uid === k.uid) q.gone = true; } else { if (kind === MIMIC) { C.splinters(x, y, 40); C.snd('woodbreak', {x, y, vol: 1.6, rate: 0.7}); } else C.gush(x, y); if (kind === SHAMAN) for (let q = 0; q < 20; q++) C.soul(x + rnd(-10, 10), y, rnd(0, 30)); if (kind === CURSED) for (let q = 0; q < 14; q++) C.wisp(x + rnd(-10, 10), y, rnd(0, 26)); } return true;
     }
     corpse(c) { return {kind: c.kind, view: c.view, flip: c.flip, anim: 'die', f: frameAt(FELL, c.t), tint: 1, see: c.kind === 'ghost' ? clamp(1.4 - c.t / 4, 0, 1) : c.t > 64 ? clamp((70 - c.t) / 6, 0, 1) : 1}; }

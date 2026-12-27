@@ -2,6 +2,10 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 39, date: '27 December 2026', list: [
+      'The Mimic Tiki takes the shape of anything standing nearby: a crate, a chair, a locker, a bush, a tree. It stands in line with the others, with the same shadow and the same light on it. Where there is nothing to copy it is a tiki statue',
+      'Until it moves nothing gives it away: no sights, no heat goggles, and enemy survivors fall for it too. If you get away from it, it hides again as something else',
+    ]},
     {v: 38, date: '27 December 2026', list: [
       'Rusher Tikis are faster than you now, even when you run. Before, you could just outrun them',
     ]},
