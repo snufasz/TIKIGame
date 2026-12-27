@@ -124,7 +124,7 @@
   for (const k of ORDER) { const d = W[k], A = ART[k] || {grip: [0, 0], muzzle: [10, 0], support: [0, 0]}; d.key = d.art = k; d.heavy.cost = d.cost;                                  // a heavy costs what a swing does: the way to make stamina last
     d.grip = A.grip; d.tip = A.muzzle; d.support = A.support; d.len = Math.hypot(A.muzzle[0] - A.grip[0], A.muzzle[1] - A.grip[1]); }
 
-  const ST = {max: 100, regen: 32, wait: 0.7, shove: 16, missMul: 1.35, missSlow: 1, cancelEvery: 5, heavyStunEvery: 2.5, parryGrace: 0.75, parryCd: 0.6, ram: 1.8, blockArc: 1.8, blockGrace: 0.2, breakLeak: 0.6, shoveGrace: 0.35, hold: 0.17};
+  const ST = {max: 100, regen: 32, wait: 0.7, shove: 16, missMul: 1.35, missSlow: 1, cancelEvery: 5, heavyStunEvery: 2.5, parryBack: 25, parryGrace: 0.75, parryCd: 0.6, ram: 1.8, blockArc: 1.8, blockGrace: 0.2, breakLeak: 0.6, shoveGrace: 0.35, hold: 0.17};
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const ease = k => 1 - (1 - k) * (1 - k);
 
@@ -352,7 +352,7 @@
       const w = A.w, i = h.box.owner && h.box.owner.agent !== undefined ? hb._index(h.box.owner.agent, h.box.owner.i) : -1, a = Math.atan2(h.dy, h.dx) + Math.PI;
       A.hit = true; A.t = A.win; A.rec = 0.26; m.parryCd = 0;                        // a good one: ready again at once, and the next swing is a riposte
       m.stop = 0.07; if (i >= 0) horde.jolt[i] = 0.2;
-      m.riposte = 0.9; m.st = Math.min(ST.max, m.st + w.parry.cost * 0.6);
+      m.riposte = 0.9; m.st = Math.min(ST.max, m.st + w.parry.cost + ST.parryBack); m.stT = Math.min(m.stT, 0.1); C.pokeHud();          // (what it cost, and a good breath on top)
       m.stats.parries++;
       const px = pl.x + Math.cos(a) * 10, py = pl.y + Math.sin(a) * 8;
       C.clash(px, py, a, w);

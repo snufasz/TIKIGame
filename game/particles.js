@@ -148,30 +148,25 @@
      *  ('lighter') particles, false = only the rest, left out = all (so in the dark, fire can sit above the
      *  light while dust and chips stay under it) */
     draw(ctx, camX, camY, layerName = 'low', glow) {
-      const L = LAYERS[layerName];
-      let blend = 0;
+      const L = LAYERS[layerName], D = global.Dots.of().at(ctx);
       for (let i = 0; i < this.count; i++) {
         if (this.layer[i] !== L) continue;
-        if (glow !== undefined && !!this.add[i] !== glow) continue;
-        if (this.add[i] !== blend) { blend = this.add[i]; ctx.globalCompositeOperation = blend ? 'lighter' : 'source-over'; }
+        const add = !!this.add[i]; if (glow !== undefined && add !== glow) continue;
+        const X = Math.round(this.x[i] - camX), Y = Math.round(this.y[i] - this.z[i] - camY); if (X < -20 || Y < -20 || X > D.vw + 20 || Y > D.vh + 20) continue;
         if (!this.wall[i] && L === 2 && this.veiled && this.veiled(this.x[i], this.y[i])) continue;
         if (this.wall[i] && this.covered && this.covered(this.x[i], this.y[i], this.z[i])) continue;
         const t = this.age[i] / this.life[i];
         const s = Math.max(1, Math.round(this.s0[i] + (this.s1[i] - this.s0[i]) * t));
-        const cols = this.cols[i];
-        ctx.fillStyle = cols[Math.min(cols.length - 1, (t * cols.length) | 0)];
-        const sx = Math.round(this.x[i] - camX) - (s >> 1), sy = Math.round(this.y[i] - this.z[i] - camY) - (s >> 1);
+        const cols = this.cols[i], c = cols[Math.min(cols.length - 1, (t * cols.length) | 0)], sx = X - (s >> 1), sy = Y - (s >> 1);
         if (this.streak[i] > 0) {
           const k = this.streak[i], ex = this.vx[i] * k, ey = (this.vy[i] - this.vz[i]) * k, n = Math.min(14, Math.round(Math.max(Math.abs(ex), Math.abs(ey))));
-          const a0 = ctx.globalAlpha;
-          for (let q = n; q >= 1; q--) { ctx.globalAlpha = a0 * (1 - q / (n + 1)) * 0.9; ctx.fillRect(Math.round(this.x[i] - camX - ex * q / n), Math.round(this.y[i] - this.z[i] - camY - ey * q / n), 1, 1); }
-          ctx.globalAlpha = a0; ctx.fillRect(sx, sy, s, s);
-          continue;
+          for (let q = n; q >= 1; q--) D.rect(Math.round(this.x[i] - camX - ex * q / n), Math.round(this.y[i] - this.z[i] - camY - ey * q / n), 1, 1, c, (1 - q / (n + 1)) * 0.9, add);
+          D.rect(sx, sy, s, s, c, 1, add); continue;
         }
-        if (this.blob[i] && s >= 3) { const sp = spans(s); for (let r = 0; r < s; r++) ctx.fillRect(sx + sp[r], sy + r, s - 2 * sp[r], 1); }
-        else ctx.fillRect(sx, sy, s, s);
+        if (this.blob[i] && s >= 3) { const sp = spans(s); for (let r = 0; r < s; r++) D.rect(sx + sp[r], sy + r, s - 2 * sp[r], 1, c, 1, add); }
+        else D.rect(sx, sy, s, s, c, 1, add);
       }
-      if (blend) ctx.globalCompositeOperation = 'source-over';
+      D.done();
     }
 
     clear() { this.count = 0; }

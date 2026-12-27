@@ -360,6 +360,8 @@ void main() { o = vec4(min(texelFetch(u_l, ivec2(gl_FragCoord.xy), 0).rgb + lit(
         if (lt === 'map') put(sprites, x, y, w, h, u, v, w, h, depth, 1, 1, 1, 2, st);
         else put(sprites, x, y, w, h, u, v, w, h, depth, lt ? lt[0] : 1, lt ? lt[1] : 1, lt ? lt[2] : 1, 1, st);
       },
+      /** the same picture the other way round */
+      mirror(x, y, w, h, u, v, depth, lt) { put(sprites, x, y, w, h, u + w, v, -w, h, depth, lt ? lt[0] : 1, lt ? lt[1] : 1, lt ? lt[2] : 1, 1, null); },
       rect(x, y, w, h, depth, c, map) { put(sprites, x, y, w, h, white[0] + 0.25, white[1] + 0.25, 0.5, 0.5, depth, c[0] / 255, c[1] / 255, c[2] / 255, map ? 2 : 1); },
       /** see-through things that stand in the scene (glass): behind what is in front of them, tinting what is behind */
       glass(x, y, w, h, depth, c, a) { put(panes, x, y, w, h, white[0] + 0.25, white[1] + 0.25, 0.5, 0.5, depth, c[0] / 255, c[1] / 255, c[2] / 255, a); },

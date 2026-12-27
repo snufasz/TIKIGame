@@ -2,6 +2,17 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 40, date: '27 December 2026', list: [
+      'Rapid fire is much lighter on the game: a bullet that went through several walls set off a full burst of smoke, sparks and light at every one of them, up to fifty a second',
+      'Far fewer spikes with the new tikis: their pictures are ready from the start, cracks in the ground are worked out ahead of time, and shooting while you stand in gas no longer works out the whole cloud anew with every shot',
+      'All the new tikis but the Kan Tiki fall over as ragdolls now, with their own pieces',
+      'The cursed tiki pulls you off your feet: you are dragged along the ground until you get free',
+      'The fire of the Shaman Tiki explodes: it throws you back, burns whoever is near and shakes the ground',
+      'New effects for all seven: slime and mushrooms on the ground, purple flames, frost, sparks, splinters, signs on the ground, and each goes out in its own way',
+      'Cracks in the ground can be heard, by what the ground is made of',
+      'A good parry gives you stamina back: what it cost and a quarter on top',
+      'The Kan Tiki lights up just before a blow that would hit you: that is when to parry',
+    ]},
     {v: 39, date: '27 December 2026', list: [
       'The Mimic Tiki takes the shape of anything standing nearby: a crate, a chair, a locker, a bush, a tree. It stands in line with the others, with the same shadow and the same light on it. Where there is nothing to copy it is a tiki statue',
       'Until it moves nothing gives it away: no sights, no heat goggles, and enemy survivors fall for it too. If you get away from it, it hides again as something else',

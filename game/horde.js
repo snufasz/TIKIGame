@@ -538,7 +538,7 @@
     /** kill one zombie by index (same output as kill) */
     killOne(i, out, remove = true) {
       if (!this.alive[i]) return 0; if (this.onDeath) this.onDeath(this.x[i], this.y[i]); if (this.onFall && this.onFall(i, out !== null && !this.torn)) { this._remove(i); return 1; }
-      if (out) out.push({x: this.x[i], y: this.y[i], vx: this.vx[i], vy: this.vy[i], variant: this.variant[i], face: this.face[i], miss: this.miss[i], i});
+      if (out) out.push({x: this.x[i], y: this.y[i], vx: this.vx[i], vy: this.vy[i], variant: this.kind[i] > 1 ? 100 + this.kind[i] : this.variant[i], face: this.face[i], miss: this.miss[i], i});
       if (out && remove) this._remove(i);
       else { this.alive[i] = 0; this.anim[i] = A.DEATH; this.animT[i] = 0; this.deadT[i] = 0; this.vx[i] *= .2; this.vy[i] *= .2; }
       return 1;

@@ -33,6 +33,8 @@
     parried: {T: 3.5, a: 'hurt', fr: [0, 0, 0.1, 1, 0.4, 2, 1.0, 3, 1.35, 2, 1.8, 3, 2.2, 2, 2.65, 3, 3.1, 1, 3.32, 0]},          // (somebody turned his own weight against him: that's what he can't deal with)
     die: {T: 3.6, a: 'die', fr: [0, 0, 0.3, 1, 1.0, 2, 1.2, 3, 1.45, 4, 1.95, 5, 2.55, 6, 2.68, 7, 2.86, 8]},
   };
+  /** that long before a blow lands he lights up: a moment to see it, and a parry begun then is still on when it comes */
+  const CUE = 0.3;
   const REEL = new Set(['hurt', 'dazed', 'parried']);
   const frameAt = (fr, t) => { let f = 0; for (let k = 0; k < fr.length; k += 2) if (t >= fr[k]) f = fr[k + 1]; return f; };
 
@@ -53,6 +55,14 @@
     /** how far off the ground he is */
     zOf(i) { const k = this.by.get(this.C.horde.uid[i]); return k && k.z || 0; }
     stageOf(i) { const h = this.C.horde.hp[i]; return h > 66 ? 0 : h > 33 ? 1 : 2; }
+    /** how near it is to the moment somebody at (x, y) has to parry his blow: 0 not at all, 1 right now. Only for blows that would reach him */
+    warn(i, x, y) {
+      const H = this.C.horde, k = this.of(i), A = ACT[k.act], X = H.x[i], Y = H.y[i], d = Math.hypot(x - X, (y - Y) / 0.8); if (!A || d > 210) return 0; let left = -1;
+      if (k.act === 'punch' || k.act === 'grab') { if (d < 72 && Math.cos(Math.atan2(y - Y, x - X) - k.a) > 0.1) left = A.hit - k.t; }
+      else if (k.act === 'slam') { if (d < 60) left = A.hit - k.t; } else if (k.act === 'leap') { if (Math.min(d, Math.hypot(x - k.tx, (y - k.ty) / 0.8)) < 56) left = A.hit - k.t; }
+      else if (k.act === 'charge' && k.t > A.wind) { const c = Math.cos(k.a), s = Math.sin(k.a), u = (x - X) * c + (y - Y) * s; if (u > 6 && Math.abs((y - Y) * c - (x - X) * s) < 28) left = Math.max(0, u - 26) / Math.max(150, k.v || 0); }
+      return left < -0.02 || left > CUE ? 0 : 1 - 0.45 * Math.max(0, left) / CUE;
+    }
     look(i) {
       const H = this.C.horde, k = this.of(i), f = H.face[i], view = f === 0 ? 'd' : f === 3 ? 'u' : 's', q = {hurt: this.stageOf(i), view, flip: f === 1, anim: 'idle', f: 0, tint: k.flash > 0 ? 1.7 : 1};
       const A = ACT[k.act]; if (A && A.fr) { q.anim = A.a; q.f = frameAt(A.fr, k.t); return q; }

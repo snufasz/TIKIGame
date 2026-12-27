@@ -22,7 +22,7 @@
     const f = r / size;
     return f >= 0.7 ? 4 : f >= 0.45 ? 3 : f >= 0.2 ? 2 : 1;
   }
-  const replay = (e, cls) => { if (!e) return; e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); };
+  const replay = (e, cls) => { if (!e) return; e.classList.remove(cls); requestAnimationFrame(() => e.classList.add(cls)); };          // (from the next picture on: having it start over at once would make the browser lay out the page in the middle of the work)
 
   // places as strings in data-p: h | w:head | c:back:3 | g:<item uid> (on the ground)
   const enc = p => p.k === 'hand' ? 'h' : p.k === 'wear' ? 'w:' + p.s : 'c:' + p.c + ':' + p.i;
@@ -593,8 +593,9 @@
     });
 
     // ---------------------------------------------------------------- HUD
-    const wide1 = e => { if (!(e._n-- > 0)) { e._n = 14; e._w = e.offsetWidth; e._h = e.offsetHeight; } return e; };          // (asking the page how big something is makes it work everything out again: now and then is enough)
-    let boxT = 0, boxC = null; const rootBox = () => { if (boxT-- <= 0 || !boxC) { boxT = 60; const r = root.getBoundingClientRect(), f = st.fit || {ox: 0, oy: 0}; boxC = {left: r.left + f.ox * st.k, top: r.top + f.oy * st.k}; } return boxC; };      // (it hardly ever moves)
+    const SIZES = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(L => { for (const q of L) { const b = q.borderBoxSize && q.borderBoxSize[0]; if (b) { q.target._w = b.inlineSize; q.target._h = b.blockSize; } else { q.target._w = q.target.offsetWidth; q.target._h = q.target.offsetHeight; } } });          // (the browser says so itself when one of them changes: asking it would make it lay out the whole page there and then)
+    const wide1 = e => { if (SIZES) { if (!e._ro) { e._ro = true; e._w = e.offsetWidth; e._h = e.offsetHeight; SIZES.observe(e); } return e; } if (!(e._n-- > 0)) { e._n = 14; e._w = e.offsetWidth; e._h = e.offsetHeight; } return e; };          // (asking the page how big something is makes it work everything out again: now and then is enough)
+    let boxT = 0, boxC = null; for (const ev of ['resize', 'scroll', 'fullscreenchange']) global.addEventListener(ev, () => { boxC = null; }, {capture: true, passive: true}); if (SIZES) new ResizeObserver(() => { boxC = null; }).observe(root); const rootBox = () => { if (boxT-- <= 0 || !boxC) { boxT = 900; const r = root.getBoundingClientRect(), f = st.fit || {ox: 0, oy: 0}; boxC = {left: r.left + f.ox * st.k, top: r.top + f.oy * st.k}; } return boxC; };      // (it hardly ever moves)
     function updateHud() {
       const I = inv(), h = I.hand, u = api.using(), shown = u && u.it ? u.it : h;
       const s = shown ? shown.key + 'x' + count(shown) + (u ? 'u' : '') + (shown.att ? '+' + onGun(shown).length : '') + (shown.lit === false ? 'o' : '') : '-', h2 = I.second && I.second[0], s22 = h2 ? h2.key + 'x' + count(h2) + (h2.lit === false ? 'o' : '') : '-';
@@ -664,7 +665,7 @@
         }
         const [sx, sy] = api.toScreen(t.x, t.y), r = rootBox();
         let x = (sx - r.left) / st.k + 22, y = (sy - r.top) / st.k - 46;
-        const pw = hud.pbox.offsetWidth + 18 || 340, ph = hud.pbox.offsetHeight || 150, hb = hudBox();
+        const pw = (wide1(hud.pbox)._w || 322) + 18, ph = hud.pbox._h || 150, hb = hudBox();
         const f = st.fit || {ox: 0, oy: 0}; x = Math.max(10 - f.ox, Math.min(1910 + f.ox - pw, x)); y = Math.max(10 - f.oy, y);
         // never on top of the hand slot or the key hints: move above them (or beside the item, out of their way)
         if (y + ph > hb.top - 10 && x < hb.right + 10 && x + pw > hb.left - 10) y = hb.top - ph - 12;
@@ -746,7 +747,7 @@
       owns(t) { return !!t && (root.contains(t) || !!(ui.map && ui.map.on && ui.map.root.contains(t))); },
       update(dt) {
         time += dt;
-        if (sizeT-- <= 0) { sizeT = 20; const w = api.screen.clientWidth, h = api.screen.clientHeight; if (w !== wide || h !== high) { wide = w; high = h; st.fit = fit(w, h); st.k = st.fit.k; boxC = null; place(space, st.fit); } }                 // (asking makes the browser lay the page out again)
+        if (sizeT-- <= 0) { sizeT = SIZES ? 600 : 20; const w = api.screen.clientWidth, h = api.screen.clientHeight; if (w !== wide || h !== high) { wide = w; high = h; st.fit = fit(w, h); st.k = st.fit.k; boxC = null; place(space, st.fit); } }                 // (asking makes the browser lay the page out again)
         updateHud();
         if (st.toastT > 0) { st.toastT -= dt; if (st.toastT <= 0) hud.toast.classList.remove('on'); }
         if (!st.open) return;

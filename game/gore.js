@@ -352,12 +352,12 @@
 
     /** droplets in flight, on the 2D layer: a pixel (or 2) at their height, stretched into a short streak when fast */
     draw(g, camX, camY) {
+      const D = global.Dots.of().at(g);
       for (const d of this.drops) {
-        const x = Math.round(d.x - camX), y = Math.round(d.y - d.z - camY);
-        g.fillStyle = d.c; g.fillRect(x, y, d.s, d.s);
-        const sx = d.vx, sy = d.vy - d.vz, sp = Math.hypot(sx, sy);
-        if (!d.f && sp > 70) { g.globalAlpha = 0.55; g.fillRect(Math.round(x - sx / sp * d.s), Math.round(y - sy / sp * d.s), d.s, d.s); g.globalAlpha = 1; }
+        const x = Math.round(d.x - camX), y = Math.round(d.y - d.z - camY); if (x < -4 || y < -4 || x > D.vw + 4 || y > D.vh + 4) continue; D.rect(x, y, d.s, d.s, d.c);
+        const sx = d.vx, sy = d.vy - d.vz, sp = Math.hypot(sx, sy); if (!d.f && sp > 70) D.rect(Math.round(x - sx / sp * d.s), Math.round(y - sy / sp * d.s), d.s, d.s, d.c, 0.55);
       }
+      D.done();
     }
   }
   global.Gore = Gore;

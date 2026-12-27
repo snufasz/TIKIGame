@@ -601,23 +601,23 @@
     }
     /** brass 2 px long, turned by its spin; darker once it has lain a while */
     draw(g, camX, camY) {
+      const D = global.Dots.of().at(g);
       for (let i = 0; i < this.count; i++) {
         const x = Math.round(this.x[i] - camX), y = Math.round(this.y[i] - this.z[i] - camY);
         if (x < -4 || y < -4 || x > g.canvas.width + 4 || y > g.canvas.height + 4) continue;
         const fade = this.age[i] > this.life - 3 ? (this.life - this.age[i]) / 3 : 1;
-        g.globalAlpha = fade;
         const r = ((this.rot[i] % Math.PI) + Math.PI) % Math.PI, d = r < 0.4 || r > 2.75 ? [1, 0] : r < 1.17 ? [1, 1] : r < 1.97 ? [0, 1] : [-1, 1];
         const old = this.age[i] > 8, K = this.kind[i];
         if (K === 1) {                                   // a shotgun shell: red hull, brass head, 3 px
-          g.fillStyle = old ? '#c99a3a' : '#e0b04a'; g.fillRect(x, y, 1, 1);
-          g.fillStyle = old ? '#7a2224' : '#b02a2c'; g.fillRect(x + d[0], y + d[1], 1, 1); g.fillRect(x + 2 * d[0], y + 2 * d[1], 1, 1);
+           D.rect(x, y, 1, 1, old ? '#c99a3a' : '#e0b04a', fade);
+           D.rect(x + d[0], y + d[1], 1, 1, old ? '#7a2224' : '#b02a2c', fade); D.rect(x + 2 * d[0], y + 2 * d[1], 1, 1, old ? '#7a2224' : '#b02a2c', fade);
         } else {
-          g.fillStyle = old ? '#a87d33' : '#e0b04a'; g.fillRect(x, y, 1, 1);
-          g.fillStyle = old ? '#8a6428' : '#c4923a'; g.fillRect(x + d[0], y + d[1], 1, 1);
-          if (K === 2) g.fillRect(x + 2 * d[0], y + 2 * d[1], 1, 1);
+           D.rect(x, y, 1, 1, old ? '#a87d33' : '#e0b04a', fade);
+           D.rect(x + d[0], y + d[1], 1, 1, old ? '#8a6428' : '#c4923a', fade);
+          if (K === 2) D.rect(x + 2 * d[0], y + 2 * d[1], 1, 1, old ? '#8a6428' : '#c4923a', fade);
         }
       }
-      g.globalAlpha = 1;
+      D.done();
     }
     clear() { this.count = 0; }
     _kill(i) {

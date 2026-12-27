@@ -92,7 +92,7 @@
   class Effects {
     /** o: {fx, solid(x, y), wall(tx, ty): something as tall as a wall stands there, open(tx, ty, windows): smoke gets through (windows: out of broken ones too), ver(): changes when a
      *  door or window does, lightAt(x, y): [r, g, b] 0..1, dust(x, y): ground colours, me(): [x, y] of whoever is looking, or null} */
-    constructor(o) { this.o = o; this.puffs = []; this.clods = []; this.rings = []; this.bursts = []; this.clouds = []; this.fires = []; this.glows = []; this.t = 0; this.blind = 0; this.wind = [7, -2.5]; }
+    constructor(o) { if (typeof window !== 'undefined' && window.requestIdleCallback) window.requestIdleCallback(() => this._lumps(), {timeout: 20000}); this.o = o; this.puffs = []; this.clods = []; this.rings = []; this.bursts = []; this.clouds = []; this.fires = []; this.glows = []; this.t = 0; this.blind = 0; this.wind = [7, -2.5]; }
     clear() { for (const L of [this.puffs, this.clods, this.rings, this.bursts, this.clouds, this.fires, this.glows]) L.length = 0; this.blind = 0; }
     _puff(p) { if (this.puffs.length > 520) { const k = this.puffs.findIndex(q => q.kind !== 'bank'); this.puffs.splice(Math.max(0, k), 1); } p.t = -(p.delay || 0); p.nx = Math.random() * 128 | 0; p.ny = Math.random() * 128 | 0; p.vx = p.vx || 0; p.vy = p.vy || 0; p.vz = p.vz || 0; p.z = p.z || 0; this.puffs.push(p); return p; }
 
@@ -379,14 +379,19 @@
       }
       this.kept = [X0, Y0, X1 - X0 + 1, Y1 - Y0 + 1, camX, camY]; this.cg.putImageData(this.img, 0, 0, X0, Y0, X1 - X0 + 1, Y1 - Y0 + 1); g.globalAlpha = this.thin || 1; g.drawImage(this.cv, X0, Y0, X1 - X0 + 1, Y1 - Y0 + 1, X0, Y0, X1 - X0 + 1, Y1 - Y0 + 1); g.globalAlpha = 1;      // (through a gas mask you see more)
     }
+    /** the lumps of that smoke: some 3 ms of work, done when there's nothing else to do */
+    _lumps() {
+      const N = 256; if (this.vs) return;
+      const top = new Float32Array(N * N).fill(-1), S = this.vs = new Uint8Array(N * N); let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
+      for (let k = 0; k < 230; k++) { const cx = rnd() * N, cy = rnd() * N, r = 17 + rnd() * 13, lift = rnd() * 9, ox = rnd() * 128 | 0, oy = rnd() * 128 | 0; for (let y = -r | 0; y <= r; y++) for (let x = -r | 0; x <= r; x++) { const f = 1 - (x * x + y * y) / (r * r) + (NOISE[((y + oy + 128) & 127) << 7 | (x + ox + 128) & 127] - 0.62) * 0.8; if (f <= 0) continue; const X = (cx + x + N) & 255, Y = (cy + y + N) & 255, i = Y * N + X, h = lift + r * Math.sqrt(Math.min(1, f)); if (h <= top[i]) continue; top[i] = h; const v = 2.05 + ((x * 0.42 + y * 0.78) / r * 0.78 - (NOISE[((y + oy + 128) & 127) << 7 | (x + ox + 128) & 127] - 0.5) * 0.95) * 2 + BAYER[(Y & 3) << 2 | X & 3] * 0.4; S[i] = Math.max(0, Math.min(TONES - 1, v | 0)); } }
+    }
     /** in the middle of it: smoke from edge to edge, you see nothing. The same lumps as the cloud, on a tile that repeats without a seam */
     veil(g, camX, camY, W, H) {
-      if (this.blind < 0.01) return; const N = 256, me = this.o.me(), li = me ? this.o.lightAt(me[0], me[1]).map(v => Math.round(v * 8) / 8) : [1, 1, 1], ramp = me && this.thick(me[0], me[1], 'spore') > 0.3 ? 'spore' : 'cloud2', key = ramp + li.join(), T = this.veils || (this.veils = new Map()); let c = T.get(key);
-      if (!this.vs) {
-        const top = new Float32Array(N * N).fill(-1), S = this.vs = new Uint8Array(N * N); let s = 11; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
-        for (let k = 0; k < 230; k++) { const cx = rnd() * N, cy = rnd() * N, r = 17 + rnd() * 13, lift = rnd() * 9, ox = rnd() * 128 | 0, oy = rnd() * 128 | 0; for (let y = -r | 0; y <= r; y++) for (let x = -r | 0; x <= r; x++) { const f = 1 - (x * x + y * y) / (r * r) + (NOISE[((y + oy + 128) & 127) << 7 | (x + ox + 128) & 127] - 0.62) * 0.8; if (f <= 0) continue; const X = (cx + x + N) & 255, Y = (cy + y + N) & 255, i = Y * N + X, h = lift + r * Math.sqrt(Math.min(1, f)); if (h <= top[i]) continue; top[i] = h; const v = 2.05 + ((x * 0.42 + y * 0.78) / r * 0.78 - (NOISE[((y + oy + 128) & 127) << 7 | (x + ox + 128) & 127] - 0.5) * 0.95) * 2 + BAYER[(Y & 3) << 2 | X & 3] * 0.4; S[i] = Math.max(0, Math.min(TONES - 1, v | 0)); } }
-      }
-      if (!c) { if (T.size > 12) T.clear(); c = mk(N, N); const q = c.getContext('2d'), I = q.createImageData(N, N); for (let i = 0; i < N * N; i++) { const a = RAMPS[ramp][this.vs[i]]; for (let k = 0; k < 3; k++) I.data[i * 4 + k] = a[k] * (0.06 + 0.94 * li[k]); I.data[i * 4 + 3] = 255; } q.putImageData(I, 0, 0); T.set(key, c); }
+      if (this.blind < 0.01) return; const N = 256, me = this.o.me(), li = me ? this.o.lightAt(me[0], me[1]).map(v => Math.round(v * 8) / 8) : [1, 1, 1], ramp = me && this.thick(me[0], me[1], 'spore') > 0.3 ? 'spore' : 'cloud2', T = this.veils || (this.veils = new Map()); let c = T.get(ramp);
+      if (!this.vs) this._lumps();
+      // the tile itself is worked out once; how light it is there (every shot fired in the middle of it changes that) is only a tint over it
+      if (!c) { c = mk(N, N); const q = c.getContext('2d'), I = q.createImageData(N, N); for (let i = 0; i < N * N; i++) { const a = RAMPS[ramp][this.vs[i]]; for (let k = 0; k < 3; k++) I.data[i * 4 + k] = a[k]; I.data[i * 4 + 3] = 255; } q.putImageData(I, 0, 0); T.set(ramp, c); }
+      if (li[0] !== 1 || li[1] !== 1 || li[2] !== 1) { const D = this.lit || (this.lit = mk(N, N)), key = ramp + li.join(); if (this.litKey !== key) { this.litKey = key; const q = this.litG || (this.litG = D.getContext('2d')); q.globalCompositeOperation = 'source-over'; q.drawImage(c, 0, 0); q.globalCompositeOperation = 'multiply'; q.fillStyle = `rgb(${li.map(v => Math.round(255 * Math.min(1, 0.06 + 0.94 * v))).join()})`; q.fillRect(0, 0, N, N); } c = D; }
       const lay = (dx, dy, a) => { g.globalAlpha = a; const x0 = -(((Math.round(camX + dx) % N) + N) % N), y0 = -(((Math.round(camY + dy) % N) + N) % N); for (let y = y0; y < H; y += N) for (let x = x0; x < W; x += N) g.drawImage(c, x, y); };
       lay(this.t * 6, this.t * 2, Math.min(1, this.blind * 1.02)); lay(131 - this.t * 7, 90 + this.t * 3, this.blind * 0.35); g.globalAlpha = 1;
     }
