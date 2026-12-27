@@ -1,5 +1,5 @@
 {
-"v": 42,
+"v": 43,
 "date": "2026-12-27 12:10",
 "label": "Half Infected fight like survivors, tikis take turns and eat",
 "files": {
@@ -36,8 +36,8 @@
 4184
 ],
 "changelog.js": [
-"db67bb6ca710ab07e752ac9adb37a2c4133ed187413a026fb5f8e33a1ef85f0d",
-18654
+"2fb7da20f00b2c167893484becb367410168b61901f3654af5a88357afa61730",
+18573
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",

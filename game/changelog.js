@@ -2,14 +2,14 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
-    {v: 42, date: '27 December 2026', list: [
-      ['New', 'The Half Infected fight like the enemy survivors now: guns, blades, throwables, cover, blocking, healing, the lot. They are on the side of the tikis, wear half a carved face, and growl instead of talking'],
-      ['New', 'Every kind of tiki eats the dead, each in its own way: the big ones tear at them with both hands, the ghost drinks, the mimic uses its tongue'],
-      ['Changed', 'Rushers jump to where you are running, not to where you were. Change direction once he is in the air and he misses'],
-      ['Changed', 'Rushers take turns: one jumps, the others circle round you until it is their turn'],
-      ['Changed', 'Fungal tikis share their big attacks too: vomit, grabbing, pods and roots come one at a time, with room to breathe in between'],
-      ['Changed', 'Neither of them starts anything big while you are down or being held, or just after'],
-      ['Fixed', 'With god on you could turn invisible, with only your shadow left']
+    {v: 43, date: '27 December 2026', list: [
+      'New: the Half Infected fight like the enemy survivors now: guns, blades, throwables, cover, blocking, healing, the lot. They are on the side of the tikis, wear half a carved face, and growl instead of talking',
+      'New: every kind of tiki eats the dead, each in its own way: the big ones tear at them with both hands, the ghost drinks, the mimic uses its tongue',
+      'Rushers jump to where you are running, not to where you were. Change direction once he is in the air and he misses',
+      'Rushers take turns: one jumps, the others circle round you until it is their turn',
+      'Fungal tikis share their big attacks too: vomit, grabbing, pods and roots come one at a time, with room to breathe in between',
+      'Neither of them starts anything big while you are down or being held, or just after',
+      'You no longer turn invisible sometimes while god is on'
     ]},
     {v: 41, date: '27 December 2026', list: [
       'New: the Scrap Tiki, a Kan Tiki in steel plates. For now only with a command: spawn scraptiki 1',
