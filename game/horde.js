@@ -117,7 +117,7 @@
       this.dAtk = new Uint8Array(n); this.dT = F32(); this.dId = new Int16Array(n); this.dCd = F32(); this.dX = F32(); this.dY = F32();
       this.mireT = F32(); this.mireK = F32();                // wading through wire, or with a bad leg: seconds left, and how fast it still goes (0..1)
       // the special ones (0: an ordinary one, 1: the Kan Tiki, kan.js): how many times as much they take, held up over somebody's head, and how long they're roused for
-      this.kind = new Uint8Array(n); this.tough = F32().fill(1); this.aloft = F32(); this.rageT = F32(); this.kindBy = null; this.giant = null;
+      this.kind = new Uint8Array(n); this.tough = F32().fill(1); this.aloft = F32(); this.rageT = F32(); this.kindBy = null; this.giant = null; this.beast = null; this.onKind = null; this.toughBy = new Map(); this.onFall = null; this.pace = F32().fill(1); this.ANIM_HIT = A.HIT;          // (kinds over 1: tikis.js. beast(i, dt, P, d): true while one of them is at something; onFall(i, whole): it died, true if it falls its own way; pace: how fast against an ordinary one)
       this.lowAt = () => null; this.lowMap = null;           // fences put up by people (build.js)
       this.doors = null; this.onDoorHit = null;             // (doors.js; onDoorHit(i, door, kind, dx, dy) when a blow lands on one)
       this.count = 0;
@@ -304,7 +304,7 @@
     }
     /** spores have got to it: for `secs` it goes for whatever is nearest, its own kind too. stun: how long it stands there choking first */
     infect(i, secs, stun = 0) {
-      if (this.kind[i] === 1) return false;
+      if (this.kind[i]) return false;
       if (!this.alive[i] || !(secs > 0)) return false; const fresh = this.team[i] !== MAD; if (fresh) { this.home[i] = this.team[i]; this.team[i] = MAD; this.odd++; this.mad0[i] = 0; this.zf[i] = -1; if (this.atk[i]) this._dropAttack(i); }
       this.madT[i] = Math.max(this.madT[i], secs); this.mad0[i] = Math.max(this.mad0[i], secs); if (stun > 0) this.stun(i, stun); if (fresh && this.onMad) this.onMad(i, true); return fresh;
     }
@@ -446,7 +446,7 @@
       let s = (this.uid[i] * 2654435761) >>> 0; const r = () => { s = (s + 0x6D2B79F5) >>> 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }, pick1 = L => { let q = r(); for (const [v, w] of L) if ((q -= w) <= 0) return v; return L[L.length - 1][0]; };
       if (this.kindBy) this.kind[i] = this.kindBy.get(this.uid[i]) || 0; r(); this.spd[i] = pick1(SPEED_MODS); let q = r(), role = 0; for (let k = 0; k < ROLE_MIX.length; k++) if ((q -= ROLE_MIX[k]) <= 0) { role = k; break; }
       this.role[i] = role; this.slot[i] = r() * Math.PI * 2; this.side[i] = r() < .5 ? -1 : 1; this.sprinter[i] = r() < SPRINTER_SHARE ? 1 : 0; this.spRange[i] = 180 + r() * 340; this.spStart[i] = 0.45 + r() * 0.5; this.spRate[i] = 0.7 + r() * 0.6;
-      this.react[i] = role === ROLE.CHASER ? 0 : 0.08 + r() * 0.32; this.wobPh[i] = r() * Math.PI * 2; this.wobF[i] = 1.1 + r() * 1.8; this.wobA[i] = 0.1 + r() * 0.26; this.gait[i] = 0.86 + r() * 0.28;
+      this.react[i] = role === ROLE.CHASER ? 0 : 0.08 + r() * 0.32; this.wobPh[i] = r() * Math.PI * 2; this.wobF[i] = 1.1 + r() * 1.8; this.wobA[i] = 0.1 + r() * 0.26; this.gait[i] = 0.86 + r() * 0.28; this.pace[i] = 1; this.tough[i] = 1; if (this.kind[i] && this.onKind) { this.onKind(i, this.kind[i]); const v = this.toughBy.get(this.uid[i]); if (v) this.tough[i] = v; }
     }
 
     _remove(i) {            // swap-remove: keep live agents packed
@@ -460,7 +460,7 @@
         this.stamina, this.slowT, this.reroute, this.sprinter, this.sprinting, this.braking, this.stX, this.stY, this.qf,
         this.react, this.wobPh, this.wobF, this.wobA, this.hX, this.hY, this.gait, this.fX, this.fY,
         this.spRange, this.spStart, this.spStop, this.spRate, this.urgeT, this.miss, this.bleed, this.spurt, this.hp, this.stunT, this.stunCd,
-        this.gasT, this.madT, this.mad0, this.madCd, this.home, this.uid, this.team, this.zf, this.zfU, this.vsZ, this.dAtk, this.dT, this.dId, this.dCd, this.dX, this.dY, this.atk, this.atkT, this.atkCd, this.atkX, this.atkY, this.atkLive, this.mireT, this.mireK, this.shv, this.shvT, this.slamT, this.full, this.wanA, this.wanT, this.down, this.downCd, this.jolt, this.own, this.callT, this.kind, this.tough, this.aloft, this.rageT]) a[i] = a[j];
+        this.gasT, this.madT, this.mad0, this.madCd, this.home, this.uid, this.team, this.zf, this.zfU, this.vsZ, this.dAtk, this.dT, this.dId, this.dCd, this.dX, this.dY, this.atk, this.atkT, this.atkCd, this.atkX, this.atkY, this.atkLive, this.mireT, this.mireK, this.shv, this.shvT, this.slamT, this.full, this.wanA, this.wanT, this.down, this.downCd, this.jolt, this.own, this.callT, this.kind, this.tough, this.aloft, this.rageT, this.pace]) a[i] = a[j];
     }
 
     _rebuildHash() {
@@ -526,7 +526,7 @@
       for (let i = this.count - 1; i >= 0; i--) {
         if (!this.alive[i]) continue;
         const d2 = (this.x[i] - x) ** 2 + (this.y[i] - 8 - y) ** 2;
-        if (d2 >= r * r) continue;
+        if (d2 >= r * r || this.kind[i]) continue;
         n++;
         if (out) out.push({x: this.x[i], y: this.y[i], vx: this.vx[i], vy: this.vy[i], variant: this.variant[i], face: this.face[i], miss: this.miss[i], i});
         if (out && remove) this._remove(i);
@@ -537,7 +537,7 @@
 
     /** kill one zombie by index (same output as kill) */
     killOne(i, out, remove = true) {
-      if (!this.alive[i]) return 0; if (this.onDeath) this.onDeath(this.x[i], this.y[i]);
+      if (!this.alive[i]) return 0; if (this.onDeath) this.onDeath(this.x[i], this.y[i]); if (this.onFall && this.onFall(i, out !== null && !this.torn)) { this._remove(i); return 1; }
       if (out) out.push({x: this.x[i], y: this.y[i], vx: this.vx[i], vy: this.vy[i], variant: this.variant[i], face: this.face[i], miss: this.miss[i], i});
       if (out && remove) this._remove(i);
       else { this.alive[i] = 0; this.anim[i] = A.DEATH; this.animT[i] = 0; this.deadT[i] = 0; this.vx[i] *= .2; this.vy[i] *= .2; }
@@ -819,6 +819,7 @@
         const TX = (x[i] / tile) | 0, TY = (y[i] / tile) | 0, freely = this.vsZ[i] === 1; let pd = this.distAt(F[B0], TX, TY), W0 = B0; if (pd === Infinity && !B0) { farN++; if (F[8].key) { pd = this.distAt(F[8], TX, TY); if (pd !== Infinity) W0 = 8; } }
         this.lungeT[i] = Math.max(0, this.lungeT[i] - step); this.lungeCd[i] = Math.max(0, this.lungeCd[i] - step);
         if (this.reroute[i] > 0) { this.reroute[i] -= step; rerouting++; }
+        if (this.kind[i] > 1 && this.beast && pi >= 0 && !this.dAtk[i] && this.beast(i, step, P, Math.sqrt(best))) continue; const odd1 = this.kind[i] > 1;
         if (this.dAtk[i]) { if (this.anim[i] === A.HIT) this.dAtk[i] = 0; else { this._doorStep(i, step); continue; } }
         if (this.dCd[i] > 0) this.dCd[i] -= step;
         // ---- attacks: claws when it's on you, now and then a running headbutt with the mask from a few steps away
@@ -828,9 +829,9 @@
           if (this.atk[i] === 3 ? !prey : pOff && !this.atkLive[i]) this._dropAttack(i);
           else { this._attackStep(i, step, P.x - x[i], P.y - y[i], Math.max(0.01, Math.sqrt(best))); continue; }
         }
-        if (prey && this.attacks && best < 22 * 22 && nAtk[3] < ATK[3].cap && this.anim[i] !== A.HIT && this._sees(x[i], y[i], P.gx, P.gy)) { this._startAttack(i, 3, ddx / dd, ddy / dd); continue; }
+        if (prey && !odd1 && this.attacks && best < 22 * 22 && nAtk[3] < ATK[3].cap && this.anim[i] !== A.HIT && this._sees(x[i], y[i], P.gx, P.gy)) { this._startAttack(i, 3, ddx / dd, ddy / dd); continue; }
         if (this.atkCd[i] > 0) this.atkCd[i] -= step;
-        else if (this.attacks && near && !pOff && best < ATK[2].max * ATK[2].max && this.anim[i] !== A.HIT && !this.braking[i]) {
+        else if (!odd1 && this.attacks && near && !pOff && best < ATK[2].max * ATK[2].max && this.anim[i] !== A.HIT && !this.braking[i]) {
           // running past doesn't save you: it swings at where you'll be a moment from now
           const lead = Math.hypot(P.x + (P.vx || 0) * 0.22 - x[i], P.y + (P.vy || 0) * 0.22 - y[i]);
           const rd = Math.sqrt(best) || 1, rx = (P.x - x[i]) / rd, ry = (P.y - y[i]) / rd, caps = Math.max(1, players.length);
@@ -1000,7 +1001,7 @@
         if (this.sprinting[i]) sprinting++;
         const lunging = this.lungeT[i] > 0;
         const surge = this.lively && !this.sprinting[i] ? 1 + 0.14 * Math.sin(this.time * this.wobF[i] * 0.45 + this.wobPh[i] * 1.7) : 1;
-        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? 0.55 : 1) * (this.rageT[i] > 0 ? 1.4 : 1);
+        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? 0.55 : 1) * (this.rageT[i] > 0 ? 1.4 : 1) * this.pace[i];
         const sp = this.avoidance ? spFree * this.qf[i] : spFree;
         // ---- same movement rules as the player: accelerate, friction, and skid-brake when reversing fast
         const ux = vs0 ? vx[i] / vs0 : 0, uy = vs0 ? vy[i] / vs0 : 0;

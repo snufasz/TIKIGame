@@ -39,7 +39,7 @@
     ART: 3.4,                                 // a cut artery bleeds like this much ordinary bleeding
     GERM: 95,                                 // seconds an open, clean wound can be left alone before it turns
     INF: 230, SEVERE: 0.34, SPREAD: 0.55,     // seconds from the first redness to the worst; past SEVERE only antibiotics help; past SPREAD it moves on
-    SPORE: 200, SPORE_CAP: 45,                // seconds for the fungus to take you over; health it takes from every part by then
+    SPORE: 800, SPORE_CAP: 45,                // seconds for the fungus to take you over; health it takes from every part by then
     FRAC_TIME: 900, SPLINT_TIME: 200,
     NEXT: {armL: ['torso'], armR: ['torso'], legL: ['torso'], legR: ['torso'], torso: ['armL', 'armR', 'legL', 'legR'], head: []},
     /** how much of a part's health it can have now */

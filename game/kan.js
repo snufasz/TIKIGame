@@ -15,7 +15,7 @@
 (function (global) {
   'use strict';
   const TAU = Math.PI * 2, R = Math.random, rnd = (a, b) => a + R() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
-  const HP = 9000, BODY = 17, REACH = 440, FAR = 1400;
+  const HP = 3200, MORE = 0.6, BODY = 17, REACH = 440, FAR = 1400;
   /** T: how long it takes; fr: from when on which picture; hit: when it lands. cd: seconds before he does it again */
   const ACT = {
     roar: {T: 2.95, a: 'roar', fr: [0, 0, 0.2, 1, 0.42, 2, 0.5, 3, 0.58, 4, 0.66, 5, 0.74, 2, 0.82, 3, 0.9, 4, 0.98, 5, 1.06, 2, 1.14, 3, 1.22, 4, 1.3, 5, 1.38, 2, 1.46, 3, 1.54, 4, 1.62, 5, 1.7, 2, 1.78, 3, 1.86, 4, 1.94, 5, 2.02, 2, 2.1, 3, 2.18, 4, 2.3, 6, 2.62, 7], on: 0.42, off: 2.25, cd: 24},
@@ -41,8 +41,10 @@
     clear() { for (const k of this.by.values()) { this._letGo(k); this.C.glow(k.uid); } this.by.clear(); this.air.length = 0; this.dead.length = 0; this.kinds.clear(); }
     /** that zombie is one now */
     make(i, players = 1) {
-      const H = this.C.horde, uid = H.uid[i]; this.kinds.set(uid, 1); H.kind[i] = 1; H.arm[i] = 0; H.miss[i] = 0; H.hp[i] = H.maxHp; H.tough[i] = HP / H.maxHp * (1 + 0.6 * Math.max(0, players - 1)); H.sprinter[i] = 0; return this.of(i);
+      const H = this.C.horde, uid = H.uid[i]; this.kinds.set(uid, 1); H.kind[i] = 1; H.arm[i] = 0; H.miss[i] = 0; if (H.own[i] && !this.by.has(uid)) H.hp[i] = H.maxHp; this._grow(i, players); H.sprinter[i] = 0; return this.of(i);
     }
+    /** the more of you there are, the more he takes. Told to everybody: each computer works out what its own shots do to him */
+    _grow(i, players) { const H = this.C.horde, v = HP / H.maxHp * (1 + MORE * Math.max(0, players - 1)); if (H.toughBy.get(H.uid[i]) >= v - 0.01) { H.tough[i] = H.toughBy.get(H.uid[i]); return; } H.toughBy.set(H.uid[i], v); H.tough[i] = v; this.C.tell([H.uid[i], 'tough', v]); }
     of(i) {
       const H = this.C.horde, uid = H.uid[i]; let k = this.by.get(uid);
       if (!k) { k = {uid, i, act: '', t: 0, a: 0, face: 0, cd: {slam: 4, leap: 6, charge: 3, grab: 2, toss: 3, roar: 0, point: 6, punch: 0}, gap: 0.6, poise: 0, poiseT: 0, hurtCd: 0, stage: 0, seen: false, got: null, step: 0, hx: 1, hy: 0, ph: 0, x: H.x[i], y: H.y[i], flash: 0, growlT: rnd(1, 4), hp: H.hp[i], said: 0}; this.by.set(uid, k); }
@@ -73,12 +75,12 @@
       this._begin(k, m, o.w); C.tell(m);
     }
     hear(m) {
-      const C = this.C; if (m[1] === 'got') { this._got(m); return; } if (m[1] === 'turned') { const j = C.index(m[0]); if (j >= 0 && C.horde.own[j] && this.by.has(m[0])) this._turned(this.of(j), j, C.folk.find(w => w.nid === m[2])); return; } const i = C.index(m[0]); if (i < 0) return; if (!this.by.has(m[0])) this.make(i); const k = this.of(i); if (m[1] === 'end') { if (k.act !== 'die') this._stop(k); return; } if (m[1] === 'wall') { this._wall(m); return; } if (!ACT[m[1]]) return; this._begin(k, m, m[7] ? C.folk.find(w => w.nid === m[7]) || null : null);
+      const C = this.C; if (m[1] === 'tough') { const j = C.index(m[0]); C.horde.toughBy.set(m[0], m[2]); if (j >= 0) C.horde.tough[j] = m[2]; return; } if (m[1] === 'got') { this._got(m); return; } if (m[1] === 'turned') { const j = C.index(m[0]); if (j >= 0 && C.horde.own[j] && this.by.has(m[0])) this._turned(this.of(j), j, C.folk.find(w => w.nid === m[2])); return; } const i = C.index(m[0]); if (i < 0) return; if (!this.by.has(m[0])) this.make(i); const k = this.of(i); if (m[1] === 'aim') { if (k.act) { k.a = m[2]; this._face(k, k.a); } return; } if (m[1] === 'end') { if (k.act !== 'die') this._stop(k); return; } if (m[1] === 'wall') { this._wall(m); return; } if (!ACT[m[1]]) return; this._begin(k, m, m[7] ? C.folk.find(w => w.nid === m[7]) || null : null);
     }
     _wall(m) { const c = Math.cos(m[4]), s = Math.sin(m[4]); this.C.crashWall(m[2] + c * 16, m[3] + s * 12, m[2], m[3], c, s); }
     _begin(k, m, w) {
       const [, act, , , a, x, y, , z, e] = m, C = this.C, H = C.horde, keep = act === 'toss' || act === 'hold'; if (!keep && k.got) this._letGo(k, REEL.has(act) || act === 'die');
-      k.act = act; k.t = 0; k.a = a; k.tx = x; k.ty = y; k.done = 0; k.ran = 0; k.pace = 0; k.jx = undefined; k.rift = 0; k.bit = new Set(); if (act !== 'die' && !REEL.has(act)) this._face(k, a); const at = {x: H.x[k.i], y: H.y[k.i]};
+      k.act = act; k.t = 0; k.a = a; k.tx = x; k.ty = y; k.done = 0; k.ran = 0; k.pace = 0; k.aimed = false; k.jx = undefined; k.rift = 0; k.bit = new Set(); if (act !== 'die' && !REEL.has(act)) this._face(k, a); const at = {x: H.x[k.i], y: H.y[k.i]};
       if (act === 'roar' || act === 'point') k.told = w || null; if (act === 'pick') k.want = z ? {uid: z} : {e}; if (act === 'hold' && w) { k.got = {w}; k.want = null; } if (ACT[act].cd) k.cd[act] = ACT[act].cd * rnd(0.85, 1.15) * (1 - 0.14 * this.stageOf(k.i));
       const say = (rate, vol, delay = 0) => C.snd('zombieidle', {...at, vol, rate: rate * rnd(0.95, 1.05), delay});
       if (act === 'roar') { say(0.42, 1.4); } else if (act === 'leap') { say(0.58, 1.8, 0.1); } else if (act === 'slam') { say(0.55, 2); } else if (act === 'charge') { say(0.6, 2.2); say(0.5, 1.6, 0.35); } else if (act === 'punch') say(0.72, 1.4); else if (act === 'grab') say(0.66, 1.7); else if (act === 'pick') say(0.6, 1.3); else if (act === 'point') { say(0.5, 1.9, 0.14); say(0.46, 1.6, 0.4); } else if (act === 'hurt') { say(0.85, 2.2); } else if (act === 'parried') { say(1, 2.6, 0.05); say(0.8, 2.2, 0.5); say(0.62, 1.6, 1.5); } else if (act === 'dazed') { say(0.62, 2.4, 0.12); say(0.7, 1.6, 0.9); } else if (act === 'die') { say(0.5, 2.6); say(0.4, 2.6, 0.45); say(0.34, 2.2, 1.0); }
@@ -89,6 +91,7 @@
     think(i, dt, players) {
       const C = this.C, H = C.horde, k = this.of(i), x = H.x, y = H.y, st = this.stageOf(i); for (const q in k.cd) if (k.cd[q] > 0) k.cd[q] -= dt; if (k.hurtCd > 0) k.hurtCd -= dt; if (k.poiseT > 0 && (k.poiseT -= dt) <= 0) k.poise = 0; if (H.mireT[i] > 0) H.mireT[i] -= dt * 2;
       let P = null, best = 1e9; for (const Q of players) { if (Q.team === H.team[i] || Q.off && Q.off() || Q.over && Q.over()) continue; const d = Math.hypot(Q.x - x[i], Q.y - y[i]) * (Q === k.foe ? 0.75 : 1); if (d < best) { best = d; P = Q; } } k.foe = P;
+      if ((k.cntT = (k.cntT || 0) - dt) <= 0) { k.cntT = 2; let n = 0; for (const w of C.folk) if (w.team !== H.team[i] && !w.brain && w.vit.hp > 0 && Math.hypot(w.x - x[i], w.y - y[i]) < 900) n++; if (n > 1) this._grow(i, n); }          // (somebody else has come to help)
       if (st > k.stage && k.act !== 'die' && k.act !== 'hold' && k.act !== 'toss') { k.stage = st; k.cd.roar = 0; this.start(i, 'roar', {w: P}); return; }
       if (k.act) { this._moving(k, i, dt, P); return; }
       if (!H.active || !P) { this._go(k, i, 0, 0, dt); return; }
@@ -127,7 +130,7 @@
     }
     /** the part of a scene that moves him, or that only one computer may decide */
     _moving(k, i, dt, P) {
-      const C = this.C, H = C.horde, A = ACT[k.act], c = Math.cos(k.a), s = Math.sin(k.a);
+      const C = this.C, H = C.horde, A = ACT[k.act], c = Math.cos(k.a), s = Math.sin(k.a), aim = {punch: 0.35, grab: 0.41, charge: A.wind}[k.act]; if (aim && !k.aimed && k.t >= aim) { k.aimed = true; C.tell([k.uid, 'aim', Math.round(k.a * 1000) / 1000]); }
       if (k.act === 'punch') { if (k.t < 0.34 && P) { k.a += clamp(wrap(Math.atan2(P.y - H.y[i], P.x - H.x[i]) - k.a), -2.4 * dt, 2.4 * dt); } this._go(k, i, c, s, dt, k.t > 0.36 && k.t < 0.64 && !(P && Math.hypot(P.x - H.x[i], P.y - H.y[i]) < 30) ? 235 : 0); }
       else if (k.act === 'grab') { if (k.t < 0.4 && P) k.a += clamp(wrap(Math.atan2(P.y - H.y[i], P.x - H.x[i]) - k.a), -3 * dt, 3 * dt); this._go(k, i, c, s, dt, k.t > 0.36 && k.t < 0.68 && !(P && Math.hypot(P.x - H.x[i], P.y - H.y[i]) < 26) ? 330 : 0); }
       else if (k.act === 'leap') {

@@ -44,6 +44,7 @@
   const RAMPS = {
     soot: ['#75665a', '#54473f', '#3b322e', '#292322', '#1a1617'], grey: ['#aaa298', '#87807a', '#69645f', '#4f4b49', '#393636'], pale: ['#d3cec4', '#b4aea5', '#959089', '#77726e', '#5b5856'],
     cloud: ['#f6f5ee', '#e2e3dd', '#c8cccb', '#a9b0b4', '#8a929a'], cloud2: ['#e9e8e1', '#d3d5d0', '#b8bdbd', '#9aa1a6', '#7d858d'],
+    gas: ['#e6b4c9', '#c47a9c', '#97527c', '#6b375c', '#472440'], gas2: ['#c3cf8e', '#98a864', '#748448', '#566236', '#3c4526'],          // (what a fungal tiki goes up in)
     spore: ['#d8c6ea', '#b79cd2', '#9279b4', '#6d5a8e', '#4d4068'], spore2: ['#c9d4a4', '#a5b67e', '#82945f', '#627046', '#474f36']};
   const rgb = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   for (const k in RAMPS) RAMPS[k] = RAMPS[k].map(rgb); const FIRE_RGB = FIRE.map(rgb), FN = FIRE.length, TONES = 5;
@@ -157,10 +158,10 @@
     }
     /** a smoke bomb: always the same amount of smoke. It runs outwards over open ground and round corners, so a small room fills to
      *  the walls and what's left goes out of the door */
-    cloud(x, y, r, secs, kind = 'smoke') { const c = {x, y, r, secs, kind, ramps: kind === 'spore' ? ['spore', 'spore2'] : ['cloud', 'cloud2'], t: 0, em: 0, n: Math.round(Math.PI * r * r * 0.8 / 256), cells: new Map(), ver: -1, reg: null}; this.clouds.push(c); this._fill(c); return c; }
+    cloud(x, y, r, secs, kind = 'smoke') { const c = {x, y, r, secs, kind, ramps: kind === 'spore' ? ['spore', 'spore2'] : kind === 'gas' ? ['gas', 'gas2'] : ['cloud', 'cloud2'], t: 0, em: 0, n: Math.round(Math.PI * r * r * 0.8 / 256), cells: new Map(), ver: -1, reg: null}; this.clouds.push(c); this._fill(c); return c; }
     _fill(c) {
       c.ver = this.o.ver(); const L = this.flood(c.x, c.y, c.r * 4, true), last = c.cells.size ? c.t : 0; let far = 0;
-      for (const [i, j, d] of L) { if (c.cells.size >= c.n) break; const k = KEY(i, j); if (c.cells.has(k)) continue; c.cells.set(k, {x: i * 16 + 8, y: j * 16 + 8, d, at: Math.max(last + 0.1, 2.6 * Math.pow(d / (c.r * 1.15), 1.7)), on: false}); }
+      for (const [i, j, d] of L) { if (c.cells.size >= c.n) break; const k = KEY(i, j); if (c.cells.has(k)) continue; c.cells.set(k, {x: i * 16 + 8, y: j * 16 + 8, d, at: Math.max(last + 0.1, (c.kind === 'spore' ? 9 : c.kind === 'gas' ? 1.1 : 2.6) * Math.pow(d / (c.r * 1.15), 1.7)), on: false}); }
       for (const q of c.cells.values()) far = Math.max(far, q.d); c.reg = this.region(c.x, c.y, far + 56, true); c.far = far; for (const p of this.puffs) if (p.cloud === c) p.reg = c.reg;
     }
     /** 0..1: how thick the smoke is at a point */
@@ -199,12 +200,12 @@
     /** is it burning, or about to (the fire is still on its way there)? */
     willBurn(x, y) { const k = KEY(Math.floor(x / 16), Math.floor(y / 16)); for (const f of this.fires) { const c = f.cells.get(k); if (c && f.t < c.off + 0.4) return f; } return null; }
     /** spores there, or on their way there */
-    willChoke(x, y, g = 0) { for (const c of this.clouds) if (c.kind === 'spore' && c.t < c.secs - 0.8) for (const [i, j] of [[0, 0], [g, 0], [-g, 0], [0, g], [0, -g]]) { if (c.cells.has(KEY(Math.floor((x + i) / 16), Math.floor((y + j) / 16)))) return true; if (!g) break; } return false; }
+    willChoke(x, y, g = 0) { for (const c of this.clouds) if ((c.kind === 'spore' || c.kind === 'gas') && c.t < c.secs - 0.8) for (const [i, j] of [[0, 0], [g, 0], [-g, 0], [0, g], [0, -g]]) { if (c.cells.has(KEY(Math.floor((x + i) / 16), Math.floor((y + j) / 16)))) return true; if (!g) break; } return false; }
     /** fire or spores within g of there, now or soon? Asked thousands of times while somebody looks for a way: a list of the bad tiles, made anew every tenth of a second */
     bad(x, y, g = 0) {
       let B = this.badT; if (!B || this.t - B.at > 0.1 || B.n !== this.fires.length * 100 + this.clouds.length) {
         B = this.badT = {at: this.t, n: this.fires.length * 100 + this.clouds.length, S: new Set(), x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9}; const put = (k, c) => { B.S.add(k); if (c.x < B.x0) B.x0 = c.x; if (c.x > B.x1) B.x1 = c.x; if (c.y < B.y0) B.y0 = c.y; if (c.y > B.y1) B.y1 = c.y; };
-        for (const f of this.fires) for (const [k, c] of f.cells) if (f.t < c.off + 0.4) put(k, c); for (const c of this.clouds) if (c.kind === 'spore' && c.t < c.secs - 0.8) for (const [k, q] of c.cells) put(k, q);
+        for (const f of this.fires) for (const [k, c] of f.cells) if (f.t < c.off + 0.4) put(k, c); for (const c of this.clouds) if ((c.kind === 'spore' || c.kind === 'gas') && c.t < c.secs - 0.8) for (const [k, q] of c.cells) put(k, q);
       }
       if (x < B.x0 - 8 - g || x > B.x1 + 8 + g || y < B.y0 - 8 - g || y > B.y1 + 8 + g) return false; const S = B.S, X = Math.floor(x / 16), Y = Math.floor(y / 16); if (S.has(KEY(X, Y))) return true; if (!g) return false;
       const a = Math.floor((x - g) / 16), b = Math.floor((x + g) / 16), c = Math.floor((y - g) / 16), d = Math.floor((y + g) / 16); return a !== X && S.has(KEY(a, Y)) || b !== X && S.has(KEY(b, Y)) || c !== Y && S.has(KEY(X, c)) || d !== Y && S.has(KEY(X, d));

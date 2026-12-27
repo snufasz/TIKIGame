@@ -2,6 +2,18 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 37, date: '27 December 2026', list: [
+      'Seven new tikis. For now they only come when you call them in the console, all but one: spawn fungal 1, spawn half 1, spawn rusher 1, spawn cursed 1, spawn ghost 1, spawn mimic 1, spawn shaman 1',
+      'Fungal Tiki: a tiki that dies with spores in it gets up again as one of these, by itself. It vomits on you, throws you into walls and at other tikis, lobs pods and sends roots along the ground. When it dies it leaves Infected Spore Gas: that rouses the tikis around and turns fresh bodies into weaker fungal ones',
+      'Half Infected: slow, half a survivor still, with a weapon in hand. It can not parry',
+      'Rusher Tiki: very fast, hardly any health. Pounces, claws, slides into your legs and is off again',
+      'Cursed Tiki: shoots its tongue at you from far away, drags you in and chokes you. Press E again and again to pull free, or let somebody shoot it',
+      'Ghost Tiki: you hardly see it until it strikes. It gets behind you, and a stab in the back hurts more. Your lamp shows more of it',
+      'Mimic Tiki: a tiki statue, until you are next to it. Shaman Tiki: keeps its distance, gets fallen tikis up again, heals the others and throws cursed fire',
+      'Every one of their attacks can be seen coming. A hit with a melee weapon or a shove before it lands stops it, and a parry staggers them',
+      'Spores spread much more slowly: the cloud, inside your body, and from tiki to tiki',
+      'Kan Tiki: 3200 health, 60% more for every other player, also for players who come later. Melee weapons hurt him two and a half times as much',
+    ]},
     {v: 36, date: '27 December 2026', list: [
       'The Kan Tiki: every step he takes shakes the picture, kicks up dust, makes loose things jump and sounds like it weighs a quarter of a ton',
       'When he charges he no longer pulls up behind you: he runs until something stops him. A wall does, and he is dazed for a while and takes more',
