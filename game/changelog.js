@@ -2,6 +2,12 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 41, date: '27 December 2026', list: [
+      'New: the Scrap Tiki, a Kan Tiki in steel plates. For now only with a command: spawn scraptiki 1',
+      'Shot at from in front he has both arms up at once and hardly anything gets through. Go round him, wait until he strikes, or parry him',
+      'He hits harder than the Kan Tiki, but blows by hand do even more to him',
+      'He calls nobody. He beats his fists together and has the tikis around him walk behind him, out of your line of fire, and lets them go when he is close to you',
+    ]},
     {v: 40, date: '27 December 2026', list: [
       'Rapid fire is much lighter on the game: a bullet that went through several walls set off a full burst of smoke, sparks and light at every one of them, up to fifty a second',
       'Far fewer spikes with the new tikis: their pictures are ready from the start, cracks in the ground are worked out ahead of time, and shooting while you stand in gas no longer works out the whole cloud anew with every shot',

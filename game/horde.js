@@ -117,7 +117,7 @@
       this.dAtk = new Uint8Array(n); this.dT = F32(); this.dId = new Int16Array(n); this.dCd = F32(); this.dX = F32(); this.dY = F32();
       this.mireT = F32(); this.mireK = F32();                // wading through wire, or with a bad leg: seconds left, and how fast it still goes (0..1)
       // the special ones (0: an ordinary one, 1: the Kan Tiki, kan.js): how many times as much they take, held up over somebody's head, and how long they're roused for
-      this.kind = new Uint8Array(n); this.tough = F32().fill(1); this.aloft = F32(); this.rageT = F32(); this.kindBy = null; this.giant = null; this.beast = null; this.onKind = null; this.toughBy = new Map(); this.onFall = null; this.pace = F32().fill(1); this.ANIM_HIT = A.HIT;          // (kinds over 1: tikis.js. beast(i, dt, P, d): true while one of them is at something; onFall(i, whole): it died, true if it falls its own way; pace: how fast against an ordinary one)
+      this.kind = new Uint8Array(n); this.tough = F32().fill(1); this.aloft = F32(); this.rageT = F32(); this.orders = new Map(); /* uid -> {x, y, till}: that's where one of them has been told to stand (kan.js) */ this.kindBy = null; this.giant = null; this.beast = null; this.onKind = null; this.toughBy = new Map(); this.onFall = null; this.pace = F32().fill(1); this.ANIM_HIT = A.HIT;          // (kinds over 1: tikis.js. beast(i, dt, P, d): true while one of them is at something; onFall(i, whole): it died, true if it falls its own way; pace: how fast against an ordinary one)
       this.lowAt = () => null; this.lowMap = null;           // fences put up by people (build.js)
       this.doors = null; this.onDoorHit = null;             // (doors.js; onDoorHit(i, door, kind, dx, dy) when a blow lands on one)
       this.count = 0;
@@ -830,8 +830,9 @@
           else { this._attackStep(i, step, P.x - x[i], P.y - y[i], Math.max(0.01, Math.sqrt(best))); continue; }
         }
         if (prey && !odd1 && this.attacks && best < 22 * 22 && nAtk[3] < ATK[3].cap && this.anim[i] !== A.HIT && this._sees(x[i], y[i], P.gx, P.gy)) { this._startAttack(i, 3, ddx / dd, ddy / dd); continue; }
+        let ord = !odd1 && this.orders.size && this.orders.get(this.uid[i]) || null; if (ord && (ord.till < this.time || best < 1700)) ord = null;          // (told to keep behind somebody; whoever comes that near is another matter)
         if (this.atkCd[i] > 0) this.atkCd[i] -= step;
-        else if (!odd1 && this.attacks && near && !pOff && best < ATK[2].max * ATK[2].max && this.anim[i] !== A.HIT && !this.braking[i]) {
+        else if (!odd1 && !ord && this.attacks && near && !pOff && best < ATK[2].max * ATK[2].max && this.anim[i] !== A.HIT && !this.braking[i]) {
           // running past doesn't save you: it swings at where you'll be a moment from now
           const lead = Math.hypot(P.x + (P.vx || 0) * 0.22 - x[i], P.y + (P.vy || 0) * 0.22 - y[i]);
           const rd = Math.sqrt(best) || 1, rx = (P.x - x[i]) / rd, ry = (P.y - y[i]) / rd, caps = Math.max(1, players.length);
@@ -907,6 +908,7 @@
           { const sy = iy < -0.5 ? -1 : iy > 0.5 ? 1 : 0; for (let g = 0; sy && g < 2; g++) for (const ox of g ? [0] : [0, ix > 0 ? 1 : -1]) { const X = tx0 + ox, Y = ty0 + sy * g + (ox ? sy : 0); if (this._hard(X, Y) || !this._hard(X - 1, Y) || !this._hard(X + 1, Y)) continue; const e = X * tile + tile / 2 - x[i]; if (Math.abs(e) > 1) { const k = Math.min(1, Math.abs(e) / 4); ix = ix * (1 - k * 0.6) + Math.sign(e) * k; iy *= 1 - k * 0.45; } g = 2; break; } }
           if (rx || ry) { ix += rx * 0.5; iy += ry * 0.5; const l = Math.hypot(ix, iy); if (l > 1e-3) { ix /= l; iy /= l; } }
         }
+        let orderK = 1; if (ord && !attacking) { const ex = ord.x - x[i], ey = ord.y - y[i], e = Math.hypot(ex, ey); this.sprinting[i] = 0; this.lungeT[i] = 0; if (e < 4) has = false; else if (this._clear(x[i], y[i], ord.x, ord.y)) { has = true; ix = ex / e; iy = ey / e; orderK = e > 40 ? 1.7 : Math.max(0.3, e / 26); } else if (e < 60) has = false; }
         // ---- a shut door on the way: not a wall, something to get through
         if (has && this.attacks && this.doorNear[c]) {
           // the one it's walking at, or the one you're hiding right behind
@@ -986,7 +988,7 @@
         // ---- sprint with stamina (sprinters only, never in the final ring)
         // sprinting: each sprinter has its own range, its own "rested enough" level, its own stamina rates and only
         // decides every so often (and not always yes), so sprints start and end at different times
-        const wantSprint = !roam && this.sprinters && this.sprinter[i] && has && !attacking && dd > 50 && dd < this.spRange[i];
+        const wantSprint = !roam && !ord && this.sprinters && this.sprinter[i] && has && !attacking && dd > 50 && dd < this.spRange[i];
         if (this.sprinting[i]) { if (!wantSprint || this.stamina[i] <= this.spStop[i]) { this.sprinting[i] = 0; this.urgeT[i] = 0.8 + Math.random() * 2.2; } }
         else {
           this.urgeT[i] -= step;
@@ -1001,7 +1003,7 @@
         if (this.sprinting[i]) sprinting++;
         const lunging = this.lungeT[i] > 0;
         const surge = this.lively && !this.sprinting[i] ? 1 + 0.14 * Math.sin(this.time * this.wobF[i] * 0.45 + this.wobPh[i] * 1.7) : 1;
-        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? 0.55 : 1) * (this.rageT[i] > 0 ? 1.4 : 1) * this.pace[i];
+        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? 0.55 : 1) * (this.rageT[i] > 0 ? 1.4 : 1) * this.pace[i] * orderK;
         const sp = this.avoidance ? spFree * this.qf[i] : spFree;
         // ---- same movement rules as the player: accelerate, friction, and skid-brake when reversing fast
         const ux = vs0 ? vx[i] / vs0 : 0, uy = vs0 ? vy[i] / vs0 : 0;

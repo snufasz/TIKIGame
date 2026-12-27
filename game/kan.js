@@ -11,6 +11,9 @@
  *   K.look(i) -> {hurt, view, flip, anim, f}      the picture he is in
  *   K.hurt(i, dmg)                 what he just took (for losing his footing)
  *   K.hear(m)                      told by somebody else
+ *
+ * The Scrap Tiki is one of these too (K.scraps knows which): the same giant in steel plates. He doesn't scream for more of them; he beats his fists together and has those that are there walk behind him
+ * (horde.orders), where his own bulk stops the bullets. Shot at from in front he has both arms up at once (guard) and hardly feels it: go round him, wait until he strikes, or get close, since steel bends under a blow.
  */
 (function (global) {
   'use strict';
@@ -31,26 +34,27 @@
     hurt: {T: 1.55, a: 'hurt', fr: [0, 0, 0.14, 1, 0.55, 2, 1.1, 3]},
     dazed: {T: 2.6, a: 'hurt', fr: [0, 0, 0.16, 1, 0.5, 2, 0.95, 3, 1.3, 2, 1.65, 3, 2.0, 2, 2.35, 3]},          // (he ran into a wall)
     parried: {T: 3.5, a: 'hurt', fr: [0, 0, 0.1, 1, 0.4, 2, 1.0, 3, 1.35, 2, 1.8, 3, 2.2, 2, 2.65, 3, 3.1, 1, 3.32, 0]},          // (somebody turned his own weight against him: that's what he can't deal with)
+    guard: {T: 90, a: 'guard'}, order: {T: 2.05, a: 'order', fr: [0, 0, 0.3, 1, 0.44, 2, 0.66, 3, 0.86, 4, 1.12, 5, 1.6, 6], cd: 11},          // (the Scrap Tiki's own)
     die: {T: 3.6, a: 'die', fr: [0, 0, 0.3, 1, 1.0, 2, 1.2, 3, 1.45, 4, 1.95, 5, 2.55, 6, 2.68, 7, 2.86, 8]},
   };
   /** that long before a blow lands he lights up: a moment to see it, and a parry begun then is still on when it comes */
-  const CUE = 0.3;
+  const CUE = 0.3, MIGHT = 1.4;
   const REEL = new Set(['hurt', 'dazed', 'parried']);
   const frameAt = (fr, t) => { let f = 0; for (let k = 0; k < fr.length; k += 2) if (t >= fr[k]) f = fr[k + 1]; return f; };
 
   class Kans {
-    constructor(C) { this.C = C; this.by = new Map(); this.air = []; this.dead = []; this.kinds = new Map(); }
-    clear() { for (const k of this.by.values()) { this._letGo(k); this.C.glow(k.uid); } this.by.clear(); this.air.length = 0; this.dead.length = 0; this.kinds.clear(); }
+    constructor(C) { this.C = C; this.scraps = new Set(); /* everything he does hits harder */ const W = this.W = Object.create(C); W.hurt = (v, o) => C.hurt(v, {...o, dmg: o.dmg * MIGHT, frac: (o.frac || 0) * 1.25}); W.fell = (v, x, y, p) => C.fell(v, x, y, p * 1.2); W.shakeAt = (x, y, k, r) => C.shakeAt(x, y, k * 1.25, r * 1.15); this.by = new Map(); this.air = []; this.dead = []; this.kinds = new Map(); }
+    clear() { for (const k of this.by.values()) { this._letGo(k); this.C.glow(k.uid); } this.by.clear(); this.air.length = 0; this.dead.length = 0; this.kinds.clear(); this.scraps.clear(); if (this.C.horde.orders) this.C.horde.orders.clear(); }
     /** that zombie is one now */
-    make(i, players = 1) {
-      const H = this.C.horde, uid = H.uid[i]; this.kinds.set(uid, 1); H.kind[i] = 1; H.arm[i] = 0; H.miss[i] = 0; if (H.own[i] && !this.by.has(uid)) H.hp[i] = H.maxHp; this._grow(i, players); H.sprinter[i] = 0; return this.of(i);
+    make(i, players = 1, scrap = false) {
+      const H = this.C.horde, uid = H.uid[i]; if (scrap) this.scraps.add(uid); this.kinds.set(uid, 1); H.kind[i] = 1; H.arm[i] = 0; H.miss[i] = 0; if (H.own[i] && !this.by.has(uid)) H.hp[i] = H.maxHp; this._grow(i, players); H.sprinter[i] = 0; return this.of(i);
     }
     /** the more of you there are, the more he takes. Told to everybody: each computer works out what its own shots do to him */
     _grow(i, players) { const H = this.C.horde, v = HP / H.maxHp * (1 + MORE * Math.max(0, players - 1)); if (H.toughBy.get(H.uid[i]) >= v - 0.01) { H.tough[i] = H.toughBy.get(H.uid[i]); return; } H.toughBy.set(H.uid[i], v); H.tough[i] = v; this.C.tell([H.uid[i], 'tough', v]); }
     of(i) {
       const H = this.C.horde, uid = H.uid[i]; let k = this.by.get(uid);
       if (!k) { k = {uid, i, act: '', t: 0, a: 0, face: 0, cd: {slam: 4, leap: 6, charge: 3, grab: 2, toss: 3, roar: 0, point: 6, punch: 0}, gap: 0.6, poise: 0, poiseT: 0, hurtCd: 0, stage: 0, seen: false, got: null, step: 0, hx: 1, hy: 0, ph: 0, x: H.x[i], y: H.y[i], flash: 0, growlT: rnd(1, 4), hp: H.hp[i], said: 0}; this.by.set(uid, k); }
-      k.i = i; return k;
+      k.i = i; k.scrap = this.scraps.has(uid); return k;
     }
     /** how far off the ground he is */
     zOf(i) { const k = this.by.get(this.C.horde.uid[i]); return k && k.z || 0; }
@@ -64,7 +68,8 @@
       return left < -0.02 || left > CUE ? 0 : 1 - 0.45 * Math.max(0, left) / CUE;
     }
     look(i) {
-      const H = this.C.horde, k = this.of(i), f = H.face[i], view = f === 0 ? 'd' : f === 3 ? 'u' : 's', q = {hurt: this.stageOf(i), view, flip: f === 1, anim: 'idle', f: 0, tint: k.flash > 0 ? 1.7 : 1};
+      const H = this.C.horde, k = this.of(i), f = H.face[i], view = f === 0 ? 'd' : f === 3 ? 'u' : 's', q = {hurt: this.stageOf(i), view, flip: f === 1, anim: 'idle', f: 0, tint: k.flash > 0 ? 1.7 : 1, scrap: k.scrap};
+      if (k.act === 'guard') { q.anim = 'guard'; q.f = k.t < 0.07 ? 0 : k.jarT > 0 ? 7 : k.v > 6 ? 1 + Math.floor(k.ph * 8) % 6 : 1; return q; }
       const A = ACT[k.act]; if (A && A.fr) { q.anim = A.a; q.f = frameAt(A.fr, k.t); return q; }
       if (k.act === 'charge') { q.anim = 'charge'; q.f = k.t < A.wind ? (Math.floor(k.t * 5) % 2) * 3 : Math.floor(k.ph * 6) % 6; return q; }
       if (k.act === 'hold') { q.anim = 'hold'; q.f = Math.floor(k.t * 7) % 8; return q; }
@@ -74,10 +79,21 @@
 
     // ------------------------------------------------------------ what's happening to him
     hurt(i, d) {
-      const C = this.C, H = C.horde, k = this.of(i); k.flash = 0.06; if (k.act === 'die' || !H.own[i]) return; if (k.act === 'dazed') H.hp[i] = Math.max(1, H.hp[i] - d * 0.5); else if (k.act === 'parried') H.hp[i] = Math.max(1, H.hp[i] - d * 1.5);          // (that's when you have him)
+      const C = this.C, H = C.horde, k = this.of(i); if (d > 0.15) k.flash = 0.06; if (k.act === 'die' || !H.own[i]) return; if (k.act === 'dazed') H.hp[i] = Math.max(1, H.hp[i] - d * 0.5); else if (k.act === 'parried') H.hp[i] = Math.max(1, H.hp[i] - d * (k.scrap ? 1 : 1.5));          // (that's when you have him)
       k.poise += d * (k.act === 'hold' ? 1.8 : 1); k.poiseT = 2.4; k.woke = true;
       if (H.hp[i] <= 1) { H.hp[i] = 1; this.start(i, 'die'); return; }
       if (k.poise > 8 && k.hurtCd <= 0 && k.act !== 'roar' && !REEL.has(k.act) && !(k.z > 0)) { k.poise = 0; k.hurtCd = 10; this.start(i, 'hurt'); }
+    }
+    /** would his arms stop something that comes from over there (the way back to whoever fired)? They're up in no time, unless they're busy */
+    blocks(i, from) {
+      const H = this.C.horde, k = this.of(i); if (!k.scrap || k.z > 0) return false; if (k.act === 'guard') return Math.abs(wrap(from - k.a)) < 1.3; if (k.act) return false;
+      const f = H.face[i], a = f === 0 ? 1.571 : f === 3 ? -1.571 : f === 1 ? Math.PI : 0; return Math.abs(wrap(from - a)) < 1.75;
+    }
+    /** somebody shoots at him, from over there: up go his arms, and he turns that way. True: this one didn't get through */
+    shot(i, from, hit) {
+      const C = this.C, H = C.horde, k = this.of(i); if (!k.scrap) return false; const stop = this.blocks(i, from); if (hit && stop) k.jarT = 0.09;
+      if (k.act && k.act !== 'guard' || H.team[i] === undefined) return stop; if (H.own[i]) { k.quiet = 0; k.shotA = from; if (!k.act) this.start(i, 'guard', {a: from}); } else { const t = H.time; if (!(t - (k.toldT || -9) < 0.15)) { k.toldT = t; C.tell([k.uid, 'shot', Math.round(from * 1000) / 1000]); } if (!k.act) this._begin(k, [k.uid, 'guard', 0, 0, from, 0, 0, 0, 0, -1], null); }
+      return stop;
     }
     /** (only where he's run) it begins, for everybody */
     start(i, act, o = {}) {
@@ -85,15 +101,15 @@
       this._begin(k, m, o.w); C.tell(m);
     }
     hear(m) {
-      const C = this.C; if (m[1] === 'tough') { const j = C.index(m[0]); C.horde.toughBy.set(m[0], m[2]); if (j >= 0) C.horde.tough[j] = m[2]; return; } if (m[1] === 'got') { this._got(m); return; } if (m[1] === 'turned') { const j = C.index(m[0]); if (j >= 0 && C.horde.own[j] && this.by.has(m[0])) this._turned(this.of(j), j, C.folk.find(w => w.nid === m[2])); return; } const i = C.index(m[0]); if (i < 0) return; if (!this.by.has(m[0])) this.make(i); const k = this.of(i); if (m[1] === 'aim') { if (k.act) { k.a = m[2]; this._face(k, k.a); } return; } if (m[1] === 'end') { if (k.act !== 'die') this._stop(k); return; } if (m[1] === 'wall') { this._wall(m); return; } if (!ACT[m[1]]) return; this._begin(k, m, m[7] ? C.folk.find(w => w.nid === m[7]) || null : null);
+      const C = this.C; if (m[1] === 'shot') { const j = C.index(m[0]); if (j >= 0 && C.horde.own[j] && this.scraps.has(m[0])) this.shot(j, +m[2] || 0); return; } if (m[1] === 'tough') { const j = C.index(m[0]); C.horde.toughBy.set(m[0], m[2]); if (j >= 0) C.horde.tough[j] = m[2]; return; } if (m[1] === 'got') { this._got(m); return; } if (m[1] === 'turned') { const j = C.index(m[0]); if (j >= 0 && C.horde.own[j] && this.by.has(m[0])) this._turned(this.of(j), j, C.folk.find(w => w.nid === m[2])); return; } const i = C.index(m[0]); if (i < 0) return; if (!this.by.has(m[0])) this.make(i); const k = this.of(i); if (m[1] === 'cover') { const w = C.folk.find(q => q.nid === m[2]); if (w && !(k.cover > 0)) { k.told = w; k.coverT = 0; } if (w) k.cover = Math.max(k.cover || 0, Math.min(m[3], 2.5)); return; } if (m[1] === 'aim') { if (k.act) { k.a = m[2]; this._face(k, k.a); } return; } if (m[1] === 'end') { if (k.act !== 'die') this._stop(k); return; } if (m[1] === 'wall') { this._wall(m); return; } if (!ACT[m[1]]) return; if (m[1] === 'guard' && k.act === 'guard') { k.a = m[4]; this._face(k, k.a); return; } this._begin(k, m, m[7] ? C.folk.find(w => w.nid === m[7]) || null : null);
     }
     _wall(m) { const c = Math.cos(m[4]), s = Math.sin(m[4]); this.C.crashWall(m[2] + c * 16, m[3] + s * 12, m[2], m[3], c, s); }
     _begin(k, m, w) {
       const [, act, , , a, x, y, , z, e] = m, C = this.C, H = C.horde, keep = act === 'toss' || act === 'hold'; if (!keep && k.got) this._letGo(k, REEL.has(act) || act === 'die');
       k.act = act; k.t = 0; k.a = a; k.tx = x; k.ty = y; k.done = 0; k.ran = 0; k.pace = 0; k.aimed = false; k.jx = undefined; k.rift = 0; k.bit = new Set(); if (act !== 'die' && !REEL.has(act)) this._face(k, a); const at = {x: H.x[k.i], y: H.y[k.i]};
-      if (act === 'roar' || act === 'point') k.told = w || null; if (act === 'pick') k.want = z ? {uid: z} : {e}; if (act === 'hold' && w) { k.got = {w}; k.want = null; } if (ACT[act].cd) k.cd[act] = ACT[act].cd * rnd(0.85, 1.15) * (1 - 0.14 * this.stageOf(k.i));
+      if (act === 'roar' || act === 'point' || act === 'order') k.told = w || null; if (act === 'guard') { k.quiet = 0; k.shotA = a; C.snd('clankbig', {...at, vol: 1.1, rate: 0.8}); C.snd('heavyswing', {...at, vol: 0.8, rate: 0.9}); } if (act === 'pick') k.want = z ? {uid: z} : {e}; if (act === 'hold' && w) { k.got = {w}; k.want = null; } if (ACT[act].cd) k.cd[act] = ACT[act].cd * rnd(0.85, 1.15) * (1 - 0.14 * this.stageOf(k.i));
       const say = (rate, vol, delay = 0) => C.snd('zombieidle', {...at, vol, rate: rate * rnd(0.95, 1.05), delay});
-      if (act === 'roar') { say(0.42, 1.4); } else if (act === 'leap') { say(0.58, 1.8, 0.1); } else if (act === 'slam') { say(0.55, 2); } else if (act === 'charge') { say(0.6, 2.2); say(0.5, 1.6, 0.35); } else if (act === 'punch') say(0.72, 1.4); else if (act === 'grab') say(0.66, 1.7); else if (act === 'pick') say(0.6, 1.3); else if (act === 'point') { say(0.5, 1.9, 0.14); say(0.46, 1.6, 0.4); } else if (act === 'hurt') { say(0.85, 2.2); } else if (act === 'parried') { say(1, 2.6, 0.05); say(0.8, 2.2, 0.5); say(0.62, 1.6, 1.5); } else if (act === 'dazed') { say(0.62, 2.4, 0.12); say(0.7, 1.6, 0.9); } else if (act === 'die') { say(0.5, 2.6); say(0.4, 2.6, 0.45); say(0.34, 2.2, 1.0); }
+      if (act === 'guard') { if (R() < 0.5) say(0.6, 1.3); } else if (act === 'order') say(0.46, 1.6); else if (act === 'roar') { say(0.42, 1.4); } else if (act === 'leap') { say(0.58, 1.8, 0.1); } else if (act === 'slam') { say(0.55, 2); } else if (act === 'charge') { say(0.6, 2.2); say(0.5, 1.6, 0.35); } else if (act === 'punch') say(0.72, 1.4); else if (act === 'grab') say(0.66, 1.7); else if (act === 'pick') say(0.6, 1.3); else if (act === 'point') { say(0.5, 1.9, 0.14); say(0.46, 1.6, 0.4); } else if (act === 'hurt') { say(0.85, 2.2); } else if (act === 'parried') { say(1, 2.6, 0.05); say(0.8, 2.2, 0.5); say(0.62, 1.6, 1.5); } else if (act === 'dazed') { say(0.62, 2.4, 0.12); say(0.7, 1.6, 0.9); } else if (act === 'die') { say(0.5, 2.6); say(0.4, 2.6, 0.45); say(0.34, 2.2, 1.0); }
     }
     _face(k, a) { this.C.horde.face[k.i] = global.MOVE.dirOf(Math.cos(a), Math.sin(a)); }
 
@@ -102,16 +118,16 @@
       const C = this.C, H = C.horde, k = this.of(i), x = H.x, y = H.y, st = this.stageOf(i); for (const q in k.cd) if (k.cd[q] > 0) k.cd[q] -= dt; if (k.hurtCd > 0) k.hurtCd -= dt; if (k.poiseT > 0 && (k.poiseT -= dt) <= 0) k.poise = 0; if (H.mireT[i] > 0) H.mireT[i] -= dt * 2;
       let P = null, best = 1e9; for (const Q of players) { if (Q.team === H.team[i] || Q.off && Q.off() || Q.over && Q.over()) continue; const d = Math.hypot(Q.x - x[i], Q.y - y[i]) * (Q === k.foe ? 0.75 : 1); if (d < best) { best = d; P = Q; } } k.foe = P;
       if ((k.cntT = (k.cntT || 0) - dt) <= 0) { k.cntT = 2; let n = 0; for (const w of C.folk) if (w.team !== H.team[i] && !w.brain && w.vit.hp > 0 && Math.hypot(w.x - x[i], w.y - y[i]) < 900) n++; if (n > 1) this._grow(i, n); }          // (somebody else has come to help)
-      if (st > k.stage && k.act !== 'die' && k.act !== 'hold' && k.act !== 'toss') { k.stage = st; k.cd.roar = 0; this.start(i, 'roar', {w: P}); return; }
+      if (st > k.stage && k.act !== 'die' && k.act !== 'hold' && k.act !== 'toss') { k.stage = st; k.cd.roar = 0; if (!k.scrap) { this.start(i, 'roar', {w: P}); return; } k.cd.order = 0; C.shed(x[i], y[i]); if (P) { this.start(i, 'order', {a: Math.atan2(P.y - y[i], P.x - x[i]), w: P}); return; } }          // (a plate comes off; he doesn't scream about it)
       if (k.act) { this._moving(k, i, dt, P); return; }
       if (!H.active || !P) { this._go(k, i, 0, 0, dt); return; }
       const dx = P.x - x[i], dy = P.y - y[i], d = Math.hypot(dx, dy) || 1, sees = H._sees(x[i], y[i], P.gx === undefined ? P.x : P.gx, P.gy === undefined ? P.y : P.gy), a = Math.atan2(dy, dx); k.gap -= dt;
-      if (sees && d < 360 && !k.seen) { k.seen = true; this.start(i, 'roar', {a, w: P}); return; }
+      if (sees && d < (k.scrap ? 480 : 360) && !k.seen && (k.age = (k.age || 0) + dt) > 0.5) { k.seen = true; this.start(i, k.scrap ? 'order' : 'roar', {a, w: P}); return; }
       if (k.gap <= 0 && H.attacks && sees) { const c = this._choose(k, i, P, d, a, st, players); if (c) { k.gap = rnd(0.5, 1) * (1 - 0.22 * st); this.start(i, c[0], c[1]); return; } }
       // walking: straight at him in plain sight, otherwise the way round that everybody takes
       let ix = dx / d, iy = dy / d; if (d < 30 && sees) { this._go(k, i, 0, 0, dt); k.a = a; this._face(k, a); return; }
       if (!sees || !H._clear(x[i], y[i], P.x, P.y)) { const f = [0, 0], F = H.F[H.fieldOf && H.fieldOf[players.indexOf(P)] || 0]; H.flowAt(F, x[i], y[i], f); if (f[0] || f[1]) { ix = f[0]; iy = f[1]; } }
-      this._through(k, i, ix, iy, 0); this._go(k, i, ix, iy, dt, 50 + 9 * st);
+      this._through(k, i, ix, iy, 0); this._go(k, i, ix, iy, dt, (k.scrap ? 44 : 50) + 9 * st);
     }
     /** what to do about somebody that near */
     _choose(k, i, P, d, a, st, players) {
@@ -119,8 +135,8 @@
       const clear = H._clear(x, y, P.x, P.y); if (d < 80) add(d < 56 ? 5 : 3, 'punch', {a}); if (d < 100) add(2 + 2 * close, 'slam', {a}); else if (d < 240 && clear) add(2.2, 'slam', {a}); if (d < 122 && !P.down) add(3, 'grab', {a});          // (the ground splits in front of him: a slam reaches a good way that way)
       if (d > 115 && d < 300 && clear) add(3.4, 'leap', {a, x: P.x + (P.vx || 0) * 0.45, y: P.y + (P.vy || 0) * 0.45});
       if (d > 105 && d < 450 && clear) add(4, 'charge', {a, x: P.x, y: P.y});
-      if (d > 96 && d < 470 && !(k.cd.toss > 0)) { const z = this._zombieNear(i, 54); if (z) add(3.4, 'pick', {a, z}); const e = C.lumpNear(x, y, 46); if (e) add(3, 'pick', {a, e: e.n}); else if (!z && d > 150) add(3, 'pick', {a, e: -2}); }          // (-2: nothing to hand, so he tears a lump out of the ground)
-      const n = this._pack(i, REACH); if (d > 70) { add(n < 14 ? 2.8 : 1.6, 'roar', {a, w: P}); if (n >= 3) add(1.8, 'point', {a, x: P.x, y: P.y, w: P}); }
+      if (d > 96 && d < 470 && !(k.cd.toss > 0)) { const z = k.scrap ? 0 : this._zombieNear(i, 54); if (z) add(3.4, 'pick', {a, z}); const e = C.lumpNear(x, y, 46); if (e) add(3, 'pick', {a, e: e.n}); else if (!z && d > 150) add(3, 'pick', {a, e: -2}); }          // (-2: nothing to hand, so he tears a lump out of the ground)
+      if (k.scrap) { if (d > 110 && !(k.cover > 0) && this._pack(i, 340) >= 2) add(6, 'order', {a, w: P}); } else if (d > 70) { const n = this._pack(i, REACH); add(n < 14 ? 2.8 : 1.6, 'roar', {a, w: P}); if (n >= 3) add(1.8, 'point', {a, x: P.x, y: P.y, w: P}); }
       if (!L.length) return null; let q = R() * L.reduce((s, v) => s + v[0], 0); for (const v of L) if ((q -= v[0]) <= 0) { k.last = v[1] === 'punch' ? '' : v[1]; return [v[1], v[2]]; } return null;
     }
     _pack(i, r) { const H = this.C.horde; let n = 0; for (let j = 0; j < H.count; j++) if (j !== i && H.alive[j] && !H.kind[j] && H.team[j] === H.team[i] && Math.abs(H.x[j] - H.x[i]) < r && Math.abs(H.y[j] - H.y[i]) < r) n++; return n; }
@@ -153,10 +169,16 @@
         const got = ((H.x[i] - x0) * c + (H.y[i] - y0) * s) / dt; k.pace = Math.max(k.pace || 0, v0); if (k.pace > 110 && got < k.pace * 0.5) { const m = [k.uid, 'wall', Math.round(H.x[i]), Math.round(H.y[i]), Math.round(k.a * 1000) / 1000]; this._wall(m); C.tell(m); k.hurtCd = 6; H.vx[i] = -c * 90; H.vy[i] = -s * 70; H.hp[i] = Math.max(2, H.hp[i] - 1.5); this.start(i, 'dazed'); return; }          // (into a wall, with all he weighs)
         const past = P && (P.x - H.x[i]) * c + (P.y - H.y[i]) * s < -190; if (k.ran > 640 || past) { k.t = A.T; }          // (he can't pull up right behind you: he goes on for a good stretch, and whatever is there stops him)
       }
+      else if (k.act === 'guard') {          // behind his arms he comes on, slowly, turned to whoever fires at him; a while after the last shot they come down. Kept under fire he has had enough at some point and strikes out, and that's when he's open
+        k.quiet += dt; k.a += clamp(wrap((k.shotA || 0) - k.a), -5.5 * dt, 5.5 * dt); this._face(k, k.a); if ((k.sayT = (k.sayT || 0) - dt) <= 0 && Math.abs(wrap(k.a - (k.saidA || 9))) > 0.12) { k.sayT = 0.12; k.saidA = k.a; C.tell([k.uid, 'aim', Math.round(k.a * 1000) / 1000]); }
+        const d = P ? Math.hypot(P.x - H.x[i], P.y - H.y[i]) : 1e9, sees = P && H._sees(H.x[i], H.y[i], P.x, P.y); let ix = 0, iy = 0; if (P && d > 40) { ix = (P.x - H.x[i]) / d; iy = (P.y - H.y[i]) / d; if (!sees || !H._clear(H.x[i], H.y[i], P.x, P.y)) { const f = [0, 0]; H.flowAt(H.F[0], H.x[i], H.y[i], f); if (f[0] || f[1]) { ix = f[0]; iy = f[1]; } } } this._through(k, i, ix, iy, 0); this._go(k, i, ix, iy, dt, H.active ? 34 : 0);
+        if (H.attacks && H.active && sees && k.t > (d < 90 ? 0.75 : 2.8)) { const s1 = this._choose(k, i, P, d, Math.atan2(P.y - H.y[i], P.x - H.x[i]), this.stageOf(i), [P]); if (s1 && s1[0] !== 'order' && s1[0] !== 'pick') { k.gap = rnd(0.4, 0.8); this.start(i, s1[0], s1[1]); return; } }
+        if (k.quiet > 0.95) { this._stop(k); C.tell([k.uid, 'end']); } return;
+      }
       else if (k.act === 'hold') { const Q = this._mark(k, i, P); if (Q) { const a = Math.atan2(Q[1] - H.y[i], Q[0] - H.x[i]); this._go(k, i, Math.cos(a), Math.sin(a), dt, 26); this._face(k, a); if (k.t > 0.95) { this.start(i, 'toss', {a, x: Q[0], y: Q[1]}); return; } } else this._go(k, i, 0, 0, dt); }
       else this._go(k, i, 0, 0, dt);
       if (k.t < A.T) return; const was = k.act;
-      if (was === 'die') { this.kinds.delete(k.uid); this.by.delete(k.uid); C.dies(i); return; }
+      if (was === 'die') { this.kinds.delete(k.uid); this.by.delete(k.uid); C.dies(i, k.scrap); this.scraps.delete(k.uid); return; }
       if (was === 'pick') { if (k.got && P) { const Q = this._mark(k, i, P) || [P.x, P.y]; this.start(i, 'toss', {a: Math.atan2(Q[1] - H.y[i], Q[0] - H.x[i]), x: Q[0], y: Q[1]}); return; } }
       if (was === 'grab' && k.got) { this.start(i, 'hold', {w: k.got.w}); return; }
       if (was === 'punch' && P && this.stageOf(i) > 0 && !k.second && Math.hypot(P.x - H.x[i], P.y - H.y[i]) < 74) { k.second = true; this.start(i, R() < 0.35 && !(k.cd.slam > 0) ? 'slam' : 'punch', {a: Math.atan2(P.y - H.y[i], P.x - H.x[i])}); return; }
@@ -180,7 +202,7 @@
         if (!k.act && (k.growlT -= dt) <= 0) { k.growlT = rnd(2.4, 5.5); C.snd('zombieidle', {x, y, vol: 1.9, rate: rnd(0.36, 0.5)}); }
         { const L = ACT.leap, u = k.act === 'leap' ? clamp((k.t - L.wind) / (L.hit - L.wind), 0, 1) : 0; k.z = u > 0 && u < 1 ? Math.sin(u * Math.PI) * 66 : 0; }
         { const f = H.face[i], hot = k.act === 'roar' ? 1 : k.act === 'charge' || k.act === 'leap' || k.act === 'slam' ? 0.55 : 0; if (k.act === 'die' && k.t > 2.4) C.glow(uid); else C.glow(uid, x + (f === 1 ? -18 : f === 2 ? 18 : 0), y + (f === 0 ? 10 : f === 3 ? -20 : 0), (f === 3 ? 34 : 50) + 70 * hot, (f === 3 ? 0.35 : 0.75) + 0.6 * hot); }          // (what burns behind that mask: you see it coming in the dark)
-        if (k.hunt > 0) this._hunt(k, i, dt);
+        if (k.hunt > 0) this._hunt(k, i, dt); if (k.jarT > 0) k.jarT -= dt; if (k.cover > 0) this._cover(k, i, dt);
         if (k.act) { const t0 = k.t; k.t += dt; this._scene(k, i, t0, k.t, dt); if (!H.own[i] && ACT[k.act] && k.t > ACT[k.act].T + 0.5 && k.act !== 'die') this._stop(k); } if (k.got) this._carry(k, i, dt);
       }
       for (let q = this.air.length - 1; q >= 0; q--) { const f = this.air[q]; f.t += dt; if (this._fly(f)) this.air.splice(q, 1); }
@@ -191,6 +213,14 @@
       const C = this.C, H = C.horde, w = k.prey; if (!w || (k.hunt -= dt) <= 0 || !C.folk.includes(w) || w.vit.hp <= 0) { k.prey = null; k.hunt = 0; return; } if ((k.huntT -= dt) > 0) return; k.huntT = 0.35;
       const c = H.calls.get(k) || {}; c.x = w.x; c.y = w.y; c.till = H.time + 1; H.calls.set(k, c); for (let j = 0; j < H.count; j++) if (H.alive[j] && H.own[j] && !H.kind[j] && H.team[j] === H.team[i] && Math.abs(H.x[j] - w.x) < FAR && Math.abs(H.y[j] - w.y) < FAR && Math.hypot(H.x[j] - w.x, H.y[j] - w.y) > 44) H.callT[j] = Math.max(H.callT[j], 1);
     }
+    /** those near him keep behind him, in rows no broader than he is, as seen from the one he's after; near enough, and he lets them go. Worked out the same way on every computer, each for its own */
+    _cover(k, i, dt) {
+      const C = this.C, H = C.horde, w = k.told, x = H.x[i], y = H.y[i]; k.cover -= dt; if (!w || !C.folk.includes(w) || w.vit.hp <= 0) k.cover = 0; const d = w ? Math.hypot(w.x - x, w.y - y) : 0; if (k.cover > 0 && d < 78) { k.cover = 0; k.rush = true; }
+      if (k.cover <= 0) { const L = k.squad || []; k.squad = null; k.cd.order = Math.max(k.cd.order || 0, 7); for (const u of L) { H.orders.delete(u); const j = C.index(u); if (k.rush && j >= 0 && H.alive[j]) H.rageT[j] = Math.max(H.rageT[j], 6); } if (k.rush && L.length) C.snd('zombieidle', {x, y, vol: 2.2, rate: 0.62}); k.rush = false; return; }          // (now)
+      if ((k.coverT = (k.coverT || 0) - dt) > 0) return; k.coverT = 0.18; if (H.own[i] && (k.coverN = (k.coverN || 0) + 1) % 6 === 1) C.tell([k.uid, 'cover', w.nid || 0, Math.round(k.cover)]); const a = k.act === 'guard' ? k.a : Math.atan2(w.y - y, w.x - x), c = Math.cos(a), s = Math.sin(a), L = []; for (let j = 0; j < H.count; j++) if (j !== i && H.alive[j] && !H.kind[j] && !H.down[j] && H.team[j] === H.team[i] && Math.abs(H.x[j] - x) < 330 && Math.abs(H.y[j] - y) < 330) L.push(H.uid[j]);
+      L.sort((p, q) => p - q); if (L.length > 15) L.length = 15; for (const u of k.squad || []) if (!L.includes(u)) H.orders.delete(u); k.squad = L;
+      L.forEach((u, n) => { const row = Math.floor(n / 3), col = [0, -1, 1][n % 3], back = 31 + row * 17, side = col * 16; let X = x - c * back - s * side, Y = y - (s * back - c * side) * 0.85; if (!C.free(X, Y) || !C.open(x, y, X, Y)) { X = x - c * (22 + row * 9); Y = y - s * (20 + row * 8); if (!C.free(X, Y)) { X = x; Y = y; } } const o = H.orders.get(u) || {}; o.x = X; o.y = Y; o.till = H.time + 0.7; H.orders.set(u, o); });
+    }
     /** a foot comes down: you hear it, you feel it, and the ground jumps */
     _step(k, x, y, run) {
       const C = this.C, c = run ? 0.8 : 1, side = (k.foot = -(k.foot || 1)) * 8, up = this.C.horde.face[k.i] === 1 || this.C.horde.face[k.i] === 2; C.thump(x, y, run ? 1.15 : 1);
@@ -198,7 +228,7 @@
       const X = x + (up ? 0 : side), Y = y + (up ? side * 0.4 : 0) + 1; C.dust(X, Y, run ? 16 : 13); C.dust(X, Y, 6); C.hop(x, y, run ? 90 : 120, run ? 3 : 4); for (let q = 0; q < 7; q++) { const a = q / 7 * TAU, r = rnd(18, 44); C.grit(X + Math.cos(a) * r, Y + Math.sin(a) * r * 0.65); }
     }
     _scene(k, i, t0, t, dt) {
-      const C = this.C, H = C.horde, A = ACT[k.act], x = H.x[i], y = H.y[i], c = Math.cos(k.a), s = Math.sin(k.a), at = q => t0 < q && t >= q;
+      const C = k.scrap ? this.W : this.C, H = C.horde, A = ACT[k.act], x = H.x[i], y = H.y[i], c = Math.cos(k.a), s = Math.sin(k.a), at = q => t0 < q && t >= q;
       if (k.act === 'roar') {
         if (at(A.on)) { for (const [r, v, d] of [[0.36, 3.4, 0], [0.46, 3, 0.06], [0.3, 3, 0.3], [0.4, 2.6, 0.6], [0.33, 2.8, 0.85], [0.27, 2.4, 1.25]]) C.snd('zombieidle', {x, y, vol: v, rate: r, delay: d}); C.snd('explosionretro', {x, y, vol: 0.9, rate: 0.4}); C.snd('boomsub', {x, y, vol: 2, rate: 0.6}); C.shiver(x, y, 420, A.off - A.on); C.dust(x, y, 26); C.fear(k, x, y, 480); }
         if (t > A.on && t < A.off) {          // (all the while: the picture won't hold still, the air comes at you in waves and everything loose jumps)
@@ -208,6 +238,9 @@
         if (at(0.7)) for (let j = 0; j < H.count; j++) if (H.alive[j] && !H.kind[j] && H.team[j] === H.team[i] && Math.hypot(H.x[j] - x, H.y[j] - y) < REACH) H.rageT[j] = 11 + R() * 3;          // (they get up on their toes: faster, and nobody gives up)
         if (at(0.7)) this._send(k, i, 16);
         if (at(1.1)) { C.answer(k.told); if (H.own[i]) C.summon(k.told, 5 + 2 * this.stageOf(i), H.team[i]); }          // (and from where you can't see, more of them come)
+      } else if (k.act === 'order') {
+        for (const q of [0.31, 0.67]) if (at(q)) { C.clash(x + (H.face[i] === 1 ? -20 : H.face[i] === 2 ? 20 : 0), y + (H.face[i] === 0 ? 10 : H.face[i] === 3 ? -8 : 2), q > 0.5); C.boomp(x, y, 0.7); C.hop(x, y, 130, 4); }
+        if (at(0.9)) { C.snd('zombieidle', {x, y, vol: 2.4, rate: 0.52}); C.snd('zombieidle', {x, y, vol: 1.8, rate: 0.44, delay: 0.3}); k.cover = 26; k.coverT = 0; }
       } else if (k.act === 'point') { if (at(0.34)) { this._send(k, i, 9); for (let j = 0; j < H.count; j++) if (H.alive[j] && !H.kind[j] && H.team[j] === H.team[i] && Math.hypot(H.x[j] - x, H.y[j] - y) < REACH) H.rageT[j] = Math.max(H.rageT[j], 5); } }
       else if (k.act === 'punch') {
         if (at(0.42)) C.snd('heavyswing', {x, y, vol: 1.2, rate: 0.7}); if (at(A.hit)) C.swipe(x + c * 20, y - 6 + s * 14, k.a, 30);
@@ -235,7 +268,7 @@
     }
     /** the ground splits in front of him and the crack runs on until there's a wall: whoever stands in its way goes over */
     _rift(k, i, X, Y, c, s, t) {
-      if (t < 0 || t > 0.6 || k.rift < 0) return; const C = this.C; if (!k.rift) { k.rift = 34; const l = C.wallAhead(X, Y, c, s, 250); if (l > 40) C.rift(X + c * 20, Y + s * 20, k.a, Math.min(250, l) - 20, 520); } const far = Math.min(250, 34 + t * 520);
+      if (t < 0 || t > 0.6 || k.rift < 0) return; const C = k.scrap ? this.W : this.C; if (!k.rift) { k.rift = 34; const l = C.wallAhead(X, Y, c, s, 250); if (l > 40) C.rift(X + c * 20, Y + s * 20, k.a, Math.min(250, l) - 20, 520); } const far = Math.min(250, 34 + t * 520);
       while (k.rift < far) {
         k.rift += 17; const x = X + c * k.rift, y = Y + s * k.rift; if (!C.open(X, Y, x, y)) { C.hitWall(x, y); k.rift = -1; return; } C.split(x, y, k.rift % 51 < 17); C.shakeAt(x, y, 0.2, 200);
         this._hits(k, i, x, y, 15, v => { C.hurt(v, {dmg: v.w ? 32 : 70, part: R() < 0.5 ? 'legL' : 'legR', frac: 0.35, dx: c, dy: s, cause: 'kan'}); C.fell(v, c, s, 1.5); C.jar(v, 0.3, k.a); }, true);
@@ -250,7 +283,7 @@
     /** everybody of ours (and, where the dead are run, they too) with their feet inside that circle: cb(v, how far from its middle). Nobody twice in one scene */
     _hits(k, i, X, Y, r, cb, own) {
       const C = this.C, H = C.horde, team = H.team[i], act = k.act; for (const w of C.folk.slice()) { if (k.act !== act) return; if (w.team === team || w.vit.hp <= 0 || w.safeT > 0 || w.aloft || !C.mine({w})) continue; const d = Math.hypot(w.x - X, (w.y - Y) / 0.8); if (d > r + 6 || k.bit.has(w) || !C.open(H.x[i], H.y[i], w.x, w.y)) continue; k.bit.add(w); cb({w, x: w.x, y: w.y, id: 'p' + (w.id || w.nid)}, d); }
-      const n = H.query(X - r - 6, Y - r - 6, X + r + 6, Y + r + 6, this._h || (this._h = new Int32Array(200))), U = []; for (let q = 0; q < n; q++) { const j = this._h[q]; if (j !== i && H.alive[j] && !H.kind[j] && !H.down[j] && !H.aloft[j]) U.push(H.uid[j]); }
+      const n = H.query(X - r - 6, Y - r - 6, X + r + 6, Y + r + 6, this._h || (this._h = new Int32Array(200))), U = []; for (let q = 0; q < n; q++) { const j = this._h[q]; if (j !== i && H.alive[j] && !H.kind[j] && !H.down[j] && !H.aloft[j] && !(k.scrap && H.team[j] === team)) U.push(H.uid[j]); }          // (the Scrap Tiki minds where his own are)
       for (const u of U) { if (k.act !== act) return; const j = C.index(u); if (j < 0 || !H.alive[j] || k.bit.has(u) || !C.mine({uid: u, i: j})) continue; const d = Math.hypot(H.x[j] - X, (H.y[j] - Y) / 0.8); if (d > r + 6) continue; k.bit.add(u); if (!own && H.team[j] === team && k.act === 'punch') { cbShove(C, j, H, X, Y); continue; } cb({uid: u, i: j, x: H.x[j], y: H.y[j], id: u}, d); }          // (his own are in the way like anybody else)
     }
     _got(m, w) { const C = this.C, i = C.index(m[0]); if (i < 0) return; const k = this.of(i); w = w || C.folk.find(q => q.nid === m[2]); if (!w || k.got) return; k.got = {w}; k.away = null; C.snd('shovehit', {x: w.x, y: w.y, vol: 1.3, rate: 0.7}); C.snd('wrap', {x: w.x, y: w.y, vol: 1.3}); C.shakeAt(w.x, w.y, 0.4, 160); if (C.mine({w})) { C.hurt({w, x: w.x, y: w.y}, {dmg: 6, part: 'torso', cause: 'kan'}); C.held(w); } }
@@ -266,21 +299,21 @@
     }
     _throw(k, i, g) {
       const C = this.C, H = C.horde, x0 = H.x[i], y0 = H.y[i]; let dx = k.tx - x0, dy = k.ty - y0, d = Math.hypot(dx, dy) || 1; dx /= d; dy /= d; const far = Math.min(d, 470), w = C.wallAhead(x0, y0, dx, dy, far + 8), far1 = Math.max(0, Math.min(far, w - 9)); let l = far1; while (l > 0 && !(C.free(x0 + dx * l, y0 + dy * l) && C.open(x0, y0, x0 + dx * l, y0 + dy * l))) l -= 3; l = Math.max(0, l);          // (from where he stands, never from inside a wall his arms reach into; and it comes down where there's room to lie)
-      this.air.push({...g, x0, y0, x1: x0 + dx * l, y1: y0 + dy * l, dx, dy, wall: w < far + 7 && l > w - 26, t: 0, T: clamp(l / 450, 0.16, 1), z0: 50, z: 50, x: x0, y: y0, team: H.team[i], by: k.uid});
+      this.air.push({...g, x0, y0, x1: x0 + dx * l, y1: y0 + dy * l, dx, dy, wall: w < far + 7 && l > w - 26, t: 0, T: clamp(l / 450, 0.16, 1), z0: 50, z: 50, x: x0, y: y0, team: H.team[i], by: k.uid, scrap: k.scrap});
     }
     /** something in the air. True when it's down: whoever stands there takes it nearly as badly as from a grenade */
     _fly(f) {
-      const C = this.C, H = C.horde, u = Math.min(1, f.t / f.T); f.x = f.x0 + (f.x1 - f.x0) * u; f.y = f.y0 + (f.y1 - f.y0) * u; f.z = f.z0 * (1 - u) * (1 - u * 0.3) + Math.sin(u * Math.PI) * (10 + 46 * f.T) + (f.wall ? 12 * u : 0); const j = f.uid ? C.index(f.uid) : -1;
+      const C = f.scrap ? this.W : this.C, H = C.horde, u = Math.min(1, f.t / f.T); f.x = f.x0 + (f.x1 - f.x0) * u; f.y = f.y0 + (f.y1 - f.y0) * u; f.z = f.z0 * (1 - u) * (1 - u * 0.3) + Math.sin(u * Math.PI) * (10 + 46 * f.T) + (f.wall ? 12 * u : 0); const j = f.uid ? C.index(f.uid) : -1;
       if (f.w) { f.w.aloft = Math.max(1, f.z); if (C.mine(f)) { f.w.x = f.x; f.w.y = f.y; f.w.vx = f.w.vy = 0; f.w.caught = 0.2; } } else if (f.uid) { if (j < 0) return true; H.aloft[j] = Math.max(1, f.z); H.stunT[j] = 0.3; if (H.own[j]) { H.x[j] = f.x; H.y[j] = f.y; H.vx[j] = H.vy[j] = 0; } }
       if (u < 1) return false; const x = f.x1, y = f.y1, r = f.k ? 48 : 52; C.crash(x, y, r, f.k ? 0.6 : 0.7); C.boomp(x, y, 0.8); C.hop(x, y, 110, 6); if (f.wall) C.hitWall(x + f.dx * 8, y + f.dy * 8);
       if (f.w) { f.w.aloft = 0; if (C.mine(f)) { f.w.caught = 0; C.hurt({w: f.w, x, y}, {dmg: f.wall ? 34 : 25, part: R() < 0.7 ? 'torso' : 'head', frac: 0.6, dx: f.dx, dy: f.dy, cause: 'kan'}); C.fell({w: f.w, x, y}, f.dx, f.dy, f.wall ? 0.7 : 2); } } else if (f.uid && j >= 0) { H.aloft[j] = 0; if (C.mine({uid: f.uid, i: j})) { const v = {uid: f.uid, i: j, x, y}; C.hurt(v, {dmg: 85, part: 'torso', dx: f.dx, dy: f.dy}); if (!v.gone) C.fell(v, f.dx, f.dy, 1.8); } } else if (f.k) C.crumble(f.k, x, y);
       const hit = (v, ex, ey) => { const l = Math.hypot(ex, ey) || 1, q = 1 - clamp((l - 12) / r, 0, 0.75); C.hurt(v, {dmg: (v.w ? 46 : 95) * q, part: R() < 0.6 ? 'torso' : 'legL', frac: 0.35 * q, dx: ex / l, dy: ey / l, cause: 'kan'}); C.fell(v, ex / l, ey / l, 0.8 + 1.5 * q); C.jar(v, 0.3 * q, Math.atan2(ey, ex)); };
       for (const w of C.folk.slice()) if (w !== f.w && w.team !== f.team && w.vit.hp > 0 && !(w.safeT > 0) && !w.aloft && C.mine({w})) { const ex = w.x - x, ey = w.y - y; if (Math.hypot(ex, ey / 0.8) < r && C.open(x, y, w.x, w.y)) hit({w, x: w.x, y: w.y}, ex, ey); }
-      const n = H.query(x - r, y - r, x + r, y + r, this._h || (this._h = new Int32Array(200))), U = []; for (let q = 0; q < n; q++) { const i = this._h[q]; if (H.alive[i] && !H.kind[i] && !H.down[i] && H.uid[i] !== f.uid) U.push(H.uid[i]); } for (const uid of U) { const i = C.index(uid); if (i >= 0 && H.alive[i] && C.mine({uid, i})) hit({uid, i, x: H.x[i], y: H.y[i]}, H.x[i] - x, H.y[i] - y); }
+      const n = H.query(x - r, y - r, x + r, y + r, this._h || (this._h = new Int32Array(200))), U = []; for (let q = 0; q < n; q++) { const i = this._h[q]; if (H.alive[i] && !H.kind[i] && !H.down[i] && H.uid[i] !== f.uid && !(f.scrap && H.team[i] === f.team)) U.push(H.uid[i]); } for (const uid of U) { const i = C.index(uid); if (i >= 0 && H.alive[i] && C.mine({uid, i})) hit({uid, i, x: H.x[i], y: H.y[i]}, H.x[i] - x, H.y[i] - y); }
       return true;
     }
     /** what's left of him */
-    _lies(k) { if (k.lies) return; k.lies = true; const H = this.C.horde, f = H.face[k.i]; this.dead.push({x: k.x, y: k.y, view: f === 0 ? 'd' : f === 3 ? 'u' : 's', flip: f === 1}); if (this.dead.length > 5) this.dead.shift(); }
+    _lies(k) { if (k.lies) return; k.lies = true; const H = this.C.horde, f = H.face[k.i]; this.dead.push({x: k.x, y: k.y, view: f === 0 ? 'd' : f === 3 ? 'u' : 's', flip: f === 1, scrap: k.scrap}); if (this.dead.length > 5) this.dead.shift(); }
   }
   function cbShove(C, j, H, X, Y) { const ex = H.x[j] - X, ey = H.y[j] - Y, l = Math.hypot(ex, ey) || 1; H.shove(j, ex / l * 160, ey / l * 130); }
   Kans.ACT = ACT; Kans.BODY = BODY; Kans.HP = HP; global.Kans = Kans;

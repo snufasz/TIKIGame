@@ -1,7 +1,7 @@
 {
-"v": 40,
-"date": "2026-12-27 11:03",
-"label": "Ragdolls and effects for the new tikis, exploding orbs, lighter rapid fire, parry stamina and the Kan flash",
+"v": 41,
+"date": "2026-12-27 11:28",
+"label": "The Scrap Tiki: a Kan Tiki in steel plates that shields the others",
 "files": {
 "accessories.js": [
 "f32568ab731b11302913ed6d789b4d3f2417dd7bf7b5f202034ff19db96611a7",
@@ -36,8 +36,8 @@
 4184
 ],
 "changelog.js": [
-"7e20441c1300b272ed292b8dff796fbaf1c293336180c00e4a599d12f0e6641f",
-17089
+"8b15a669f27302a52d6a561de83f4077fbcbb82e896cbc0836b4dea92efa3a4b",
+17639
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -220,8 +220,8 @@
 2968
 ],
 "game.js": [
-"75b141a3c85f14e51a8ef121957e3008fb28d1ed9504cfae2bacac464d4947ee",
-825427
+"7d1748f0940c1eda2adc60ecfe662beba8060551cb846504080a826dfdabc712",
+829857
 ],
 "glsprites.js": [
 "1f23a9d8c5db3430b3f84345aef2452403502e9226999e9723c186f21fb5e575",
@@ -256,16 +256,16 @@
 11701
 ],
 "horde.js": [
-"5a65d4e7f5a1fa87749b24d45eba2cf308499b65dea0a7aa38a43efa74378fdb",
-91762
+"6af9449e2a85ed9343c2faa9df450c48bfe44ce70ccddab3527dd69cc6d84cb8",
+92482
 ],
 "host.js": [
 "73880bbe41448e385b82eadf4960d49b30e645885eee6f283188d3ddbadc4b9e",
 13905
 ],
 "index.html": [
-"376210eea2ba355976813d187debacd01666f3ac1a0016005606dbf2e87ad8c1",
-68970
+"55f86e48cc4224a90223ea9a4f0a72ffbccb64b0c10615db90ae42c6b7c2bc8f",
+69005
 ],
 "invui.css": [
 "7ddf14b2721031d4ff296701d3a7d53bc667a23d78179948d56dafe434ff5b77",
@@ -280,8 +280,8 @@
 62874
 ],
 "kan.js": [
-"d4103d676adbba11283b0925c5a52c52d1487594ac3085ecea81657d3027a000",
-41832
+"ce388cbd0f5bf1c70f71e1f9551f623b700d98252269b3aa87f5a4f942160624",
+49413
 ],
 "kanart.js": [
 "06a2dc9e0139110bf1702d1d93de9f785b2f1b8bf8eadfb594a5ed1ef7f1de83",
@@ -375,6 +375,10 @@
 "15d3c42b74c65296c85299158c1a9d6040cd9d3d69c60717114a4064d6b649b0",
 19297
 ],
+"scrapart.js": [
+"000662a1a497ccc36c88007b9c06625b90e26a3a24d278391f02a1e761fdca0a",
+581890
+],
 "senses.js": [
 "5b160e397197ff9551ea212e7a27a3d3bae68b503e1ffd25c4e9f15731f950cc",
 23882
@@ -416,8 +420,8 @@
 19091
 ],
 "sync.js": [
-"9f71bd28d694a6efdc4ff69d8bcb299469d368f7eb6135fecfe4a3bbb467cbc5",
-81573
+"f726b3b7a22d4939039806764fe22624c6d383318e96e60e1ed4db960660772e",
+81728
 ],
 "talk.js": [
 "d7026c843830e58ad880f7dcb2b1ba9e1a3f88128ff71c1ba0a7eb553fe749c5",
