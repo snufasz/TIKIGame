@@ -8,7 +8,10 @@
 (function (global) {
   'use strict';
   const SKINS = {grey: ['Grey', null], chalk: ['Chalk', '#ecece6'], coal: ['Coal', '#3b3d45'], red: ['Red', '#c23a3a'], crimson: ['Crimson', '#7d2036'], orange: ['Orange', '#ea7a1e'], yellow: ['Yellow', '#e8cf2e'], lime: ['Lime', '#a6d53f'], moss: ['Moss', '#7f9b52'],
-    jade: ['Jade', '#3b7d58'], mint: ['Mint', '#93dcb4'], sea: ['Sea', '#3f95a3'], ice: ['Ice', '#aadcf0'], sky: ['Sky', '#5b8fd6'], navy: ['Navy', '#39508c'], violet: ['Violet', '#ae86e2'], plum: ['Plum', '#7f4f9e'], pink: ['Pink', '#ee86b6']};
+    jade: ['Jade', '#3b7d58'], mint: ['Mint', '#93dcb4'], sea: ['Sea', '#3f95a3'], ice: ['Ice', '#aadcf0'], sky: ['Sky', '#5b8fd6'], navy: ['Navy', '#39508c'], violet: ['Violet', '#ae86e2'], plum: ['Plum', '#7f4f9e'], pink: ['Pink', '#ee86b6'],
+    half: ['Half', '#7d9a58', 'hidden']};          // (hidden: not for players to choose. The half infected: only one side of him has gone green)
+  /** which side of the plain pose, seen from there (0 front, 1 facing left, 2 facing right, 3 back), has gone over */
+  const GONE = (row, x) => row === 1 || row !== 2 && (row === 0 ? x >= 16 : x <= 15);
   // [name, colours, front, facing left, facing right, back]: rows of the plain pose from (10, y) seen from the front and from behind, (9, y) from the side. The eyes are at 13 and 18, rows 16 and 17 (side: 12). Nobody has a mouth.
   // What isn't the same on both sides needs a drawing for each: facing left you see what's on the RIGHT in the front picture, facing right what's on the left (drawn as if facing left too, it's mirrored; null: nothing to see from there)
   const K = '#26242c', H = {b: 'hair', B: 'hair2'}, two = (a, b) => [{a, b}, [16, ['...a....a...', '...b....b...']], [16, ['...a.........', '...b.........']]],
@@ -89,6 +92,8 @@
     tears: ['Down the eyes', {w: '#efe7d2'}, [10, ['...w....w...', '...w....w...', '...w....w...', '...w....w...', '...w....w...', '...w....w...', '............', '............', '...w....w...', '...w....w...']], [10, ['....w........', '...w.........', '...w.........', '...w.........', '...w.........', '...w.........', '.............', '.............', '...w.........', '...w.........']]],
     half: ['Half and half', {w: '#ece7d8', W: '#cfc8b4'}, [8, ['......wwww..', '......wwwww.', '......wwwwww', '......wwwwww', '......wwwwww', '......wwwwww', '......wwwwww', '......wwwwww', '......ww.www', '......ww.www', '......wwwwww', '......WWWWW.']], [8, ['...wwwww.....', '..wwwwwww....', '.wwwwwwwww...', '.wwwwwwwww...', '.wwwwwwwww...', '.wwwwwwwww...', '.wwwwwwwww...', '.wwwwwwwww...', 'www.wwwww....', '.ww.wwwww....', '.wwwwwww.....', '..WWWWWW.....']], null],
     tiki: ['Tiki paint', {w: '#f3ead0', o: '#e08a2c', t: '#2f9a8a'}, [10, ['.....oo.....', '....owwo....', '.....oo.....', '..w......w..', '..www..www..', '.t........t.', '............', '.tw......wt.', '..tw....wt..']], [10, ['.oo..........', '.wwo.........', '.oo..........', '.....w.......', '..www........', '.....t.......', '.............', '....wt.......', '...wt........']]],
+    infected: ['Half a mask', {w: '#8c4a26', h: '#b9713a', d: '#5a2c1c', k: '#1c0d0c', y: '#ffe27a', o: '#ff8a24', t: '#e4d9b8', r: '#b4342c'}, [8, ['......dddd..', '.....dhhwwd.', '......hrwwwd', '.....dhwrwwd', '......wwrwwd', '.....ddddddd', '......dkkkdd', '.....dwkkkwd', '......wkyowd', '......wkoywd', '.....dtktktd', '......ktktk.']],
+      [8, ['...dddddd....', '..hwwwwwwd...', '.hwrwwwwwd...', '.hwwrwwwwwd..', '.wwwrwwwwwd..', 'dddddddwwwd..', '.dkkkkdwwwd..', '.wkkkkwwwwd..', '.wkyokwwwwd..', '.wkoykwwwwd..', 'tktktktwwd...', '.ktktktwd....']], null, undefined, 'hidden'],
     skull: ['Skull paint', {w: '#ece7d8', W: '#cfc8b4', k: '#1c1b21'}, [11, ['..wwwwwwww..', '.wwwwwwwwww.', '.wkkkwwkkkw.', '.wkkkwwkkkw.', '.wkkkwwkkkw.', '.wkkkwwkkkw.', '.wwwwwwwwww.', '..wwwwwwww..', '...WWWWWW...']], [11, ['..wwwww......', '.wwwwwww.....', '.wkkkkww.....', '.wkkkkww.....', '.wkkkkw......', 'wwkkkkw......', 'kwwwwww......', '.wwwww.......', '..WWW........']]],
   };
   // old wounds, with the same rows: s the groove, l the light on its edge, m the shiny skin around it, r and R raw and burnt, k thread, w an eye that's gone blind
@@ -118,7 +123,7 @@
   const bare = (p, y) => p === 'h' || /[abnm]/.test(p || '') && y >= 25;
   function body(im, uv, ref, w, h, skin) {
     if (!SKINS[skin] || !SKINS[skin][1] || !uv || !ref) return im; const id = skin + (uv.w === w ? ':1' : ''); if (bodies.has(id)) return bodies.get(id); const c = document.createElement('canvas'); c.width = im.naturalWidth || im.width; c.height = im.naturalHeight || im.height; const g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(im, 0, 0);
-    const I = g.getImageData(0, 0, c.width, c.height), d = I.data, T = new Map(), base = rgb(SKINS[skin][1]); for (let i = 0, px = 0; i < d.length; i += 4, px++) { if (d[i + 3] < 128) continue; const v = d[i + 1]; if (v < 60) continue; const row = Math.floor(px / c.width / h), x = uv.data[i], y = uv.data[i + 1]; if (uv.data[i + 3] < 128 || !bare(ref[row][y * w + x], y)) continue; const k = LIGHT(v); let t = T.get(k); if (!t) T.set(k, t = tone(base, k)); d[i] = t[0]; d[i + 1] = t[1]; d[i + 2] = t[2]; }
+    const I = g.getImageData(0, 0, c.width, c.height), d = I.data, T = new Map(), base = rgb(SKINS[skin][1]); for (let i = 0, px = 0; i < d.length; i += 4, px++) { if (d[i + 3] < 128) continue; const v = d[i + 1]; if (v < 60) continue; const row = Math.floor(px / c.width / h), x = uv.data[i], y = uv.data[i + 1]; if (uv.data[i + 3] < 128 || !bare(ref[row][y * w + x], y)) continue; if (SKINS[skin][2] && !GONE(row, x)) continue; const k = LIGHT(v); let t = T.get(k); if (!t) T.set(k, t = tone(base, k)); d[i] = t[0]; d[i + 1] = t[1]; d[i + 2] = t[2]; }
     g.putImageData(I, 0, 0); bodies.set(id, c); return c;
   }
   const mixed = new Map(), hex = t => '#' + t.map(v => cl(v).toString(16).padStart(2, '0')).join(''), toward = (t, u, k) => t.map((v, i) => v + (u[i] - v) * k);
@@ -139,16 +144,20 @@
   const face = (q, uv, w, h, ref) => PARTS.filter(([k]) => !WORNS.has(k)).map(([k, , O]) => layer(k, O[q[k]], q[k], q, uv, w, h, ref)).filter(Boolean);
   /** what's worn for the look of it, one sheet each: {hat, specs, ears, neck, arms} */
   const worn = (q, uv, w, h, ref, body) => Object.fromEntries(WORN.map(([k]) => [k, q[k] && q[k] !== 'none' ? global.Acc.layer(k, q[k], uv, w, h, ref, body) : null]));
+  /** what there is to choose from (some things only turn up on certain enemies) */
+  const shown = O => Object.keys(O).filter(k => !O[k].includes('hidden'));
+  /** somebody the infection has half of */
+  const infected = R => fair({skin: 'half', scar: R() < 0.5 ? ['claws', 'stitches', 'nicks'][(R() * 3) | 0] : 'none', eyes: 'none', brows: 'none', paint: 'infected', hat: 'sprout', neck: 'growth', arms: 'vines'});
   const HARD = {...EYES}; for (const k of ['hearts', 'stars', 'rainbow', 'coins', 'googly', 'happy', 'shut', 'teary', 'out', 'wink', 'bigblue', 'biggreen', 'bigrose', 'bigamber', 'code', 'lashes']) delete HARD[k];          // (nobody is frightened of those)
   /** somebody made up at random (enemies): always grey, seldom with everything. R: random numbers */
   function chance(R, gear = {}) {
-    const pick = (O, p) => { const K = Object.keys(O).filter(k => k !== 'none'); return R() < p ? K[(R() * K.length) | 0] : 'none'; }, o = {skin: 'grey', scar: pick(SCARS, 0.4), eyes: pick(HARD, 0.38), brows: pick(BROWS, 0.5), paint: pick(PAINT, 0.12)};
+    const pick = (O, p) => { const K = shown(O).filter(k => k !== 'none'); return R() < p ? K[(R() * K.length) | 0] : 'none'; }, o = {skin: 'grey', scar: pick(SCARS, 0.4), eyes: pick(HARD, 0.38), brows: pick(BROWS, 0.5), paint: pick(PAINT, 0.12)};
     if (global.Acc) { const A = global.Acc.LISTS, tough = {...A.hat}; for (const k of ['bunny', 'unicorn', 'party', 'halo', 'propeller', 'santa', 'cone', 'mushroom', 'antenna', 'witch', 'chef', 'crown', 'bow', 'cat']) delete tough[k]; o.hat = pick(tough, 0.4); o.specs = gear.face ? 'none' : pick(A.specs, 0.12); o.ears = pick(A.ears, 0.16); o.neck = pick(A.neck, 0.28); o.arms = pick(A.arms, 0.34); } return fair(o);
   }
   /** for a player who lets the dice choose: any colour, anything there is, but not everything at once. R: random numbers */
   function dice(R) {
-    const pick = (O, p) => { const K = Object.keys(O).filter(k => k !== 'none'); return R() < p ? K[(R() * K.length) | 0] : 'none'; }, P = {eyes: 0.85, brows: 0.35, paint: 0.25, scar: 0.25, hat: 0.6, specs: 0.25, ears: 0.25, neck: 0.4, arms: 0.4}, S = Object.keys(SKINS), o = {skin: S[(R() * S.length) | 0]};
+    const pick = (O, p) => { const K = shown(O).filter(k => k !== 'none'); return R() < p ? K[(R() * K.length) | 0] : 'none'; }, P = {eyes: 0.85, brows: 0.35, paint: 0.25, scar: 0.25, hat: 0.6, specs: 0.25, ears: 0.25, neck: 0.4, arms: 0.4}, S = shown(SKINS), o = {skin: S[(R() * S.length) | 0]};
     for (const [k, , O] of PARTS) o[k] = pick(O, P[k] || 0.3); return o;
   }
-  global.Looks = {worn, chance, dice, WORN: [...WORNS], SKINS: Object.keys(SKINS).map(k => [k, SKINS[k][0], SKINS[k][1] || '#9ea1a6']), PARTS: PARTS.map(([k, n, O]) => [k, n, Object.keys(O).map(q => [q, O[q][0]])]), fair, plain, sig, body, face};
+  global.Looks = {worn, chance, dice, infected, WORN: [...WORNS], SKINS: shown(SKINS).map(k => [k, SKINS[k][0], SKINS[k][1] || '#9ea1a6']), PARTS: PARTS.map(([k, n, O]) => [k, n, shown(O).map(q => [q, O[q][0]])]), fair, plain, sig, body, face};
 })(typeof window !== 'undefined' ? window : globalThis);

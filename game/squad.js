@@ -142,8 +142,9 @@
       for (const [k, q] of [['beans', 1], ['soda', 1], ['energybar', 2], ['bottle', 1], ['pills', 1], ['tape', 1], ['scrap', 2], ['battery', 1], ['matches', 1], ['coconut', 1], ['ration', 1], ['jerky', 1], ['chocolate', 1], ['tuna', 1], ['energydrink', 1]]) if (R() < 0.17) inv.add(I.make(k, q));
       inv.ver++; return inv;
     }
-    function add(x, y, role) {
-      const likes = R() < ROLES[role].blade, gear = kit(role, likes), w = C.add(x, y, {id: 'foe' + (MINE === 2 ? '' : MINE + '_') + ++seq, name: 'Survivor', team: MINE, inv: gear, look: C.looks ? C.looks(R, gear.wear) : null}); if (!w) return null;
+    function add(x, y, role, half) {
+      const likes = R() < ROLES[role].blade, gear = kit(role, likes); if (half) { gear.wear.head = gear.wear.face = null; gear.ver++; }          // (what's growing on him leaves no room for a helmet)
+      const w = C.add(x, y, {id: 'foe' + (MINE === 2 ? '' : MINE + '_') + ++seq, name: half ? 'Half Infected' : 'Survivor', team: MINE, inv: gear, look: half && C.halfLook ? C.halfLook(R) : C.looks ? C.looks(R, gear.wear) : null}); if (!w) return null; if (half) { w.half = true; w.anti = 1e9; }
       const skill = clamp(0.5 + (R() + R() - 1) * 0.5, 0.05, 0.98), aggr = clamp(0.45 + ROLES[role].aggr + (R() - 0.5) * 0.55, 0.05, 1), b = {
         w, role, skill, aggr, likes, camps: R() < ROLES[role].camp, nerve: clamp(rnd(0.2, 1) * 0.7 + aggr * 0.3, 0, 1), patience: rnd(0.4, 1.7), burst: rnd(0.7, 1.4), sway: rnd(0.2, 1), hand: R() < 0.5 ? -1 : 1, tidy: R(), hip: R() < 0.25, pace: rnd(0.6, 1.3), greed: R(), side: R() < 0.5 ? -1 : 1,      // style
         duty: 'base', until: 0, path: null, pi: 0, goal: null, goalT: 0, stuck: 0, lx: x, ly: y, think: R() * 0.2, eyeT: R() * 0.1, sees: new Map(), foe: null, zed: -1, spotT: 0, err: [0, 0], errW: R() * 9, aim: rnd(0, TAU), shots: 0, restT: 0, trigT: 0, peek: 0, spot: null, out: false, cool: rnd(2, 6), hurtHp: 100, reactT: 0, pressT: 0, want: null, tries: 0, parryT: 0, foeWas: null, dry: false, noise: 0};
@@ -152,12 +153,13 @@
       w.brain = b; b.aim = R() * TAU; men.push(b); return b;
     }
     /** n more of them, together, somewhere out of your sight with a way to you */
-    function spawn(n, roles, spot, near) {
+    /** half: people the infection has one side of, who fight on for the other one */
+    function spawn(n, roles, spot, near, half) {
       const me = near || C.you(); let best = spot || null, bs = -1e9; look(me.x, me.y);
       if (!spot) for (let k = 0; k < 160; k++) { const a = R() * TAU, r = rnd(270, 430), tx = tileOf(me.x + Math.cos(a) * r), ty = tileOf(me.y + Math.sin(a) * r * 0.85); if (tx < 2 || ty < 2 || tx >= C.mw - 2 || ty >= C.mh - 2 || C.at(tx, ty)) continue; let room = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (!C.at(tx + i, ty + j)) room++; const s = room + (seen(tx, ty) ? -14 : 0) + R() * 4; if (s > bs) { bs = s; best = [mid(tx), mid(ty)]; } }
       if (!best) best = [me.x + 120, me.y]; if (!spot && !route(best[0], best[1], me.x, me.y)) for (let k = 0; k < 60; k++) { const x = best[0] + (me.x - best[0]) * k / 80, y = best[1] + (me.y - best[1]) * k / 80; if (!C.at(tileOf(x), tileOf(y)) && route(x, y, me.x, me.y)) { best = [x, y]; break; } }
       const L = []; const have = new Set(men.filter(b => !dead(b.w)).map(b => b.role)), order = ORDER.filter(r => !have.has(r)).concat(ORDER.slice().sort(() => R() - 0.5), ORDER);
-      for (let k = 0; k < n; k++) { const role = roles && roles[k] || (n === 1 && !have.size ? pick(ORDER) : order[k % order.length]); for (let q = 0; q < 40; q++) { const x = best[0] + rnd(-1, 1) * (12 + q * 1.6), y = best[1] + rnd(-1, 1) * (12 + q * 1.4); if (C.blocked(x, y) || C.folk.some(w => Math.hypot(w.x - x, w.y - y) < 13) || !C.open(best[0], best[1], x, y)) continue; const b = add(x, y, role); if (b) L.push(b); break; } }
+      for (let k = 0; k < n; k++) { const role = roles && roles[k] || (n === 1 && !have.size ? pick(ORDER) : order[k % order.length]); for (let q = 0; q < 40; q++) { const x = best[0] + rnd(-1, 1) * (12 + q * 1.6), y = best[1] + rnd(-1, 1) * (12 + q * 1.4); if (C.blocked(x, y) || C.folk.some(w => Math.hypot(w.x - x, w.y - y) < 13) || !C.open(best[0], best[1], x, y)) continue; const b = add(x, y, role, half); if (b) L.push(b); break; } }
       // in one group out of four somebody would rather use a blade up close
       if (L.length > 1 && R() < 0.25 && !L.some(b => b.likes && b.role !== 'brute')) { const b = pick(L.filter(q => q.role !== 'brute')); if (b) { b.likes = true; if (![...b.w.inv.all()].some(it => C.meleeOf(it))) b.w.inv.add(C.Inv.make(pick(BLADES))); } }
       planT = 0; return L;

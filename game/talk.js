@@ -27,7 +27,10 @@
     const busy = w => { const b = said.get(w); return !!b && b.t < b.full; }, player = w => !w.brain && !(w.net && w.net.foe);
     // ---------------------------------------------------------------- over their heads
     const nameOf = w => L.NAMES[Math.abs((w.nid || +String(w.id || '').replace(/\D/g, '') || 0) * 31 + 7) % L.NAMES.length], idOf = w => w.nid || +String(w.id || '').replace(/\D/g, '') || 0, styleOf = (w, q) => player(w) ? V.style(q[4]) : V.ofFoe(idOf(w));
+    /** the half infected have nothing left to say it with */
+    const grunts = new Map(); function grunt(w) { const t = now(); if (t - (grunts.get(w) || -9) < 2.2) return; if (grunts.size > 60) grunts.clear(); grunts.set(w, t); A.snd.play('zombieidle', {x: w.x, y: w.y, vol: 0.85, rate: 0.92 + (idOf(w) % 5) * 0.05 + R() * 0.05}); }
     function put(w, q) {
+      if (w.half || w.look && w.look.skin === 'half') { if (!(w.down && w.down.dead)) grunt(w); return; }
       const text = textOf(q); if (!text || !A.space) return; const b0 = said.get(w); if (b0) b0.el.remove(); const st = styleOf(w, q), mood = V.moodOf(text, q[0] === 'f' || q[0] === 'h' ? MOOD[q[1]] : q[0] === 'm' ? MYMOOD[q[1]] : q[0] === 't' ? q[2] : /\b(hm|la)( \1)+/i.test(text) ? 'bounce' : ''), B = new V.Bubble(text, st, mood, A.fine());
       B.el.className = 'tk-say' + (w === A.me() ? ' me' : player(w) ? '' : ' foe'); B.el.hidden = true; A.space().prepend(B.el); said.set(w, {B, el: B.el, text, st, mood, late: !!(w.down && w.down.dead), n: 0, t: 0, typing: B.typing, full: B.typing + 0.25, end: B.typing + (q[0] === 't' ? 2.6 : 1.4) + text.length * 0.05, at: '', tick: 0, own: q[0] !== 't'});
     }
