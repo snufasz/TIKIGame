@@ -1,7 +1,7 @@
 {
-"v": 37,
-"date": "2026-12-27 00:02",
-"label": "Seven new tikis, slower spores, Kan Tiki 3200 health and weak to melee",
+"v": 38,
+"date": "2026-12-27 07:19",
+"label": "Rusher Tikis outrun you",
 "files": {
 "accessories.js": [
 "f32568ab731b11302913ed6d789b4d3f2417dd7bf7b5f202034ff19db96611a7",
@@ -36,8 +36,8 @@
 4184
 ],
 "changelog.js": [
-"07f9e174e1d0b5e5792f8aea669407c36693870206abd70f4a0e62f4dc8be0d5",
-15279
+"97d96a7cbfa79f4dbe07a4cc2ac8783c62c9c904c0e1ef181b7453f2cb5b50d6",
+15434
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -424,8 +424,8 @@
 204597
 ],
 "tikis.js": [
-"ae6598b3b4f473e0d69d8a54501697579ac8d81f6de50960af9b83c4960e628c",
-47798
+"be4c944c551fa09cbaa2f633473ce162ce95f29854ac2c5ea0eeabea0999305a",
+47797
 ],
 "title.js": [
 "428117e4f713ccf47a415a7ffcb26980e187577ab3fecb5364f6c4728ce3576c",

@@ -2,6 +2,9 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 38, date: '27 December 2026', list: [
+      'Rusher Tikis are faster than you now, even when you run. Before, you could just outrun them',
+    ]},
     {v: 37, date: '27 December 2026', list: [
       'Seven new tikis. For now they only come when you call them in the console, all but one: spawn fungal 1, spawn half 1, spawn rusher 1, spawn cursed 1, spawn ghost 1, spawn mimic 1, spawn shaman 1',
       'Fungal Tiki: a tiki that dies with spores in it gets up again as one of these, by itself. It vomits on you, throws you into walls and at other tikis, lobs pods and sends roots along the ground. When it dies it leaves Infected Spore Gas: that rouses the tikis around and turns fresh bodies into weaker fungal ones',
