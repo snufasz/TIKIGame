@@ -56,7 +56,7 @@
     constructor(opts = {}) {
       this.max = opts.max || 700;
       this.tile = opts.tile || 16;
-      this.isSolid = opts.isSolid || (() => false);
+      this.isSolid = opts.isSolid || (() => false); this.isWet = opts.isWet || null;
       this.onBake = opts.onBake || null;
       this.frozenLife = opts.frozenLife || 4;      // seconds a frozen body stays a sprite before it is baked
       this.maxFrozen = opts.maxFrozen || 140;
@@ -167,7 +167,7 @@
         for (let k = 0; k < NP; k++) {
           const j = o + k;
           let vx = (x[j] - px[j]) * DAMP, vy = (y[j] - py[j]) * DAMP, vz = (z[j] - pz[j]) * DAMP; if (vz > this.top) vz = this.top;
-          if (z[j] <= 0.05) { vx *= GROUND_FRIC; vy *= GROUND_FRIC; }
+          if (z[j] <= 0.05) { const q = this.isWet && this.isWet(x[j], y[j]) ? 0.6 : GROUND_FRIC; vx *= q; vy *= q; }
           px[j] = x[j]; py[j] = y[j]; pz[j] = z[j];
           x[j] += vx; y[j] += vy; z[j] += vz - g;
           if (z[j] < 0) { z[j] = 0; pz[j] = vz < -0.4 ? vz * BOUNCE : 0; }    // bounce: next step moves up by -vz*BOUNCE

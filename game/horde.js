@@ -46,6 +46,7 @@
     3: {name: 'eat', bite: 0.4, cd: [0.1, 0.4], cap: 6},        // you're on the ground: it drops on you and tears at you until you're up
   };
   // being shoved: thrown (feet off the ground), then heels in, braking against the slide, then a moment to recover
+  const WADE = 0.45;                                     // how fast anything still gets on in water
   const SHOVE_AIR = 0.11, SHOVE_BRAKE = 430, SHOVE_REC = 0.32, SLAM_SPEED = 72, SLAM_SHOW = 0.3;
   /** sliding to a stop at a rate of k a second: how far that is in dt, whatever the frame rate (so a push goes equally far on every computer), as a share of v * dt at the end of it */
   const slid = (k, dt) => { const q = Math.pow(k, dt); return dt > 1e-6 ? (1 - q) / (-Math.log(k) * dt * q) : 1; };
@@ -146,7 +147,7 @@
       // which tiles hang together (0: none, a wall). Doors count as open: they can be broken
       { const comp = this.comp = new Uint16Array(c), Q = new Int32Array(c), D8 = [1, -1, mw, -mw, mw + 1, mw - 1, -mw + 1, -mw - 1]; let n = 0; for (let k = 0; k < c; k++) { if (no[k] || comp[k]) continue; n = Math.min(65535, n + 1); let h = 0, e = 0; Q[e++] = k; comp[k] = n; while (h < e) { const a = Q[h++], b = nb[a]; for (let j = 0; j < 8; j++) if (b >> j & 1) { const q = a + D8[j]; if (!comp[q]) { comp[q] = n; Q[e++] = q; } } } } }
       // around doors: where a zombie has to look out for one, and what a step onto a door's tile costs on top (a little, while it's shut)
-      this.doorNear = new Uint8Array(c); this.extra = new Float32Array(c); this.doorTiles = new Map(); this.lowMap = new Uint8Array(c); this._mapping = true;
+      this.doorNear = new Uint8Array(c); this.extra = new Float32Array(c); this.doorTiles = new Map(); this.lowMap = new Uint8Array(c); this._mapping = true; if (this.wet) for (let k = 0; k < c; k++) if (this.wet[k]) this.extra[k] = 1.3;          // (wading takes longer than walking round by the bridge, if that isn't far)
       for (const d of this.doors ? this.doors.doors : []) this.link(d, true); this._mapping = false;
       this.cellStart = new Int32Array(c); this.cellEnd = new Int32Array(c); this.used = new Int32Array(this.max + 1); this.nUsed = 0;
       if (this._w) this._tellMap(); this._gen0 = this._gen || 0;
@@ -394,7 +395,7 @@
       while (n > 0 && this.count < this.max && tries < n * 60) {
         tries++;
         const tx = 1 + Math.floor(Math.random() * (this.mw - 2)), ty = 1 + Math.floor(Math.random() * (this.mh - 2));
-        if (this.isSolid(tx, ty)) continue;
+        if (this.isSolid(tx, ty) || this.wet && this.wet[ty * this.mw + tx]) continue;
         if (this._pocket(tx, ty)) continue;          // walled-off pockets
         const x = tx * T + T / 2 + (Math.random() - .5), y = ty * T + T / 2 + (Math.random() - .5);   // tile centre: clear of walls
         if ((x - ax) ** 2 + (y - ay) ** 2 < minDist * minDist) continue;
@@ -405,7 +406,7 @@
 
     /** can a zombie stand here: a free tile, with free tiles round it, that connects to the player */
     canStand(x, y) {
-      const T = this.tile, tx = Math.floor(x / T), ty = Math.floor(y / T);
+      const T = this.tile, tx = Math.floor(x / T), ty = Math.floor(y / T); if (this.wet && this.wet[ty * this.mw + tx]) return false;
       if (tx < 1 || ty < 1 || tx >= this.mw - 1 || ty >= this.mh - 1) return false;
       for (let oy = -1; oy <= 1; oy++) for (let ox = -1; ox <= 1; ox++) if (this.isSolid(tx + ox, ty + oy)) return false;
       return !this._pocket(tx, ty);
@@ -777,6 +778,7 @@
           continue;
         }
         if (this.rageT[i] > 0) this.rageT[i] -= dt; if (!this.own[i]) { if (this.jolt[i] > 0) this.jolt[i] -= dt; continue; }
+        if (this.wet && !(this.aloft[i] > 0) && this.wet[((y[i] / tile) | 0) * mw + ((x[i] / tile) | 0)]) { if (!(this.mireT[i] > 0.1) || this.mireK[i] > WADE) this.mireK[i] = WADE; this.mireT[i] = Math.max(this.mireT[i], 0.1); if (this.shv[i] || this.stunT[i] > 0) { const q = Math.pow(0.05, dt); vx[i] *= q; vy[i] *= q; } }
         if (this.aloft[i] > 0) { this.vx[i] = this.vy[i] = 0; continue; } if (this.kind[i] === 1 && this.giant) { this.giant(i, dt, players); continue; }
         roles[this.role[i]]++;
         if (this.gasT[i] > 0) this.gasT[i] = Math.max(0, this.gasT[i] - dt * 0.2); if (this.madCd[i] > 0) this.madCd[i] -= dt; if (this.madT[i] > 0 && (this.madT[i] -= dt) <= 0) this._sober(i);

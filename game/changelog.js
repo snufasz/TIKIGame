@@ -2,6 +2,16 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 47, date: '31 December 2026', list: [
+      'Cities are built in a completely new way: main roads first, then side streets, then what stands in every block. No more messy outskirts',
+      'Six kinds of city: harbour, river, open city with a lake, old town with ring roads, valley with quiet dead-end streets, and island. In the console: map harbour, map river, map open, map oldtown, map valley, map island. map city gives any one of them',
+      'A city now ends in something real: sea, beach, forest or cliffs',
+      'Every part of a city has its own kind of blocks: shops and terraces, homes, towers, workshops, docks, parks, squares, churches, farms',
+      'Curved roads, kerbs and shores are smooth, with bridges, piers and boats',
+      'Water: you can wade in it. It slows you, zombies and tikis down, there is no sprinting, and the deep sea stops you. It puts out fire and washes blood off your feet',
+      'Things thrown into water splash and stop. Zombies walk round water when that is quicker',
+      'Servers with a saved world start a new one, because the cities are different'
+    ]},
     {v: 46, date: '31 December 2026', list: [
       'When the connection between you and a server breaks, the game looks for another way while you are still in it, instead of throwing you out',
       'If that does not work you go back in by yourself, tried again and again for up to ten minutes. It was tried only once before',
