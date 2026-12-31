@@ -1,15 +1,17 @@
 /*
- * music.js — the tunes (music/, made by sprites/music/theme.cpp), through the same volume as everything else but nothing done to them.
- *   Music.load(key) -> a promise      Music.play('theme' | 'intro', {loop, fade, from: seconds into it})      Music.stop(fade)      Music.on: what's playing, or ''      Music.beat()
+ * music.js — the tunes (music/, made by sprites/music/theme.cpp and lose.cpp), through the same volume as everything else but nothing done to them.
+ *   Music.load(key) -> a promise      Music.play('theme' | 'intro' | 'lose', {loop, fade, from: seconds into it})      Music.stop(fade)      Music.on: what's playing, or ''      Music.beat()
  */
 (function (global) {
   'use strict';
-  const FILES = {theme: 'music/theme.mp3', intro: 'music/intro.mp3'}, BEAT = 22810 / 44100, LOOP = 160 * BEAT;          // (exactly one round of the theme: its file goes on a little further, the same as its beginning)
+  const FILES = {theme: 'music/theme.mp3', intro: 'music/intro.mp3', lose: 'music/lose.mp3'}, BEAT = 22810 / 44100, LOOP = 160 * BEAT, SLOW = 36750 / 44100;          // (exactly one round of the theme: its file goes on a little further, the same as its beginning)
+  /** where each goes round: from, how long, a beat of it, how many beats a round has, where its first beat is, how loud. (lose: sprites/music/lose.cpp; two bars that come once, then round and round) */
+  const ROUND = {theme: [0.6, LOOP, BEAT, 160, 0, 1], lose: [8 * SLOW + 5, 64 * SLOW, SLOW, 64, 8 * SLOW, 0.86]};
   const buf = {}; const coming = {}; let now = null, want = null;
   const M = {
     get on() { return now ? now.key : ''; },
-    /** how many beats into it you're hearing right now (4 to a bar, 160 to a round), or -1 */
-    beat() { if (!now) return -1; const c = global.Snd.ctx, t = c.currentTime - now.t0 - (c.outputLatency || c.baseLatency || 0); return t < 0 ? 0 : (t / BEAT) % 160; },
+    /** how many beats into it you're hearing right now (4 to a bar; 160 to a round of the theme, 64 of lose), or -1 */
+    beat() { if (!now) return -1; const c = global.Snd.ctx, t = c.currentTime - now.t0 - (c.outputLatency || c.baseLatency || 0); const R = ROUND[now.key] || ROUND.theme; return t < 0 ? 0 : now.key === 'theme' ? (t / BEAT) % 160 : (t - R[4]) / R[2] < 0 ? 0 : ((t - R[4]) / R[2]) % R[3]; },
     /** starts the sound engine if it may, and gets the tunes: a promise for that one */
     load(key = 'theme') {
       const S = global.Snd; if (!S) return Promise.resolve(false); S.unlock(); if (!S.ctx) return Promise.resolve(false);
@@ -18,7 +20,7 @@
     },
     play(key, o = {}) {
       const S = global.Snd, ctx = S && S.ctx; want = o.loop ? [key, o] : null; if (!ctx || !buf[key] || !S.tune || now && now.key === key) return false; M.stop(0.3, true); if (!o.loop && ctx.state !== 'running') return false;
-      const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.02; s.buffer = buf[key]; if (o.loop) { s.loop = true; s.loopStart = 0.6; s.loopEnd = 0.6 + LOOP; } g.gain.setValueAtTime(o.fade ? 0 : 1, t); if (o.fade) g.gain.linearRampToValueAtTime(1, t + o.fade); s.connect(g); g.connect(S.tune); s.start(t, o.from || 0); now = {key, s, g, t0: t - (o.from || 0)}; const me = now; s.onended = () => { if (now === me) now = null; }; return true;
+      const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.02; s.buffer = buf[key]; const R = ROUND[key], v = R ? R[5] : 1; if (o.loop && R) { s.loop = true; s.loopStart = R[0]; s.loopEnd = R[0] + R[1]; } g.gain.setValueAtTime(o.fade ? 0 : v, t); if (o.fade) g.gain.linearRampToValueAtTime(v, t + o.fade); s.connect(g); g.connect(S.tune); s.start(t, o.from || 0); now = {key, s, g, t0: t - (o.from || 0)}; const me = now; s.onended = () => { if (now === me) now = null; }; return true;
     },
     stop(fade = 1, keep) { if (!keep) want = null; if (!now) return; const {s, g} = now, ctx = global.Snd.ctx, t = ctx.currentTime; now = null; try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); s.stop(t + fade + 0.05); } catch (e) { /* already over */ } },
   };

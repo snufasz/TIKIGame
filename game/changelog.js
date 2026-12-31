@@ -2,6 +2,15 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 48, date: '31 December 2026', list: [
+      'When everybody is dead the run is over, and the end screen comes, with music of its own',
+      'Grades from F to S for fighting, survival, aim and teamwork, and one for everything together',
+      'Honor: you get it for kills, special tikis, giants, bringing others back, patching them up, staying alive and your grade. It is kept on your computer and shown in the main menu. What it buys comes later',
+      'Everybody can like one other player after a run. That is ten Honor more for them',
+      'Leaderboards: this run, the best runs on the server, and your own best runs when you play alone',
+      'On a server the next run starts when everybody is ready, or after a minute. Everybody comes back alive in the same city',
+      'Alone, Play again brings you back where you were playing. In the console, end shows the end screen at once'
+    ]},
     {v: 47, date: '31 December 2026', list: [
       'Cities are built in a completely new way: main roads first, then side streets, then what stands in every block. No more messy outskirts',
       'Six kinds of city: harbour, river, open city with a lake, old town with ring roads, valley with quiet dead-end streets, and island. In the console: map harbour, map river, map open, map oldtown, map valley, map island. map city gives any one of them',

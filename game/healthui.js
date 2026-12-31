@@ -157,6 +157,8 @@ const F = api.figure;
       },
       died() { close(true); if (ui.invOpen) ui.close(); st.dead = {t: 0}; grave.hidden = false; grave.classList.remove('ready'); },
       alive() { st.dead = null; grave.hidden = true; },
+      /** (the end screen stands in front of it) */
+      covered(v) { if (st.dead && grave.hidden !== v) grave.hidden = v; },
       deadFor: () => st.dead ? st.dead.t : 0, canRespawn: () => false,
       /** what you're looking at while you're dead: somebody (his name), yourself (null), or nothing in particular ('': flying about) */
       lookingOn(name, fly, n) { if (!st.dead) return; const F1 = window.Keys ? window.Keys.text('F') : 'F', t = name === null ? n ? '' : F1 + ': FREE CAMERA' : fly ? F1 + ': BACK' : name.toUpperCase() + (n > 1 ? '   CLICK: SOMEBODY ELSE' : '') + '   ' + F1 + ': FREE CAMERA', p = grave.lastChild; if (p.textContent !== t) p.textContent = t; grave.classList.toggle('on', !!fly || name !== null); },

@@ -318,7 +318,9 @@
   const newPerson = () => ({x: 0, y: 0, vx: 0, vy: 0, face: 0, state: 'idle', stateT: 0, phase: 0, lastCol: -1, idleT: 0, blinkT: 2.5, blinkOn: 0,
     skidT: 0, emitT: 0, markT: 0, wasSprint: false, skidReverse: false, inv: new window.Inv.Inventory(), speedMul: 1, throwT: -1, use: null, r: 6, team: 0, id: 'you', shove: null, shoveCd: 0, safeT: 0, hitGrace: 0, downCd: 0, stagger: 0, life: {t: 0, kills: 0}, limpY: 0, hudT: 0, anim: 'idle', frame: 0, ax: 0, ay: 1, moveMode: 0,
     ring: {a: 0, ang: 0, ref: 0, steady: 9}, tbar: {a: 0, fill: 0, hold: 0, full: 72, last: 0}, skidV0: 1, ko: 0, koCd: 0, dazed: 0, drive: null});
-  let pl = newPerson(); const ME = pl;                             // pl: whoever the code is working for right now (you, unless as() says otherwise)
+  let pl = newPerson(); const ME = pl; const TLY = window.Tally || null; ME.run = TLY ? TLY.fresh() : {};          // (what you did in this run)
+  let shotHit = 0, killsWas = 0, hpWas = 100, toughFell = 0, solo = TLY ? new TLY.Run() : null, ends = null, runSaid = '', runT = 0; const hurtGiant = new Map();
+                              // pl: whoever the code is working for right now (you, unless as() says otherwise)
   const HP = window.Health;
   HP.fresh(pl, 78, 72);
   let body = HP.effects(pl);                                       // what your injuries do to you right now (refreshed every frame)
@@ -492,7 +494,7 @@
   const DECOR_OF = [[100, 'All of it'], [50, 'Half'], [20, 'A little'], [0, 'None']]; let mapAsk = ['arena'], decorAmount = 100;          // (how much furniture and the like: part of what a map is, so everybody has the same)
   function loadMap(kind, size, seed, style) {
     if (CT) CT.amount = decorAmount;
-    if (NET.role === 'server') NET.mapBefore(); mapAsk = [kind, size, style, decorAmount];
+    newRun(); if (NET.role === 'server') NET.mapBefore(); mapAsk = [kind, size, style, decorAmount];
     MAP = kind === 'debug' ? window.MAPS.debug() : kind === 'city' && CT ? CT.make(size, seed, style) : window.MAPS.arena(); indexDecor();
     mode = kind === 'debug' ? 'horde' : 'arena';
     MW = MAP.mw; MH = MAP.mh; WW = MW * TILE; WH = MH * TILE; solid = MAP.solid; sand = MAP.sand; torches = MAP.torches;
@@ -1735,10 +1737,10 @@
       if (bullets.owner[b] === 0) { g.hit = seen && !shotAt ? Math.max(g.hit, 0.6) : 1; g.hitKill = seen === 2; g.hitHead = !!seen && shotAt === 'head'; } return 'stop';
     }
     const own = bullets.owner[b] === 0 && w !== ME, alive = !(w.down && w.down.dead) && w.vit.hp > 0 && !(w.safeT > 0); shotAt = ''; if (own && alive) oops(w); const out = as(w, () => bulletHitsPlayer(b, x, y, dx, dy, dmg)); if (!own || !alive) return out;
-    const g = stateOf(ME).gun; if (!shotAt) { g.hit = Math.max(g.hit, 0.6); g.hitKill = g.hitHead = false; } else { g.hit = 1; g.hitKill = w.vit.hp <= 0; g.hitHead = shotAt === 'head'; if (g.hitKill) ME.life.kills++; } return out;
+    const g = stateOf(ME).gun; if (!shotAt) { g.hit = Math.max(g.hit, 0.6); g.hitKill = g.hitHead = false; } else { g.hit = 1; g.hitKill = w.vit.hp <= 0; g.hitHead = shotAt === 'head'; struck(-1); if (g.hitKill) ME.life.kills++; } return out;
   }
   /** you hit somebody on your own side: it says so, once every few seconds for each of them */
-  const oopsT = new WeakMap(); function oops(w) { if (w === ME || w.team !== ME.team || !friendK || !pvpOn || foeish(w) || ME.down && ME.down.dead || w.down && w.down.dead || w.safeT > 0 || NET.guess) return; const t = performance.now(); if (t - (oopsT.get(w) || -1e9) < 4000) return; oopsT.set(w, t); ui.toast('Friendly fire: ' + (w.name || 'he') + ' is on your side', true); }
+  const oopsT = new WeakMap(); function oops(w) { if (w === ME || w.team !== ME.team || !friendK || !pvpOn || foeish(w) || ME.down && ME.down.dead || w.down && w.down.dead || w.safeT > 0 || NET.guess) return; const t = performance.now(); if (t - (oopsT.get(w) || -1e9) < 4000) return; oopsT.set(w, t); ME.run.friendly++; ui.toast('Friendly fire: ' + (w.name || 'he') + ' is on your side', true); }
   let friendK = 0.25;                                 // what's left of a hit by somebody on your side
   /** pvp off (console): nothing one player does hurts another, whichever side they're on: bullets go past, blades, bombs, fire and spores do nothing. Enemies and zombies as always */
   let pvpOn = true; const peace = (by, w) => !pvpOn && !!by && by !== w && !foeish(by) && !foeish(w) && folk.includes(by);
@@ -1838,7 +1840,7 @@
       }
     }
     const bodyDir = Math.atan2(gun.aim[1] - pl.y, gun.aim[0] - pl.x); let low = null; for (const w of folk) if (w !== pl && w.down && Math.hypot(w.x - gun.aim[0], w.y - gun.aim[1]) < 13) low = w;      // (aimed at somebody on the ground)
-    if (onShot) onShot(pl, gx, gy, toAim, G); let bulb = !body && !low && !(NET.role && (NET.show || NET.replay || !NET.may())) ? lampAimed(gun.aim[0], gun.aim[1]) : null;
+    if (pl === ME && !(NET.role && (NET.show || NET.replay))) ME.run.shots++; if (onShot) onShot(pl, gx, gy, toAim, G); let bulb = !body && !low && !(NET.role && (NET.show || NET.replay || !NET.may())) ? lampAimed(gun.aim[0], gun.aim[1]) : null;
     for (let s = 0; s < shots; s++) {
       const dir = (body ? bodyDir : near ? a0 : toAim) + gauss() * gunSpread(G);
       for (let p = 0; p < (G.pellets || 1); p++) {
@@ -2269,7 +2271,7 @@
     if (!NET.mayZ(i)) return;
     if (head && front && Math.random() < 0.4) { fx.emit('chips', x, y, {z: 38, dir: a + 3.14, colors: ['#8c4a26', '#5a2c1c', '#e4d9b8'], count: [5, 9]}); Snd.play('woodcrack', {x, y, vol: 0.9, rate: 0.9, merge: 0.03}); hpOff(i, dmg * 0.7); }
     else { hpOff(i, dmg * (head ? Math.min(2.2, G.head) : 1)); gore.spray(horde.x[i], horde.y[i], head ? 40 : 14 + Math.random() * 18, a, 0.8 + Math.min(1.2, dmg / 40), 0.6); fx.emit('fleshbits', horde.x[i], horde.y[i], {z: 24, dir: a}); if (dmg > 50) gore.mist(horde.x[i], horde.y[i], 24, 0.3); Snd.play('bullethitbody', {x, y, vol: 1.1, rate: 0.8, merge: 0.02}); }
-    if (own) { gun.hit = 1; gun.hitHead = head; gun.hitKill = false; }
+    if (own) { gun.hit = 1; gun.hitHead = head; gun.hitKill = false; struck(i); }
   }
   /** what the shot did to a zombie: where it hit, how much, knockback, wounds, death */
   function bulletHitsZombie(b, i, x, y, dx, dy, dmg) {
@@ -2284,7 +2286,7 @@
       if (Math.random() < armourStops(ar, dmg)) {                                  // it holds: a jolt, and that's all
         const z = part === 'head' ? 27 : part === 'torso' ? 17 : 8; Snd.play(m === 'soft' ? 'bullethitbody' : 'bullethitmetal', {x, y, vol: 0.9, rate: 0.85 + Math.random() * 0.25, merge: 0.02});
         fx.emit('impactpop', x, y, {z}); fx.emit(m === 'soft' ? 'fibres' : 'bsparks', x, y, {z, dir: Math.atan2(-dy, -dx)}); hpOff(i, Math.min(horde.hp[i] - 1, dmg * 0.12)); horde.hit(i, dx * knock * 0.7, dy * knock * 0.7);
-        if (own) { gun.hit = Math.max(gun.hit, 0.6); gun.hitKill = gun.hitHead = false; } return;
+        if (own) { gun.hit = Math.max(gun.hit, 0.6); gun.hitKill = gun.hitHead = false; struck(i); } return;
       }
     }
     const dealt = dmg * mult * (1 - ar * 0.012);
@@ -2304,11 +2306,11 @@
         deadBuf.length = 0; horde.killOne(i, deadBuf, opts.ragdolls);
         for (const d of deadBuf) { if (opts.ragdolls) rag.spawn(d.x, d.y, dx * knock * 0.6, dy * knock * 0.6, d.face, d.variant, d.x - dx * 12, d.y - dy * 12, 0.55 + knock / 140, d.miss); gore.pool(d.x + dx * Math.min(10, knock / 12), d.y + dy * Math.min(10, knock / 12), 0.9, 0.35); }
       }
-      if (own) { gun.hit = 1; gun.hitKill = true; gun.hitHead = part === 'head'; pl.life.kills++; }
+      if (own) { gun.hit = 1; gun.hitKill = true; gun.hitHead = part === 'head'; pl.life.kills++; struck(-1); if (part === 'head') ME.run.heads++; }
     } else {
       horde.hit(i, dx * knock, dy * knock);
       stunRoll(i, G, dmg, part);
-      if (own) { gun.hit = 1; gun.hitKill = false; gun.hitHead = part === 'head'; }
+      if (own) { gun.hit = 1; gun.hitKill = false; gun.hitHead = part === 'head'; struck(i); }
     }
   }
   /** a hit it survives may stun it: shotguns (each pellet rolls) and sniper rifles mostly, other guns rarely.
@@ -2472,7 +2474,7 @@
   }
   /** hurt a zombie by hand (no wound): it dies like any other when its health runs out */
   /** by hand, with whatever is in it: it breaks off what a special one was winding up for, and the Kan Tiki feels steel far more than bullets */
-  function byHand(i, dmg, dx, dy, knock) { if (i >= 0 && horde.alive[i]) { if (horde.kind[i] === 1) { const s1 = kans.of(i).scrap; dmg *= s1 ? 4.2 : 2.5; if (s1) KC.dent(horde.x[i], horde.y[i], dx, dy); } else if (horde.kind[i]) tikis.struck(i); } return hurtZombie(i, dmg, dx, dy, knock); }
+  function byHand(i, dmg, dx, dy, knock) { if (i >= 0 && horde.alive[i]) { if (horde.kind[i] === 1) { if (pl === ME) hurtGiant.set(horde.uid[i], performance.now()); const s1 = kans.of(i).scrap; dmg *= s1 ? 4.2 : 2.5; if (s1) KC.dent(horde.x[i], horde.y[i], dx, dy); } else if (horde.kind[i]) tikis.struck(i); } return hurtZombie(i, dmg, dx, dy, knock); }
   function hurtZombie(i, dmg, dx, dy, knock = 90) {
     if (i < 0 || !horde.alive[i]) return false;
     if (horde.arm[i]) { const p = Math.random() < 0.25 ? 'head' : 'torso', ar = tikiSoak(i, p); if (ar) { tikiWear(i, p, dmg * 1.2); dmg *= 1 - Math.min(0.55, ar * 0.022); } }
@@ -2971,7 +2973,7 @@
       gas: (x, y) => { boom.cloud(x, y, 34, 7, 'gas'); Snd.play('smokehiss', {x, y, vol: 0.8, rate: 0.8}); }, pod: (x, y) => { boom.cloud(x, y, 26, 5.5, 'gas'); Snd.play('smokehiss', {x, y, vol: 0.6}); },
     });
   }
-  const tikis = new window.Tikis(TIKIW(), kans.kinds); horde.beast = (i, dt, P, d) => tikis.think(i, dt, P, d); horde.onKind = (i, k) => k === 1 ? kans.make(i) : tikis.make(i, k); horde.onFall = (i, whole) => tikis.falls(i, whole);
+  const tikis = new window.Tikis(TIKIW(), kans.kinds); horde.beast = (i, dt, P, d) => tikis.think(i, dt, P, d); horde.onKind = (i, k) => k === 1 ? kans.make(i) : tikis.make(i, k); horde.onFall = (i, whole) => { fell(i); return tikis.falls(i, whole); };
   // ---- how they're drawn: like the Kan Tiki, one picture at a time into the atlas. How much there is to see of one: that share of its pixels
   const seeStep = q => q.see >= 0.88 ? 8 : q.see > 0.62 ? 6 : q.see > 0.37 ? 4 : q.see > 0.18 ? 2 : 1;
   /** a mimic that hasn't moved yet: nothing shows it up, no sight and no goggles */
@@ -4009,6 +4011,7 @@
   function homeMade(who, d) { if (d.boost) HP.take(who, d.boost[0], d.boost[1], d.boost[2]); if (d.booze) who.booze = Math.min(1.4, (who.booze || 0) + d.booze); if (d.warm) who.warm = Math.max(who.warm || 0, d.warm); }
   /** what a medical item does, to whoever it's used on */
   function treat(who, d, part) {
+    if (pl === ME && who !== ME && who.team === ME.team && !who.brain && !NET.guess) { if (!d.revive) ME.run.healed++; else if (who.down && who.down.dead) ME.run.back++; }
     if (NET.role && !NET.owned(who)) { if (!part && d.part) part = aimPart(who, d); if (NET.may()) NET.hurt(who, 't', [{use: d.use, eff: d.eff || {}, fix: d.fix, revive: d.revive, back: d.back, part: d.part, boost: d.boost, booze: d.booze, warm: d.warm}, part || null]); return; }
     const V = who.vit, B = who.body, you = who === pl, slot = you ? plStain : stainOf(who), F = d.fix || {}, wrap = (p, dirty) => { if (slot >= 0) stains.bandageEntity(slot, REF.surv, CUT_CODES[p], p === 'head' ? 0.4 : B[p].woundRel ?? 0.5, p === 'head' ? 2 : 3, dirty); };
     if (d.revive) { if (who.down && who.down.dead) { who.down = Object.assign(who.down, {dead: false, ko: false, t: 0, stay: 0.4}); V.hp = d.back || 30; for (const p of HP.PARTS) { B[p].bleed = 0; B[p].art = 0; B[p].inf = Math.min(B[p].inf, 0.3); B[p].hp = Math.max(30, B[p].hp); } who.cause = ''; who.dazed = 3; } return; }
@@ -4522,7 +4525,7 @@
     if (c > 0.1 && !dead) { const t = performance.now() / 1000; gun.camKick[0] += Math.sin(t * 0.9) * c * dt * 26; gun.camKick[1] += Math.cos(t * 0.7) * c * dt * 18; }   // the ground tilts a little
   }
   function die(cause) {
-    if (pl.down && pl.down.dead || !NET.owned(pl)) return;
+    if (pl.down && pl.down.dead || !NET.owned(pl)) return; if (pl === ME) ME.run.deaths++;
     pl.vit.hp = 0; pl.cause = cause; if (ui.open && (pl === ME || !atlas.on)) ui.close();
     if (!pl.down) { const a = Math.atan2(pl.vy, pl.vx) + (Math.random() - 0.5); if (!ragdollPlayer(pl.x - Math.cos(a) * 6, pl.y - Math.sin(a) * 6 - 5, cause === 'ram' ? 1.1 : 0.5)) { cancelUse(); pl.down = {t: 0, still: 0, pow: 0}; } }
     pl.down.dead = true; pl.down.feast = 0; pl.down.deadT = 0; pl.shove = null; gun.trig = gun.ads = false; if (gun.act) cancelGunAct();
@@ -5371,12 +5374,40 @@
   }
 
   let worldFrame = () => {};
+  // ---------------------------------------------------------------- a run: what you did in it (tally.js), and its end, when nobody is left (endscreen.js). On a server the server says when (host.js)
+  const HONOR = 'tikiHonor', BEST = 'tikiBest';
+  /** one of your bullets found somebody: at most once for every shot */
+  function struck(i) { const r = ME.run; if (shotHit !== r.shots && r.hits < r.shots) { shotHit = r.shots; r.hits++; } if (i >= 0 && horde.kind[i] === 1) hurtGiant.set(horde.uid[i], performance.now()); }
+  function fell(i) { const k = horde.kind[i]; if (k === 1) { const t = hurtGiant.get(horde.uid[i]); if (t && performance.now() - t < 60000) ME.run.giants++; hurtGiant.delete(horde.uid[i]); } else if (k > 1) toughFell++; }
+  function newRun() { if (!TLY) return; ME.run = TLY.fresh(); shotHit = 0; killsWas = ME.life.kills; toughFell = 0; hurtGiant.clear(); runSaid = ''; runT = 0; solo.reset(); if (ends) ends.close(); }
+  const honorNow = () => { try { return Math.max(0, Math.floor(+localStorage.getItem(HONOR)) || 0); } catch (e) { return 0; } }, honorUp = n => { if (n > 0) try { localStorage.setItem(HONOR, String(honorNow() + n)); } catch (e) { /* storage may be off */ } }, bestOwn = () => { try { const L = JSON.parse(localStorage.getItem(BEST) || '[]'); return Array.isArray(L) ? L : []; } catch (e) { return []; } };
+  const placeNow = () => MAP.kind !== 'city' ? 'Practice field' : MAP.name || 'City';
+  function tallyStep(dt) {
+    if (!TLY || mm && mm.covers && mm.first) return; const r = ME.run, k = ME.life.kills; if (k > killsWas) { r.kills += k - killsWas; r.tough += Math.min(k - killsWas, toughFell); } killsWas = k; toughFell = 0; const hp = ME.vit.hp; if (hp < hpWas) r.hurt += hpWas - hp; hpWas = hp; if (!gone()) r.t += dt;
+    if (NET.role === 'client') { if ((runT -= dt) <= 0) { runT = gone() ? 0.7 : 5; const L = TLY.pack(r), s = L.join() + ' ' + honorNow(); if (s !== runSaid) { runSaid = s; NET.toServer(['ty', L, honorNow()]); } } }
+    else if (!NET.role) {
+      const what = solo.step(dt, [{key: 'me', id: ME.id, name: pref.name.trim() || 'You', dead: gone(), got: r, honor: honorNow()}, ...living().filter(w => w.team === ME.team).map(w => ({key: w.id, id: w.id, name: w.name || 'Player', dead: false, got: null}))]);
+      if (what === 'over') { solo.left = 1e9; const q = solo.over.rows.find(p => p.id === ME.id), s = TLY.unpack(q.r); if (s.kills || s.t >= 30) try { localStorage.setItem(BEST, JSON.stringify(TLY.intoBest(bestOwn(), {score: q.score, grade: q.grade, kills: s.kills, t: s.t, place: placeNow(), at: Date.now()}))); } catch (e) { /* storage may be off */ } runEnds(solo.over); } else if (what === 'again') newRun();
+    }
+    if (ends && ends.on) ends.update(dt, !!(mm && mm.on));
+  }
+  let bestHere = null, likedMe = 0;
+  /** it's over: the Honor is yours at once, whatever you do next */
+  function runEnds(q, best) {
+    const id = NET.role ? NET.id : ME.id, mine = q.rows.find(p => p.id === id); bestHere = best || null; likedMe = 0; if (mine) honorUp(mine.honor); if (!window.EndScreen) return; if (fly) setFly(false);
+    if (!ends) ends = window.EndScreen.create(screenEl, {snd: k => Snd.play(k, {vol: k === 'wallslam' ? 0.9 : 0.7}), music: window.Music || null, view: () => [VW, VH, scale], sprites: S, zombies: ZOMB, props: window.PROPS, propImg: img(window.PROPS.img), place: placeNow, total: honorNow, alone: () => !NET.role,
+      figure(c, i) { const w = i === (NET.role ? NET.id : ME.id) ? null : folk.find(p => p.nid === i), s = stillOf(w && w.look ? {...pref, ...w.look} : pref); if (s) c.getContext('2d').drawImage(s, 4, 1, 24, 34, 0, 0, 24, 34); },
+      best: () => bestHere ? {t: 'Best here', cols: ['Name', 'Kills', 'Alive', 'Grade'], rows: bestHere.map(p => ({...p, me: p.name === NET.name, note: ''}))} : {t: 'Your best runs', cols: ['Place', 'Kills', 'Alive', 'Grade'], rows: bestOwn().map(p => ({...p, name: String(p.place || ''), note: p.at ? new Date(p.at).toLocaleDateString() : ''}))},
+      like: i => NET.toServer(['yo', i]), ready: () => { if (NET.role) NET.toServer(['rdy']); else { newRun(); respawn(); } }, leave: () => { ends.close(); if (mm) mm.leave(); }});
+    ends.open(q, id);
+  }
+  NET.onEnd = m => { if (m[0] === 'yl') { const n = m[1].likes[NET.id] || 0; if (n > likedMe) { honorUp((n - likedMe) * TLY.LIKE); likedMe = n; } if (ends) ends.news(m[1]); } else if (m[1]) runEnds(m[1], m[2]); else newRun(); };
   // ---------------------------------------------------------------- after you die: nothing to do with your body until somebody brings you back (the command: respawn). Until then you
   // look on: over the shoulder of whoever is left (click: the next, right click: the one before), or from anywhere (F)
   let watch = null;
   const gone = () => !!(ME.down && ME.down.dead), living = () => folk.filter(w => w !== ME && !w.brain && !(w.down && w.down.dead)), watching = () => gone() && !fly && watch && folk.includes(watch) && !(watch.down && watch.down.dead) ? watch : null;
   function watchNext(way) { const L = living(); if (fly) setFly(false); if (!L.length) { watch = null; return; } const k = L.indexOf(watch); watch = L[(k + way + L.length) % L.length]; cam.x = watch.x; cam.y = watch.y - 16; }
-  function watchStep() { if (!gone()) { watch = null; if (menu && menu.dead) menu.alive(); return; } if (menu && menu.deadFor && menu.deadFor() > 3 && !watching() && !fly && living().length) watchNext(1); if (menu && menu.lookingOn) menu.lookingOn(fly ? '' : watching() ? watch.name || '' : null, !!fly, living().length); }
+  function watchStep() { if (!gone()) { watch = null; if (menu && menu.dead) menu.alive(); if (ends && ends.on) ends.close(); return; } if (menu && menu.covered) menu.covered(!!(ends && ends.on)); if (ends && ends.on) return; if (menu && menu.deadFor && menu.deadFor() > 3 && !watching() && !fly && living().length) watchNext(1); if (menu && menu.lookingOn) menu.lookingOn(fly ? '' : watching() ? watch.name || '' : null, !!fly, living().length); }
 
   // ---------------------------------------------------------------- direction ring + turn bar
   const wrapA = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -6250,7 +6281,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
   /** a new game as it's set on the Play page: its place, you as you start out, then whoever else is to be there */
   function newGame() {
     const run = t => con.run(t); setFly(false); if (ui.open) ui.close(); if (pl !== ME) return; decorAmount = pref.decor; if (pref.place === 'arena') run('map arena'); else run(`map ${pref.place} ${pref.size}` + (/^\d+$/.test(pref.seed) ? ' ' + pref.seed : '')); run('clear'); run('light ' + pref.time); run('sight ' + (pref.sight ? 'on' : 'off')); run(pref.sky === 'clear' ? 'weather clear' : 'weather ' + pref.sky + ' 80');
-    pl.down = null; prag.clear(); toStart(); roundStart(); if (pref.zombies) run('spawn zombie ' + pref.zombies); if (pref.foes) run('spawn enemy ' + pref.foes); if (con.on) con.close();
+    pl.down = null; prag.clear(); newRun(); toStart(); roundStart(); if (pref.zombies) run('spawn zombie ' + pref.zombies); if (pref.foes) run('spawn enemy ' + pref.foes); if (con.on) con.close();
   }
   // ---- the server program: this same game with nobody at it, and a window of its own (serverui.js) instead of the picture
   const HOSTING = location.hash === '#server'; let HOST = null, doorT = 0;
@@ -6302,7 +6333,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       /** back to the first screen: whatever was going on is over */
       join: joinPage, linked: () => NET.role === 'client', admin: () => NET.role === 'client' && !!NET.admin, roster: () => NET.roster || [], command: t => con.run(t), alone: () => !EXE || !!exeV && exeV.channel === 'test', online: () => !!EXE || !window.claude,
       leave() { if (NET.role) NET.leave('left'); con.exec('clear'); pl.down = null; prag.clear(); reborn(); con.exec('remove built'); con.exec('weather clear'); con.exec('light day'); sightOn = false; },
-      quit: EXE ? () => EXE.quit() : null, foot: () => exeV ? `${exeV.name}, version ${exeV.version}` : '', start: newGame,
+      quit: EXE ? () => EXE.quit() : null, foot: () => (exeV ? `${exeV.name}, version ${exeV.version}` : '') + (honorNow() ? (exeV ? '   ' : '') + 'Honor ' + honorNow() : ''), start: newGame,
       play: () => [
         {t: 'Place', ...set('place'), of: [['city', 'Any city'], ...(CT ? Object.keys(CT.PLACES).map(k => [k, CT.PLACES[k].name]) : []), ['arena', 'Practice field']]}, {t: 'Size', ...set('size'), of: [['small', 'Small'], ['medium', 'Medium'], ['big', 'Big'], ['huge', 'Huge']]}, {t: 'Time', ...set('time'), of: [['day', 'Day'], ['dusk', 'Dusk'], ['night', 'Night'], ['midnight', 'Midnight']]},
         {t: 'Weather', ...set('sky'), of: [['clear', 'Clear'], ...Object.keys(sky.kinds).filter(k => window.Weather.KINDS[k]).map(k => [k, sky.kinds[k].name || cap(k)])]}, {t: 'Zombies', ...set('zombies'), of: [[0, 'None'], [10, '10'], [40, '40'], [120, '120'], [300, '300'], [600, '600']]}, {t: 'Enemy survivors', ...set('foes'), of: [[0, 'None'], [1, '1'], [3, '3'], [5, '5'], [8, '8']]},
@@ -6525,7 +6556,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     const HURT = {wound: ['A bleeding wound', () => woundPlayer(['head', 'torso', 'armL', 'armR', 'legL', 'legR'][(Math.random() * 6) | 0])], ankle: ['Sprained ankle'], wrist: ['Sprained wrist'], head: ['A knock to the head'], artery: ['A cut artery'], bone: ['A broken bone', 'break'], joint: ['A dislocated joint'], shrapnel: ['Splinters', 'shrap'], burn: ['A burn'], dirt: ['Filthy'], infection: ['The start of an infection', 'infect'], severe: ['A severe infection'], spores: ['Spores'], badly: ['Nearly dead', 'low'], hungry: ['Starving'], thirsty: ['Parched']};
     add('hurt', 'You', '<how>', 'Gives you an injury', [Object.keys(HURT).map(k => [k, HURT[k][0]])], a => { const f = pickOf(Object.keys(HURT).map(k => [k, HURT[k][0]]), a[0], 'injury'); if (f.bad) return f; const q = HURT[f.hit][1]; if (typeof q === 'function') { if (!pl.down || !pl.down.dead) q(); } else bodyTest(q || f.hit); return HURT[f.hit][0]; });
     add('fall', 'You', '', 'Knocks you down', [], () => { const a = Math.random() * 6.283; ragdollPlayer(pl.x + Math.cos(a) * 10, pl.y + Math.sin(a) * 10 - 8, 1.1); }); add('blast', 'You', '', 'Blows you off your feet', [], () => { blastMe(); });
-    add('shots', 'You', '', 'Bullets close past you', [], () => { shotsNearMe(); }); add('shoot', 'You', '', 'Someone shoots you', [], () => { shootAtMe(); }); add('die', 'You', '', 'Kills you', [], () => { bodyTest('die'); }); add('start', 'You', '', 'Back to where you started', [], () => { toStart(); });
+    add('shots', 'You', '', 'Bullets close past you', [], () => { shotsNearMe(); }); add('shoot', 'You', '', 'Someone shoots you', [], () => { shootAtMe(); }); add('end', 'You', '', 'Ends the run: everybody dies, and the end screen comes', [], () => { if (NET.role) return {bad: 'Only when you play alone.'}; for (const w of living()) as(w, () => die('command')); if (!gone()) as(ME, () => die('command')); return 'It is over'; }); add('die', 'You', '', 'Kills you', [], () => { bodyTest('die'); }); add('start', 'You', '', 'Back to where you started', [], () => { toStart(); });
     // the world
     add('light', 'World', '[day|dusk|night|midnight]', 'Time of day; on its own the next one', [Object.keys(word).map(k => [k, ''])], a => { const L = Object.keys(LIGHT_MODES); if (!a[0]) setLightMode(L[(L.indexOf(lightMode) + 1) % L.length]); else { const f = pickOf(L, a[0], 'time'); if (f.bad) return f; setLightMode(f.hit); } return word[lightMode]; });
     const MAPS = [['arena', 'Movement arena: houses, doors, every kind of ground'], ['horde', 'Horde stress test'], ['city', 'Any one of the six cities'], ...(CT ? Object.keys(CT.PLACES).map(k => [k, CT.PLACES[k].what]) : [])].filter(q => q[0] !== 'city' || CT), SIZE = [['small', 'The smallest'], ['medium', 'In between'], ['big', 'Bigger'], ['huge', 'The biggest, new version only']], STYLE = [['new', 'One of the six cities: harbour, river, open, oldtown, valley, island'], ['original', 'An even grid of streets, many small rooms']];
@@ -6742,7 +6773,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
         if (k === 'escape') { setFly(false); return; } if (/^arrow| /.test(k)) e.preventDefault(); if (['w', 'a', 's', 'd', 'shift', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) keys.add(k);
         else if (key0 && binds[key0] && BINDABLE.includes(key0) && !e.repeat) con.run(binds[key0]); else if (k === 'u' && !e.repeat) $('soundBtn').click(); return;
       }
-      if (menu.dead) { if (inGame && k === ' ') { e.preventDefault(); if (!e.repeat) watchNext(1); return; } if (inGame && k === 'f') { if (!e.repeat) setFly(!fly); return; } if (inGame && !['escape', 'u', 'm', 'b'].includes(k)) return; }
+      if (menu.dead) { if (inGame && ends && ends.on && (k === ' ' || k === 'f')) { e.preventDefault(); return; } if (inGame && k === ' ') { e.preventDefault(); if (!e.repeat) watchNext(1); return; } if (inGame && k === 'f') { if (!e.repeat) setFly(!fly); return; } if (inGame && !['escape', 'u', 'm', 'b'].includes(k)) return; }
       if (k === 'escape' && ui.open) { ui.escape(); return; }
       if (ui.open && ui.key(ui.map && ui.map.on && !e.act ? k === 'm' ? k : own !== 'm' && /^[a-z0-9]$/.test(own) ? own : k : k === 'chat' ? own : k, e)) return;
       if (pile && k === 'escape') { closePile(); return; }
@@ -6810,7 +6841,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
     screenEl.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') mouse.inside = false; });
     screenEl.addEventListener('pointerdown', e => pointDown(e)); pointDown = e0 => {
       let e = e0; if (con && con.on) { con.close(); e.preventDefault(); return; } if (chat && chat.on) { chat.close(); e.preventDefault(); return; }
-      const keyed = !(e0 instanceof Event); if (gone() && !(ui && ui.owns(e.target))) { screenEl.focus(); Snd.unlock(); if (!fly) watchNext(e.button === 2 ? -1 : 1); e.preventDefault(); return; }
+      const keyed = !(e0 instanceof Event); if (gone() && !(ui && ui.owns(e.target))) { if (ends && ends.on) return; screenEl.focus(); Snd.unlock(); if (!fly) watchNext(e.button === 2 ? -1 : 1); e.preventDefault(); return; }
       if (fly) { screenEl.focus(); e.preventDefault(); return; }
       if (pl.lug && !(ui && ui.owns(e.target))) { screenEl.focus(); Snd.unlock(); e.preventDefault(); return; }                 // (hands full)
       if (ui && ui.owns(e.target)) { Snd.unlock(); return; }
@@ -6905,7 +6936,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       } catch (e) { wrong(e, 'what goes on'); }
       try {
       wearEyes(frameDt); lap('drawing'); if (ui.map !== atlas) ui.map = atlas; atlas.look(ME.x, ME.y); theirs(() => sky.update(frameDt, camSeen[0], camSeen[1])); if (!(mm && mm.covers && frames2++ > 3)) { render(now / 1000); overHeads(); } if (sky.on.length) sky.draw(skyG, camSeen[0], camSeen[1], VW + 2, VH + 2); finishPicture(now / 1000); drawEyes(now / 1000); atlas.frame();
-      lap('screen effects'); updateSenses(frameDt); lap('menus'); ui.update(frameDt); menu.update(frameDt); if (defibUI) defibUI.frame(frameDt); watchStep(); if (mm) mm.update(frameDt);
+      lap('screen effects'); updateSenses(frameDt); lap('menus'); ui.update(frameDt); menu.update(frameDt); if (defibUI) defibUI.frame(frameDt); watchStep(); tallyStep(frameDt); if (mm) mm.update(frameDt);
       } catch (e) { wrong(e, 'the picture'); }
       if ((miniT = (miniT + 1) % 4) === 0) drawMini();
       updateHUD(frameDt); showCoords(); if (NET.role) { newThings(); NET.step(frameDt); } lapEnd(gap);
