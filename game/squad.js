@@ -40,6 +40,7 @@
     brute: {camp: 0, blade: 1, melee: ['machete', 'katana', 'fireaxe', 'sledgehammer', 'spikedbat', 'bat', 'spear', 'riotshield', 'hammer'], side: ['colt', 'magnum', 'machete'], wear: ['riot', 'sports', 'scrap', 'bamboo', 'leather', 'leather', 'lumber', 'lumber', 'jugg'], bag: ['smoke', 'impact', 'molotov'], aggr: 0.4},
   };
   const BLADES = ['machete', 'machete', 'knife', 'hammer', 'bat', 'spikedbat', 'katana', 'fireaxe', 'spear'];      // what the others carry on their back
+  const HALF = ['tikiclub', 'tikiclub', 'rebarspear', 'cleaverpole', 'sharpshovel', 'nailplank', 'pipeclub', 'chainflail', 'sawaxe', 'spear', 'machete', 'fireaxe', 'sledgehammer', 'spikedbat'];      // what the half infected fight with
   // some of them made what they carry themselves
   const HOME = {point: ['pipepump', 'slamshotgun', 'drumshotgun', 'blunderbuss', 'triplebarrel'], rifle: ['scrapcarbine', 'plankrifle', 'patchwork', 'leverrifle', 'crossbow'], support: ['patchwork', 'stovepipe', 'scrapsmg'], marksman: ['longpipe', 'plankrifle', 'giantkiller', 'piperifle'], medic: ['scrapsmg', 'stovepipe', 'tinrevolver'], demo: ['rattler', 'twinpistol', 'nailgun', 'slampistol'], brute: ['pipeclub', 'nailplank', 'scrapmachete', 'sawaxe', 'rebarspear', 'chainflail', 'brickmaul', 'tikiclub', 'sharpshovel', 'cleaverpole']}, HOMEWEAR = ['tyre', 'road', 'tins', 'bone', 'mail', 'welded', 'quilt', 'card'], HOMEBAG = [['strips', 6], ['casings', 15], ['copper', 3], ['leather', 2], ['glassbits', 3], ['spring', 2], ['powder', 1], ['herbs', 4], ['screws', 10], ['repairkit', 1], ['moonshine', 1], ['redrush', 1], ['stonejaw', 1], ['hawkeye', 1], ['poultice', 1]];
   const ORDER = ['rifle', 'point', 'support', 'medic', 'marksman', 'demo', 'brute'];
@@ -142,8 +143,12 @@
       for (const [k, q] of [['beans', 1], ['soda', 1], ['energybar', 2], ['bottle', 1], ['pills', 1], ['tape', 1], ['scrap', 2], ['battery', 1], ['matches', 1], ['coconut', 1], ['ration', 1], ['jerky', 1], ['chocolate', 1], ['tuna', 1], ['energydrink', 1]]) if (R() < 0.17) inv.add(I.make(k, q));
       inv.ver++; return inv;
     }
+    /** the half infected: something to hit with, something to eat, bandages. No guns, nothing to throw, and nothing fits over the wood any more */
+    function halfKit() {
+      const I = C.Inv, inv = new I.Inventory(); inv.hand = I.make(pick(HALF)); if (R() < 0.35) inv.add(I.make(pick(HALF))); inv.add(I.make('bandage', 1 + (R() * 2 | 0))); for (const [k, q] of [['rawmeat', 1], ['coconut', 1], ['strips', 2], ['nails', 6], ['planks', 1]]) if (R() < 0.3 && I.DEFS[k]) inv.add(I.make(k, q)); inv.ver++; return inv;
+    }
     function add(x, y, role, half) {
-      const likes = R() < ROLES[role].blade, gear = kit(role, likes); if (half) { gear.wear.head = gear.wear.face = null; gear.ver++; }          // (what's growing on him leaves no room for a helmet)
+      if (half) role = 'brute'; const likes = half || R() < ROLES[role].blade, gear = half ? halfKit() : kit(role, likes);
       const w = C.add(x, y, {id: 'foe' + (MINE === 2 ? '' : MINE + '_') + ++seq, name: half ? 'Half Infected' : 'Survivor', team: MINE, inv: gear, look: half && C.halfLook ? C.halfLook(R) : C.looks ? C.looks(R, gear.wear) : null}); if (!w) return null; if (half) { w.half = true; w.anti = 1e9; }
       const skill = clamp(0.5 + (R() + R() - 1) * 0.5, 0.05, 0.98), aggr = clamp(0.45 + ROLES[role].aggr + (R() - 0.5) * 0.55, 0.05, 1), b = {
         w, role, skill, aggr, likes, camps: R() < ROLES[role].camp, nerve: clamp(rnd(0.2, 1) * 0.7 + aggr * 0.3, 0, 1), patience: rnd(0.4, 1.7), burst: rnd(0.7, 1.4), sway: rnd(0.2, 1), hand: R() < 0.5 ? -1 : 1, tidy: R(), hip: R() < 0.25, pace: rnd(0.6, 1.3), greed: R(), side: R() < 0.5 ? -1 : 1,      // style
@@ -478,7 +483,7 @@
     const spare = w => { const g = G(w); if (!g) return 0; let n = 0; if (w.inv.hand.tubes) { for (const it of w.inv.all()) if (C.Inv.def(it).shell) n++; return n; } if (g.mag) for (const m of w.inv.mags(g.mag)) n += m.it.rounds; else for (const it of w.inv.all()) if (it.key === g.ammo) n += it.n; else if (g.speedloader && it.key === g.speedloader) n += it.rounds || 0; return n; };
     const low = b => { const g = G(b.w); return !!g && rounds(b.w) + spare(b.w) < (g.magSize || 6) * 0.8; };
     const wantsLoot = b => now > (b.lootT || 0) && (low(b) || b.greed > 0.5);
-    const useful = (b, it) => { const g = G(b.w), D = C.Inv.def(it), H = b.w.inv; if (g && (it.key === g.mag && it.rounds > (g.magSize || 10) * 0.3 || it.key === g.ammo && !g.mag)) return 9; if (D.gun && (b.dry || !g && b.role !== 'brute') && gunLoaded(it)) return 8; if (D.cat === 'Medical' && ![...H.all()].some(q => q.key === it.key)) return b.role === 'medic' ? 4 : 2.5; if (D.boom && [...H.all()].filter(q => C.Inv.def(q).boom).length < 3) return b.role === 'demo' ? 4 : 2; return 0; };
+    const useful = (b, it) => { const g = G(b.w), D = C.Inv.def(it), H = b.w.inv; if (b.w.half) return D.cat === 'Medical' && ![...H.all()].some(q => q.key === it.key) ? 2.5 : 0; if (g && (it.key === g.mag && it.rounds > (g.magSize || 10) * 0.3 || it.key === g.ammo && !g.mag)) return 9; if (D.gun && (b.dry || !g && b.role !== 'brute') && gunLoaded(it)) return 8; if (D.cat === 'Medical' && ![...H.all()].some(q => q.key === it.key)) return b.role === 'medic' ? 4 : 2.5; if (D.boom && [...H.all()].filter(q => C.Inv.def(q).boom).length < 3) return b.role === 'demo' ? 4 : 2; return 0; };
     const gunLoaded = it => it.tubes ? it.tubes.some(Boolean) : (it.mag ? it.mag.rounds : 0) + (it.rounds || 0) > 3;
     function prize(b, poor) {
       let best = null, bs = poor ? 0 : 2; const w = b.w;

@@ -1287,6 +1287,7 @@
 
   // ---------------------------------------------------------------- the player's look: base body + worn pieces
   // composited into one sheet whenever what you wear changes (one sprite to draw, stains map onto all of it)
+  const HALFIM = window.HALFART ? img(window.HALFART) : null, isHalf = w => !!(HALFIM && w && w.look && w.look.skin === 'half');          // (the half infected: a body and movements of their own, halfart.js)
   let plSheet = null, plFront = null, plBB = null, plVer = -1, plSheetN = 0, plWear = null;
   /** somebody's sprite sheet as they're dressed: {c: the sheet, bb: each frame's box, front: pixels of the first frame}, or false while pictures load */
   function composeLook(inv, look) {
@@ -1294,7 +1295,7 @@
     const pack = inv.wear.back && PACKI[inv.wear.back.key];
     const L = window.Looks ? window.Looks.fair(look) : null, uv = L && !window.Looks.plain(L) ? pixelsOf(SUV) : null, bodyIm = uv ? window.Looks.body(SURV, uv, REF.surv, S.w, S.h, L.skin) : SURV, faceIm = uv ? window.Looks.face(L, uv, S.w, S.h, REF.surv) : [];
     const face = inv.wear.face && window.Optics && window.Optics.overlay(inv.wear.face.key, pixelsOf(SUV), S.w, S.h, REF.surv), Z = uv && window.Looks.worn ? window.Looks.worn(L, uv, S.w, S.h, REF.surv, pixelsOf(SURV)) : {}, shut = !!inv.wear.head && !!window.Inv.def(inv.wear.head).covers;          // (hats go away under a helmet, glasses under a mask)
-    const order = [pack && pack.behind, bodyIm, ...faceIm, !shut && Z.ears, !shut && !face && Z.specs, piece('legs'), piece('torso'), Z.neck, Z.arms, pack && pack.front, face, piece('head') || Z.hat].filter(Boolean);
+    const order = L && L.skin === 'half' && HALFIM ? [HALFIM] : [pack && pack.behind, bodyIm, ...faceIm, !shut && Z.ears, !shut && !face && Z.specs, piece('legs'), piece('torso'), Z.neck, Z.arms, pack && pack.front, face, piece('head') || Z.hat].filter(Boolean);
     if (!order.every(im => im.getContext || im.complete && im.naturalWidth)) return false;
     const c = document.createElement('canvas'); c.width = SURV.naturalWidth; c.height = SURV.naturalHeight;
     const g = c.getContext('2d', {willReadFrequently: true}); for (const im of order) g.drawImage(im, 0, 0);
@@ -4250,7 +4251,7 @@
     shake(0.2); senses.hurt(0.8, a); pokeHud();
   }
   /** 0..0.8: how much the armour over that part takes. Arms are only half covered by a vest */
-  const pieceAt = part => pl.inv.wear[part === 'head' ? 'head' : part.startsWith('leg') ? 'legs' : 'torso'], soakOn = part => Math.min(0.8, armourOn(part) * 0.055) * (part.startsWith('arm') ? 0.5 : 1);
+  const pieceAt = part => pl.inv.wear[part === 'head' ? 'head' : part.startsWith('leg') ? 'legs' : 'torso'], soakOn = part => Math.min(0.8, (armourOn(part) + (pl.half ? 6 : 0)) * 0.055) * (part.startsWith('arm') ? 0.5 : 1);
   /** makeshift armour gives a bit with every blow: k is what the blow was worth */
   function dentArmour(part, k) { const p = pieceAt(part); if (!CF.isWorn(p) || pl.brain || NET.guess) return; if (CF.wear(p, k)) { pl.inv.ver++; Snd.play('clankbig', {vol: 0.6, rate: 0.9}); remark('broken'); } }
   const armourOn = part => { const p = pieceAt(part); return (p ? (window.Inv.def(p).armour || 0) * CF.soak(p) : 0) + (part === 'head' && pl.inv.wear.face ? window.Inv.def(pl.inv.wear.face).armour || 0 : 0); };
@@ -4790,6 +4791,7 @@
   }
   /** colour of your hands (from your current look's sprite), for the little hands drawn on the grip */
   function gunHandColor() {
+    if (isHalf(pl)) return [132, 112, 74];
     if (gun.handVer === plSheetN && gun.handCol) return gun.handCol;
     gun.handVer = plSheetN; gun.handCol = [143, 145, 154];
     try {
@@ -5716,7 +5718,7 @@
       } else if (pl.down && pPartsCanvas) {
         if (!prag.count) prag.spawn(pl.x, pl.y, 0, 0, pl.face, 0, pl.x - 1, pl.y, 0.15);          // (never a shadow or a name with nobody under it)
         // you, as a ragdoll: your own parts sheet, one cell per part and angle
-        const [bx, by] = mine ? [0, AT.ppY] : partsSlot(); if (by < 0) return;
+        const [bx, by] = isHalf(pl) ? partAt(103) : mine ? [0, AT.ppY] : partsSlot(); if (by < 0) return;
         const P = prag.parts(0, partBuf);
         if (prag.height(0) > 2) r.shadow(prag.x[3] - cxf - 9, prag.groundY(0) - cyf - 3, 18, 6, AT.shadow, AY, shA(prag.x[3], prag.groundY(0)));
         for (let o = 0; o < NPARTS; o++) {
@@ -6446,7 +6448,7 @@ AT.lookRows = Math.max(8, Math.min(16, Math.floor(((glr && glr.maxSize || 4096) 
       const L = window.PROPS ? window.PROPS.list.filter(p => !p.side).map(p => [p.k, p.n]) : []; if (!all) return {bad: 'Place what? Start typing and pick from the list.'}; const f = C.find(L, all); if (f.hit === undefined) return {bad: f.many ? 'Which one: ' + f.many.slice(0, 14).join(', ') + (f.many.length > 14 ? '…' : '') : 'Nothing called ' + all}; const D = BD.propDef(f.hit); plan = {key: D.k, up: false, a: 0, turned: true}; return D.n + ': R turns it, click puts it down, right click stops';
     }, {whole: true}); add('chest', 'Building', '', 'Puts a chest or a shelf next to you', [], () => { putChest(); });
     // others
-    const WHO = [['zombie', 'Out of sight, unless you say where'], ['armoured', 'A tiki in armour'], ['kan', 'The Kan Tiki: a giant'], ['scraptiki', 'The Scrap Tiki: the giant in steel plates, shields the others'], ['fungal', 'Fungal Tiki: spores, vomit, throws people'], ['half', 'Half Infected: a survivor who fights for the tikis now'], ['rusher', 'Rusher Tiki: very fast, hardly any health'], ['cursed', 'Cursed Tiki: gets you with its tongue'], ['ghost', 'Ghost Tiki: hardly to be seen'], ['mimic', 'Mimic Tiki: looks like something standing nearby, until you are close'], ['shaman', 'Shaman Tiki: gets the dead up again, throws cursed fire'], ['enemy', 'Enemy survivors'], ['player', 'A fake second player']];
+    const WHO = [['zombie', 'Out of sight, unless you say where'], ['armoured', 'A tiki in armour'], ['kan', 'The Kan Tiki: a giant'], ['scraptiki', 'The Scrap Tiki: the giant in steel plates, shields the others'], ['fungal', 'Fungal Tiki: spores, vomit, throws people'], ['half', 'Half Infected: thinks like a survivor, fights by hand for the tikis'], ['rusher', 'Rusher Tiki: very fast, hardly any health'], ['cursed', 'Cursed Tiki: gets you with its tongue'], ['ghost', 'Ghost Tiki: hardly to be seen'], ['mimic', 'Mimic Tiki: looks like something standing nearby, until you are close'], ['shaman', 'Shaman Tiki: gets the dead up again, throws cursed fire'], ['enemy', 'Enemy survivors'], ['player', 'A fake second player']];
     const WHERE = W => { const w = W[W.length - 2]; if (w === 'at') { const [x, y] = underMouse(); return [['mouse', 'Under the mouse'], [`${tileText(x)} ${tileText(y)}`, 'Where the mouse is now']]; } if (w === 'team') return TEAMS; return [['mouse', 'Where the mouse points'], ['at', 'At a place: at 12 8 (show coords tells you where that is)'], ['team', 'Whose side: team 0 is yours']]; };
     const TEAMS = [['0', 'You and other players'], ['1', 'Zombies'], ['2', 'Enemy survivors'], ['3', 'Against all of those']];
     const AMOUNT = W => W[2] ? [] : [['1', 'How many: any whole number'], ['5', ''], ['20', ''], ['100', '']];

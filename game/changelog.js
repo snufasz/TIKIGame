@@ -2,6 +2,13 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 45, date: '31 December 2026', list: [
+      'The Half Infected look like tikis now: a cracked carved mask, bark, leaves, a grass skirt, and one boot still on',
+      'They have their own movements: they limp, charge bent over, swing with their whole body and shove with their head',
+      'They fight only by hand, no guns and nothing thrown. Clubs, spears, axes, machetes. The bark takes some of your bullets',
+      'The depos stand in the cities now, each on a block of its own between the other buildings, with the gate on the street. Only very small places have one at the edge of town instead',
+      'Cities are laid out anew because of that: a server starts a new world, players keep what they carry'
+    ]},
     {v: 44, date: '31 December 2026', list: [
       'Far fewer spikes when you run through a city: doors, windows, lamps, traps and things on the ground are only looked at when they are near you, not all over the city for every single picture',
       'The game leaves about half as much rubbish in memory, so the short stops to clean it up come less often'
@@ -12,8 +19,7 @@
       'Rushers jump to where you are running, not to where you were. Change direction once he is in the air and he misses',
       'Rushers take turns: one jumps, the others circle round you until it is their turn',
       'Fungal tikis share their big attacks too: vomit, grabbing, pods and roots come one at a time, with room to breathe in between',
-      'Neither of them starts anything big while you are down or being held, or just after',
-      'You no longer turn invisible sometimes while god is on'
+      'Neither of them starts anything big while you are down or being held, or just after'
     ]},
     {v: 41, date: '27 December 2026', list: [
       'New: the Scrap Tiki, a Kan Tiki in steel plates. For now only with a command: spawn scraptiki 1',
