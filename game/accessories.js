@@ -125,6 +125,7 @@
   };
   NECK.growth = ['Grown over', {a: '#6b8a4a', b: '#48632f', c: '#93b564', w: '#8c4a26', d: '#5a2c1c', t: '#e4d9b8'}, (p, v) => { if (v === 'r') return; if (v === 'l') { p.rows(13, 20, ['caabbb.', 'aawwab.', 'cwddwb.', '.awwab.', '..aab..', '...b...']); return; } const f = ['...caab', '..cawwa', '.cawddw', '..aawwb', '...caab', '....ab.', '.....b.']; if (v === 'f') p.rows(14, 20, f); else p.rows(11, 20, f.map(r => [...r].reverse().join(''))); }, 'hidden'];
   ARMS.vines = ['Vines', {a: '#3c6b30', b: '#28491f', c: '#6da05a', t: '#e4d9b8'}, (p, v) => { if (v === 'r') return; const L = ['caa', 'ab.', '.ca', 'aab', 'b.c', 'caa', '.ab', 'aa.', 'ttt']; if (v === 'l') p.rows(15, 21, L); else p.rows(v === 'f' ? 21 : 8, 21, L); }, 'hidden'];
+  if (global.Acc2) global.Acc2({HATS, SPECS, EARS, NECK, ARMS, dome, ring, block, wide, side, F, L, red, blue, green, black, white, brown, straw, gold, pink, grey, purple});          // (accessories2.js: the ones Honor buys)
   const LISTS = {hat: HATS, specs: SPECS, ears: EARS, neck: NECK, arms: ARMS}, pics = new Map(), done = new Map(), INK = c => { const v = parseInt(c.slice(1), 16), f = q => Math.round((v >> q & 255) * 0.3 + 6).toString(16).padStart(2, '0'); return '#' + f(16) + f(8) + f(0); };
   function pic(kind, key, v) { const k = kind + key + v; let p = pics.get(k); if (!p) { p = new Pic(); LISTS[kind][key][2](p, v); pics.set(k, p); } return p; }
   const U32 = c => { const v = parseInt(c.slice(1), 16); return (255 << 24 | (v & 255) << 16 | v & 0xff00 | v >> 16 & 255) >>> 0; };

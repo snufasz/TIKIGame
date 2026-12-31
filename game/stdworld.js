@@ -1,0 +1,82 @@
+/*
+ * stdworld.js — Standard mode in the real world: gives standard.js (the director) its hands and eyes. Run by whoever runs the world (alone, or the server).
+ *   D = StdWorld.create(G)   G: the world (game.js: WORLD) and {squads, squadOf, bring, giant(kind, x, y), light(k), map(), wet(x, y), outdoors(x, y), roofed(x, y), near(x, y, r), changed(state), log(text), die(cause), masked(w), view: [w, h]}
+ *   D.want = {hard}  // the next map that's laid out is for Standard      D.lay()  // just laid out: where everybody starts      D.begin()      D.step(dt)      D.on  D.S
+ *   D.save() D.load(q)      D.calm() -> the ones who'd talk: [[person, what he wants for coming along], ...]      D.deal(...)
+ */
+(function (global) {
+  'use strict';
+  const T = 16, R = Math.random, pick = L => L[(R() * L.length) | 0], cl = (v, a, b) => v < a ? a : v > b ? b : v;
+  /** what somebody has on him on an ordinary day */
+  const DAY = {wear: ['hoodie', 'leather', 'lumber', 'tourist'], back: ['daypack', 'daypack', 'slingbag', 'drawbag', 'basket'], hand: ['bat', 'knife', 'hammer', 'pipe', 'crowbar', 'fryingpan', 'pan', 'cleaver', 'wrench'], eat: ['beans', 'soup', 'tuna', 'bread', 'chips', 'cookies', 'noodles', 'apple', 'banana', 'energybar'], drink: ['bottle', 'soda', 'juice'], odd: ['matches', 'tape', 'rope', 'cloth', 'scrap', 'nails', 'battery', 'pills', 'syringe', 'antiseptic', 'walkie']};
+  function kit(I) {
+    const inv = new I.Inventory(), put = (k, n = 1) => { const d = I.DEFS[k]; if (d) inv.add(I.make(k, Math.min(n, d.stack || 1))); }, w = pick(DAY.wear); for (const p of ['head', 'torso', 'legs']) if (I.DEFS[w + '_' + p] && (p !== 'head' || R() < 0.5)) inv.wear[p] = I.make(w + '_' + p);
+    inv.wear.back = I.make(pick(DAY.back)); const H = DAY.hand.filter(k => I.DEFS[k]); if (H.length) inv.hand = I.make(pick(H)); put('bandage', 2); put('flashlight'); for (let k = 0; k < 2; k++) put(pick(DAY.eat)); put(pick(DAY.drink)); put(pick(DAY.odd), 3); if (R() < 0.5) put(pick(DAY.odd), 2); inv.ver++; return inv;
+  }
+  // ---------------------------------------------------------------- what things are worth to somebody you trade with
+  const WORTH = {gun: 60, mag: 9, ammo: 0.5, blade: 14, torso: 26, head: 14, legs: 14, back: 12, face: 8, bomb: 14, food: 6, drink: 6, bandage: 5, medkit: 26, syringe: 9, morphine: 14, bloodbag: 16, defib: 60, aed: 40, antibiotics: 18, antifungal: 14, walkie: 18, comms: 45, nightvision: 40, heatvision: 60, flashlight: 7, battery: 4, scrap: 1.5, other: 3};
+  function worth(I, it, GN) {
+    if (!it) return 0; const k = it.key, d = I.DEFS[k] || {}, n = it.n || 1; let v = WORTH[k]; if (v === undefined) { const g = GN && GN[k]; v = g ? (g.kind === 'sniper' || g.kind === 'lmg' ? 95 : /pistol|revolver/.test(g.kind || '') ? 34 : WORTH.gun) : /_torso$/.test(k) ? WORTH.torso : /_head$/.test(k) ? WORTH.head : /_legs$/.test(k) ? WORTH.legs : d.wear === 'back' || /pack$|bag$|duffel|basket|expedition/.test(k) ? WORTH.back : d.wear === 'face' ? WORTH.face : d.mag || /mag$|drum$|clip$/.test(k) ? WORTH.mag : /^ammo|^shell/.test(k) ? WORTH.ammo * (/^shell(he|stun|smoke|cluster|shrap|high|flare)/.test(k) ? 14 : 1) : d.melee || d.dmg ? WORTH.blade : d.nade || /grenade|smoke|flashbang|dynamite|molotov|incendiary|sporebomb|impact/.test(k) ? WORTH.bomb : d.food ? WORTH.food : d.water ? WORTH.drink : WORTH.other; }
+    if (it.slots) for (const q of it.slots) if (q) v += worth(I, q, GN) / n; return v * n;
+  }
+  function create(G) {
+    const I = G.Inv, D = {want: null, on: false, S: null, quads: [], calmNow: []}; let seq = 20, stepT = 0, gasT = 0, sweepT = 0;
+    const alive = w => w && !(w.down && w.down.dead), people = () => G.folk.filter(w => !w.brain && !w.undead && !w.hid && alive(w) && (G.NET.role === 'server' ? w.nid && w !== G.ME : w === G.ME)), M = () => G.map(), PP = () => people().map(w => ({w, id: w.nid || w.id, x: w.x, y: w.y, hp: w.vit ? w.vit.hp : 100, hid: !!w.hid}));
+    D.people = people; const inCore = (x, y, m = 0) => { const c = M().core; return !!c && x > c.x * T - m && y > c.y * T - m && x < (c.x + c.w) * T + m && y < (c.y + c.h) * T + m; }; D.inCore = inCore;
+    /** may somebody turn up there without anybody seeing it? */
+    const unseen = (x, y, far) => { for (const w of people()) { const dx = Math.abs(w.x - x), dy = Math.abs(w.y - y); if (dx < G.view[0] / 2 + 34 && dy < G.view[1] / 2 + 34) { if (far || dx + dy < 190 || G.openTo(w.x, w.y, x, y)) return false; } } return true; };
+    function spot(x, y, r0, r1, o = {}) {
+      const S = D.S, m = M(); for (let k = 0; k < 90; k++) { const a = R() * 6.283, r = r0 + (r1 - r0) * Math.sqrt(R()), px = x + Math.cos(a) * r, py = y + Math.sin(a) * r * 0.9, tx = Math.floor(px / T), ty = Math.floor(py / T); if (tx < 3 || ty < 3 || tx >= m.mw - 3 || ty >= m.mh - 3 || G.solidAt(tx, ty) || G.solidAt(tx + 1, ty) || G.solidAt(tx, ty + 1) || G.wet(px, py)) continue; if (o.core ? !inCore(px, py) || k < 50 && !G.roofed(px, py) : k < 60 && !G.outdoors(px, py)) continue; if (!o.any && (inCore(px, py, 30) || S && S.burn(px, py) > 0)) continue; if (!unseen(px, py, !o.any && k < 45)) continue; return [tx * T + 8, ty * T + 8]; }
+      return null;
+    }
+    D.spot = spot;
+    // ------------------------------------------------------------ groups of people
+    function squad(o) {
+      let t = 0; for (let k = 0; k < 200; k++) { seq = seq >= 219 ? 20 : seq + 1; const q = G.squads.get(seq); if (!q || !q.men.length) { t = seq; break; } } if (!t || G.folk.filter(w => w.brain && alive(w)).length > 34) return null; const S = G.squadOf(t); S.clear(); S.own.fair = true; S.own.side = o.ally ? 'middle' : ''; S.own.peace = !!o.peace; S.level = o.hard || 0; S.way = o.way || 'mixed';
+      const L = S.spawn(o.n, null, [o.x, o.y], {x: o.x, y: o.y}); if (!L.length) return null; for (const b of L) { b.w.poor = o.loot === 'poor'; if (o.loot === 'rich') { for (const p of ['head', 'torso', 'legs']) { const k = pick(['swat', 'heavy', 'gunner', 'riot', 'soft']) + '_' + p; if (I.DEFS[k] && R() < 0.75) { const was = b.w.inv.wear[p], n = I.make(k); if (was && was.slots && n.slots) was.slots.forEach((q, i) => { if (q && i < n.slots.length) n.slots[i] = q; else if (q) b.w.inv.add(q); }); b.w.inv.wear[p] = n; } } b.w.inv.ver++; } }
+      if (o.post) S.post = o.post; else if (o.at) S.goto(o.at[0], o.at[1]); if (o.peace) for (const b of L) { b.w.price = Math.round((34 + R() * 44 + 20 * b.skill) / 5) * 5; b.w.name = 'Stranger'; }
+      const L0 = L.length, up = () => S.men.filter(b => alive(b.w)), h = {S, team: t, get x() { const L = up(); return L.length ? L.reduce((a, b) => a + b.w.x, 0) / L.length : o.x; }, get y() { const L = up(); return L.length ? L.reduce((a, b) => a + b.w.y, 0) / L.length : o.y; }, count: () => up().length, alive: () => S.own.boss || S.men.length ? up().length > 0 : false, hired: () => !!S.own.boss, /** half of them gone, or all of them in a bad way */ hurt: () => { const L = up(); return L.length < L0 * 0.55 || L.length > 0 && L.reduce((a, b) => a + b.w.vit.hp, 0) / L.length < 48; }, home(x, y) { S.way = 'mixed'; S.know.clear(); S.goto(x, y); }, gone() { for (const b of S.men) if (!alive(b.w)) b.w.left = performance.now(); const dead = S.men.filter(b => !alive(b.w)); for (const b of dead) S.gone(b.w); S.clear(); }}; D.quads.push(h); return h;
+    }
+    const W = {
+      get mw() { return M().mw * T; }, get mh() { return M().mh * T; }, get core() { const c = M().core || {x: M().mw / 2 - 20, y: M().mh / 2 - 16, w: 40, h: 32}; return [c.x * T, c.y * T, (c.x + c.w) * T, (c.y + c.h) * T]; }, get big() { return cl(M().mw * M().mh / 134400, 0.6, 2.2); }, rnd: R, players: PP, light: k => G.light(k), natural: n => G.natural(n), zeds: () => { let n = 0; const H = G.horde; for (let i = 0; i < H.count; i++) if (H.alive[i] && H.team[i] === 1) n++; return n; },
+      pack(x, y, n, k) { const H = G.horde; if (H.count > 460) return 0; if (!k) return G.bring(Math.min(n, 480 - H.count), 1, [x, y], false); G.giant(k, x, y); return 1; }, spot, squad, near: P => { let n = 0; for (const p of P) n = Math.max(n, G.near(p.x, p.y, 150)); return n; },
+      sweep, changed: q => G.changed(q), note: t => G.log && G.log(t),
+    };
+    /** who lies about for long, and the dead ones of a day of war: gone when nobody looks */
+    function sweep() {
+      const t = performance.now(), P = people(), far = w => P.every(p => Math.abs(p.x - w.x) > G.view[0] / 2 + 60 || Math.abs(p.y - w.y) > G.view[1] / 2 + 60);
+      for (const w of G.folk.slice()) { if (!w.brain && !w.left || alive(w) || w.undead) continue; if (!w.left) w.left = t; if (w.poor && !w.bare) { w.bare = true; const b = w.brain; if (R() < 0.7) { if (b) b.gone = true; w.inv.clear ? w.inv.clear() : strip(w.inv); w.inv.ver++; } } const age = (t - w.left) / 1000; if (!w.lugged && age > (w.poor ? 45 : 260) && far(w)) G.removePerson(w); }
+      D.quads = D.quads.filter(h => h.S.men.length); for (const h of D.quads) { const x = h.x, y = h.y; h.S.asleep = !P.some(p => Math.hypot(p.x - x, p.y - y) < 1150); }
+    }
+    function strip(inv) { inv.hand = null; inv.stow = null; for (let i = 0; i < inv.pockets.length; i++) inv.pockets[i] = null; if (inv.second) inv.second[0] = null; for (const p in inv.wear) { const it = inv.wear[p]; if (it && it.slots) for (let i = 0; i < it.slots.length; i++) it.slots[i] = null; } }
+    // ------------------------------------------------------------ the start: a house somewhere, not too near the middle, all of you together in it
+    D.lay = () => {
+      D.on = false; D.S = null; D.quads = []; if (!D.want || M().kind !== 'city') { D.want = null; return false; } const m = M(), c = m.core || {x: m.mw / 2, y: m.mh / 2, w: 0, h: 0}, cx = c.x + c.w / 2, cy = c.y + c.h / 2, L = [];
+      for (const p of m.places || []) if (/^(house|apartments|cabin|cottage|shed)$/.test(p.key) && p.w * p.h > 60) { const d = Math.hypot(p.x + p.w / 2 - cx, p.y + p.h / 2 - cy) / Math.hypot(m.mw, m.mh); const F = []; for (let y = p.y + 1; y < p.y + p.h; y++) for (let x = p.x + 1; x < p.x + p.w - 1; x++) if (m.inner && m.inner[y * m.mw + x] && !G.solidAt(x, y)) F.push([x, y]); if (F.length > 14) L.push([Math.abs(d - 0.33) + R() * 0.1, p, F]); }
+      L.sort((a, b) => a[0] - b[0]); const q = L[(R() * Math.min(8, L.length)) | 0]; if (q) { const F = q[2], a = F[(R() * F.length) | 0]; m.spawn = [a[0], a[1]]; m.home = q[1]; m.homeAt = F.sort((u, v) => Math.hypot(u[0] - a[0], u[1] - a[1]) - Math.hypot(v[0] - a[0], v[1] - a[1])).slice(0, 26); } if (G.NET.role === 'server') D.begin(); return true;          // (at once: everybody is told about it together with the new map)
+    };
+    /** where somebody comes in: at the start in the house, later near whoever is still alive */
+    D.entry = () => { const m = M(), P = people(), S = D.S; if (S && (S.day > 1 || S.t > 240) && P.length) { const p = pick(P), q = spot(p.x, p.y, 40, 260, {any: true}); return q || [p.x, p.y]; } const F = m.homeAt; if (F && F.length) { const f = pick(F); return [f[0] * T + 8, f[1] * T + 8]; } return null; };
+    D.begin = () => { const o = D.want || {}; D.want = null; D.S = new global.Standard(W, o); D.on = true; D.S.begin(); /* (the first of them ever takes a while: better now than in the middle of something) */ const c = M().spawn, h = squad({x: c[0] * T + 8, y: c[1] * T + 8, n: 3, way: 'mixed', loot: 'rich'}); if (h) { h.S.goto(c[0] * T + 200, c[1] * T); h.S.update(0.016); h.gone(); } return D.S; };
+    D.stop = () => { D.on = false; D.S = null; for (const h of D.quads) h.gone(); D.quads = []; G.changed(null); };
+    D.step = dt => {
+      if (!D.on) return; D.S.step(dt); if ((stepT -= dt) <= 0) { stepT = 0.5; for (const [w] of D.calm()) { let g = null, d0 = 74; for (const p of people()) { const d = Math.hypot(p.x - w.x, p.y - w.y); if (d < d0) { d0 = d; g = p; } } w.brain.guest = g; } const C = D.calm().concat(D.mates()).map(q => q[0].nid === undefined ? q[0].id : q[0].nid), s = C.join(); if (s !== D.calmS) { D.calmS = s; D.S.changed(); } }
+    };
+    // ------------------------------------------------------------ strangers who'd rather talk
+    D.calm = () => { const L = []; for (const h of D.quads) if (h.S.own.peace && !h.S.own.boss && !h.S.lead) for (const b of h.S.men) if (alive(b.w) && !b.w.down) L.push([b.w, b.w.price, h]); return L; };
+    /** ... and the ones who go with somebody (price 0) */
+    D.mates = () => { const L = []; for (const h of D.quads) if (h.S.own.boss) for (const b of h.S.men) if (alive(b.w)) L.push([b.w, 0, h]); return L; };
+    D.goods = w => [...w.inv.all()].filter(it => it !== w.inv.wear.head && it !== w.inv.wear.torso && it !== w.inv.wear.legs && it !== w.inv.wear.back && !(it.slots && it.slots.some(Boolean)));
+    D.worth = it => Math.max(1, Math.round(worth(I, it, G.GN)));
+    /** he gives `want` (ids), you give things worth `paid`: true if he agrees, and it's done as far as he's concerned. hire: he comes along too */
+    D.deal = (who, w, want, given, hire) => {
+      const q = D.calm().find(c => c[0] === w); if (!q || Math.hypot(who.x - w.x, who.y - w.y) > 90) return null; const L = D.goods(w), get = want.map(id => L.find(it => it.id === id)); if (get.some(it => !it)) return null; const cost = get.reduce((a, it) => a + D.worth(it) * 1.25, 0) + (hire ? w.price : 0), pay = given.reduce((a, it) => a + D.worth(it), 0); if (pay + 0.5 < cost || !get.length && !hire) return null;
+      for (const it of get) w.inv.lose(it); for (const it of given) w.inv.add(it); w.inv.ver++; if (hire) { const O = q[2].S.own; O.boss = who; O.peace = false; for (const b of q[2].S.men) { b.w.calm = false; b.w.side = 'hired'; } O.side = 'hired'; q[2].S.way = 'mixed'; } return get;
+    };
+    // ------------------------------------------------------------ kept with the world
+    D.save = () => D.on ? {day: D.S.day, t: D.S.t, time: D.S.time, warDay: D.S.warDay, war: D.S.war, stage: D.S.stage, left: D.S.left, wave: D.S.wave, hard: D.S.hard, guard: D.S.guard.left, home: M().spawn} : null;
+    D.load = q => { if (!q || M().kind !== 'city') return false; const S = D.S = new global.Standard(W, {hard: q.hard, warDay: q.warDay}); for (const k of ['day', 't', 'time', 'war', 'stage', 'left', 'wave']) S[k] = q[k]; S.guard.left = q.guard; if (S.stage === 'rest') S.stage2 = () => { S.stage = 'ready'; S.left = 150; S.changed(); }; if (q.home) M().spawn = q.home; S.light = global.Standard.lightAt(S.t); D.on = true; G.light(S.light); S.changed(); return true; };
+    return D;
+  }
+  global.StdWorld = {create, kit, worth, DAY};
+})(typeof window !== 'undefined' ? window : globalThis);

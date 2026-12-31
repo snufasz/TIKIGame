@@ -122,7 +122,7 @@
     const AC = global.Attach, onGun = it => (it.att ? AC.SLOTS.filter(s => it.att[s]).map(s => it.att[s]) : []);      // what's fitted to a gun
     const CF = global.Craft, worn = it => CF && CF.isWorn(it), condBar = it => { if (!worn(it) || it.c > 0.985) return ''; const w = CF.word(it); return `<i class="iv-cond"><u style="width:${Math.max(4, Math.round(it.c * 100))}%;background:${w[2]}"></u></i>`; };
     const badge = it => condBar(it) + badge0(it), badge0 = it => {
-      if (it.key === 'walkie') return it.lit === false ? '<span class="iv-cnt">OFF</span>' : '';
+      if (it.key === 'walkie' || it.key === 'comms') return it.lit === false ? '<span class="iv-cnt">OFF</span>' : '';
       if (it.att) return `<span class="iv-cnt">+${onGun(it).length}</span>`;
       if (it.rounds !== undefined || D(it).gun) return '';         // how much ammo is in it: only a mag check tells you
       return (it.n > 1 || it.left !== undefined) ? `<span class="iv-cnt">${it.left !== undefined ? it.left + '/' + D(it).uses : it.n}</span>` : '';
@@ -477,7 +477,7 @@
         if (it.key === 'bottle') acts.push(['POUR OVER YOURSELF', p.k === 'hand' ? 'RMB' : '', () => { if (!api.wash(p)) snd('uideny'); }]);
         if (p.k === 'wear') acts.push(['TAKE OFF', 'DRAG', () => quick(ps)]);
         else if (d.slot) acts.push(['WEAR', 'DRAG', () => { const r = I.move(p, {k: 'wear', s: d.slot}); if (r) snd('uideny'); else snd('wear', it); }]);
-        if (it.key === 'walkie') acts.push([it.lit === false ? 'SWITCH ON' : 'SWITCH OFF', p.k === 'hand' ? 'LMB' : '', () => api.radio(it)]);
+        if (it.key === 'walkie' || it.key === 'comms') acts.push([it.lit === false ? 'SWITCH ON' : 'SWITCH OFF', p.k === 'hand' ? 'LMB' : '', () => api.radio(it)]);
         const to = q => () => { const r = I.move(p, q); if (r) snd('uideny'); else snd('uiplace', it); };
         if (p.k === 'hand') acts.push(['PUT AWAY', '', () => quick(ps)]); else if (p.k !== 'wear' || !it.slots || Inv.isEmpty(it)) acts.push(['MAIN HAND', '', to({k: 'hand'})]); if (p.c !== 'second' && !d.slot) acts.push(['SECOND SLOT', '', to({k: 'c', c: 'second', i: 0})]);          // (the main hand always first)
         if (worn(it) && it.c < (it.cx || 1) - 0.01 && api.mend && I.count('repairkit') > 0) acts.push(['MEND', 'REPAIR KIT', () => { if (!api.mend(it)) snd('uideny'); }]); if (CF && api.apart && CF.parts(it)) acts.push(['TAKE APART', '', () => { if (!api.apart(it)) snd('uideny'); }]);
@@ -627,13 +627,13 @@
       st.vitSig = vs.join();
       const t = api.target(), gunIn = h && D(h).gun, GD = gunIn && window.Guns ? AC.of(h) : null, rail = GD && (GD.laser ? 'LASER' : GD.lamp ? 'LIGHT' : '');
       const gmode = GD ? GD.modes[Math.min(GD.modes.length - 1, h.mode || 0)] : '';
-      const lug = !!(api.lugging && api.lugging()), eye = api.eyewear && api.eyewear(), hs = (lug ? 'L' : '') + (eye ? 'v' + eye : '') + (t ? 'e' : '') + (h ? 't' : '') + (h && D(h).use ? 'q' : '') + (h && h.key === 'walkie' ? 'w' : '') + (h && D(h).melee ? 'm' : '') + (h && D(h).build ? 'c' + (api.planning && api.planning() ? 1 : 0) : '') + (h && D(h).kit ? 'k' : '') + (h && D(h).boom ? 'b' + D(h).boom : '') + (gunIn ? 'g' + gmode + (GD && GD.feed) + (h.needPump ? 'p' : '') + rail + (h.tubes ? h.at + (h.tubes[h.at] ? h.tubes[h.at].key : '') : '') : '');
+      const lug = !!(api.lugging && api.lugging()), eye = api.eyewear && api.eyewear(), hs = (lug ? 'L' : '') + (eye ? 'v' + eye : '') + (t ? 'e' : '') + (h ? 't' : '') + (h && D(h).use ? 'q' : '') + (h && (h.key === 'walkie' || h.key === 'comms') ? 'w' : '') + (h && D(h).melee ? 'm' : '') + (h && D(h).build ? 'c' + (api.planning && api.planning() ? 1 : 0) : '') + (h && D(h).kit ? 'k' : '') + (h && D(h).boom ? 'b' + D(h).boom : '') + (gunIn ? 'g' + gmode + (GD && GD.feed) + (h.needPump ? 'p' : '') + rail + (h.tubes ? h.at + (h.tubes[h.at] ? h.tubes[h.at].key : '') : '') : '');
       if (KN.ver !== st.keyVer) { st.keyVer = KN.ver; st.hintSig = st.promptSig = st.sig = ''; hud.shove.querySelector('.iv-key > span').textContent = KN.text('Q'); hud.parry.querySelector('.iv-key > span').textContent = KN.text('RMB'); hud.two.querySelector('.iv-key').textContent = KN.text('Z'); }
       if (hs !== st.hintSig) {
         st.hintSig = hs;
         hud.hints.innerHTML = KN.html(lug ? `<span><span class="iv-key">TAB</span>MENU</span><span><span class="iv-key">T</span>PUT DOWN</span><span><span class="iv-key">HOLD T</span>THROW</span>` : `<span><span class="iv-key">TAB</span>MENU</span>` + `<span><span class="iv-key">Q</span>SHOVE</span>` + (t ? `<span><span class="iv-key">E</span>PICK UP</span>` : '') + (eye ? `<span><span class="iv-key">X</span>${eye}</span>` : '') +
           (h && D(h).use ? `<span><span class="iv-key">HOLD LMB</span>${UP(useVerb(h))}</span>` : '') +
-          (h && h.key === 'walkie' ? `<span><span class="iv-key">LMB</span>ON / OFF</span>` : '') +
+          (h && (h.key === 'walkie' || h.key === 'comms') ? `<span><span class="iv-key">LMB</span>ON / OFF</span>` : '') +
           (h && h.key === 'bottle' ? `<span><span class="iv-key">RMB</span>POUR OVER YOURSELF</span>` : '') +
           (h && D(h).boom ? `<span><span class="iv-key">HOLD LMB</span>${D(h).boom === 'dynamite' ? 'LIGHT, LET GO TO THROW' : 'AIM, LET GO TO THROW'}</span><span><span class="iv-key">RMB</span>${D(h).boom === 'dynamite' ? 'PUT IT OUT' : 'PIN BACK IN'}</span>` : '') +
           (h && D(h).melee ? `<span><span class="iv-key">LMB</span>SWING</span><span><span class="iv-key">HOLD LMB</span>HEAVY</span><span><span class="iv-key">RMB</span>PARRY</span><span><span class="iv-key">HOLD RMB</span>BLOCK</span>` : '') +

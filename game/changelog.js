@@ -2,6 +2,23 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 50, date: '31 December 2026', list: [
+      'Game modes. On a server everybody now sees the same screen first: what do we play? Everybody votes, then on the city, its size and how hard it is. Every mode, city, size and difficulty has its own moving cover. You can talk while you choose, and you see who everybody is and their Honor.',
+      'Standard, the first mode. You all start in one house with a few everyday things. A day is 12 minutes, and it is Day 1.',
+      'Gas closes in on the big building in the middle, a bit more every day, through walls and all. It hurts to stand in it, a gas mask helps a lot. The map shows where it is, and with a red line where it will be in the evening.',
+      'The game decides by itself when zombies come for you, how many and which ones: by the day, by how hard you set it and by how you are doing. There are quiet stretches in between to build, craft and eat.',
+      'Strays walk about the city. Some shoot, some fight each other, and some would rather talk: press E on a Stranger to trade with him, or pay his price and he comes along with you.',
+      'The building in the middle is full of well armed people. Now and then they send a group out, and they come looking for you if you sit still too long.',
+      'Total War. On day 3 or 4 the whole city is at war for a day. At first you only hear it.',
+      'On day 6 the gas goes all the way to the middle. Take the building, rest, get ready, and then they come and do not stop. Take it earlier if you dare.',
+      'Dead in Standard is dead, unless somebody saves you with a defibrillator in time. After a minute you may come back as a zombie, on their side, and your voice goes deep. When nobody living is left, the run is over and you choose again.',
+      'New game has the same covers when you play alone. Sandbox is one of them and has all the settings it had.',
+      'The weather can change by itself now, as it would in that kind of city: rain passes, fog lifts, snow in the cold ones. In Standard it always does.',
+      'Headset radio: put it on and you talk and hear like with a walkie talkie, with your hands free. J turns it on and off. Craft it at the bench or find it.',
+      'Spend Honor on looks: over a hundred new things to wear, 37 new eyes, 18 new letters for what you say and 18 new typing sounds. All on the Character page, everything old stays free.',
+      'Enemies in groups take turns looking for a way now, and cities with a lot of furniture run faster because of it.',
+      'For whoever runs a server: Played, in its window: players vote, or a sandbox. The commands are mode vote, mode standard and mode sandbox. A sandbox world from before is kept, mode sandbox brings it back.'
+    ]},
     {v: 49, date: '31 December 2026', list: [
       'The end screen is a scene now: the big mask comes out of the dark and laughs, the name of it falls in letter by letter, a volcano, a burning town, graves coming up with your ghosts over them, and tikis who run in and dance to the music',
       'Grades, kills and Honor come in one after the other, to the beat. A click shows everything at once',

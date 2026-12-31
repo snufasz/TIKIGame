@@ -153,7 +153,7 @@
   /** what else there is to eat and drink, by where you'd find it. Laid out afterwards, so that a town's number still gives the same town */
   const FRESH = {
     food: 'bread,soup 2,peaches 2,tuna 2,noodles 2,peanutbutter,cookies,apple 2,banana 2,chips,chocolate,pineapple,pizza,juice 2,coffee', drink: 'beer 2,beer,juice 2,energydrink 2,coffee,chips', personal: 'chocolate,chips,donut,apple,jerky,energydrink,cookies,coffee', small: 'coffee,donut 2,pizza,beer,chocolate',
-    army: 'walkie,ration,ration 2,jerky 2,energydrink', ammo: 'walkie,ration,donut 2,coffee', goods: 'soup 2,peaches 2,tuna 3,ration', papers: 'coffee,donut', garden: 'apple 3', tiki: 'pineapple,banana 3', any: 'jerky,noodles', fancy: 'chocolate 2,beer', junk: 'chips'
+    army: 'walkie,comms,ration,ration 2,jerky 2,energydrink', ammo: 'walkie,comms,ration,donut 2,coffee', goods: 'soup 2,peaches 2,tuna 3,ration', papers: 'coffee,donut', garden: 'apple 3', tiki: 'pineapple,banana 3', any: 'jerky,noodles', fancy: 'chocolate 2,beer', junk: 'chips'
   }; for (const k of Object.keys(FRESH)) FRESH[k] = FRESH[k].split(',');
   /** what things are made of (stuff.js), by where you'd find it */
   const MATS = {

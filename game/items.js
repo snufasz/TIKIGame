@@ -14,6 +14,7 @@
   const DEFS = {
     flashlight: {name: 'Flashlight', cat: 'Tool', w: 0.4, cell: true, desc: 'A beam ahead of you. Needs a battery: drag one onto it. Click with it in hand to switch it.', stats: [['Beam', '40 m']]},
     battery: {name: 'Battery', cat: 'Tool', w: 0.1, battery: true, desc: 'A D cell. Drag it onto a flashlight, goggles or a defib to put it in; the old one comes out.', stats: [['Fits', 'Lamps, goggles, defibs'], ['Lasts', 'About 6 min of light']]},
+    comms: {name: 'Headset radio', cat: 'Tool', w: 0.3, desc: 'A small radio on your vest with a microphone at your mouth. You talk to everybody who has a radio with both hands free, whatever you are holding. It passes on your voice and nothing of the noise round you.', stats: [['Talk', 'Always'], ['Listen', 'Always'], ['Range', 'Any']]},
     walkie: {name: 'Walkie talkie', cat: 'Tool', w: 0.35, desc: 'Hold it and every other one hears you and whatever is loud around you, however far off. Yours listens from inside your bags. A click with it in your hand switches it on or off.', stats: [['Talk', 'Held'], ['Listen', 'Bags'], ['Range', 'Any']]},
     torch: {name: 'Tiki torch', cat: 'Tool', w: 1.2, desc: 'Bamboo pole, oil basket, open flame. The tikis do not like it.', stats: [['Burn', '6 min']]},
     coconut: {name: 'Coconut', cat: 'Food', w: 0.6, stack: 5, use: 'drink', fx: ['#f2ece0', '#d9e6e8'], eff: {water: 15, food: 5}, desc: 'Hard shell, sweet water inside. Crack it on a rock, or on a zombie.'},
