@@ -220,8 +220,9 @@
     update(dt) {
       const C = this.C, H = C.horde; this.time += dt; this._holding(dt); if (!this.list.length) return; const guest = !!C.guest && C.guest();
       this._push();
-      for (const p of this.list.slice()) {
-        if (p.dead) continue; if (p.map && this._asleep(p, dt)) continue; if (p.joltT < 1) p.joltT += dt; if (p.cd > 0) p.cd -= dt; if (p.wait > 0) { p.wait -= dt; continue; }
+      if ((this._upT = (this._upT || 0) - dt) <= 0 || this._upN !== this.list.length || this._upV !== this.ver || this._upL !== this.list[this.list.length - 1]) { this._upT = 0.25; this._upN = this.list.length; this._upV = this.ver; this._upL = this.list[this.list.length - 1]; this._up = this.list.filter(p => !p.map || !this._asleep(p)); }     // (those that came with the map sleep while nobody's about)
+      for (const p of this._up) {
+        if (p.dead) continue; if (p.joltT < 1) p.joltT += dt; if (p.cd > 0) p.cd -= dt; if (p.wait > 0) { p.wait -= dt; continue; }
         if (guest) { /* (somebody else's world: what burns is told) */ } else if (p.D.burns || p.k === 'slick' || p.D.fuel || p.D.g === 'storage' && p.D.mat === WOOD) { if ((p.fireT = (p.fireT || R()) - dt) <= 0) { p.fireT = 0.25; if (C.burning(p.x, p.y - 3)) { if (p.k === 'slick' || p.D.fuel) { this._ignite(p); continue; } this.hurt(p, 9, {quiet: true}); if (p.dead) continue; C.fx('flame', p.x + rnd(-6, 6), p.y - 2, {z: rnd(2, 14)}); } } }
         if (p.lamp && (p.flT = (p.flT || 0) - dt) <= 0) { p.flT = 0.06; C.fx('flame', p.x, p.y - 1, {z: 24}); if (R() < 0.1) C.fx('ember', p.x, p.y, {z: 28}); }
         if (!p.D.trap) continue;
@@ -234,7 +235,7 @@
     /** it goes off, under v (or whatever stands there) */
     trip(p, v) { p.veil = ''; this._trip[p.k].call(this, p, v); }
     /** a trap that came with the map: nobody within half a screen or so of it, and it doesn't so much as look. (Nor do the dead set them all off while nobody's there) */
-    _asleep(p, dt) { if ((p.napT = (p.napT === undefined ? R() * 0.5 : p.napT) - dt) <= 0) { p.napT = 0.5; let near = false; for (const w of this.C.folk) if (Math.abs(w.x - p.x) < 440 && Math.abs(w.y - p.y) < 320) { near = true; break; } p.nap = !near; } return p.nap; }
+    _asleep(p) { const F = this.C.folk; for (let k = 0; k < F.length; k++) if (Math.abs(F[k].x - p.x) < 480 && Math.abs(F[k].y - p.y) < 360) return false; return true; }
     /** the first one in front of it, nearer than its reach */
     _front(p, wide = 6) {
       const C = this.C, c = Math.cos(p.dir), s = Math.sin(p.dir), L = p.D.look, ax = p.x + c * 12, ay = p.y + s * 8, bx = p.x + c * L, by = p.y + s * L; let hit = null;

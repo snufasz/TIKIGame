@@ -379,7 +379,7 @@
     /** a door close by that's being beaten on: against it, from inside. One to a door. True while at it */
     function brace(b, dt, D, foe) {
       const w = b.w; if (foe && dist(w, foe) < 150 || w.vit.hp < 25) return b.holdD = null, false; let d = b.holdD; if (d && (!d.shut || d.gone || now - (hitAt.get(d) || -9) > 3.5)) d = b.holdD = null;
-      if (!d) { let bd = 96; for (const q of C.doors.doors) if (q.shut && !q.planks && now - (hitAt.get(q) || -9) < 1.5) { const e = Math.hypot(q.cx - w.x, q.cy - w.y); if (e < bd && !C.outdoors(w.x, w.y) && !men.some(m => m !== b && m.holdD === q && !out(m.w)) && (e < 30 || C.open(w.x, w.y, q.cx - q.px * 12 * -C.doors.side(q, w.x, w.y), q.cy - q.py * 12 * -C.doors.side(q, w.x, w.y)))) { bd = e; d = q; } } if (!d) return false; b.holdD = d; b.holdS = C.doors.side(d, w.x, w.y) || 1; }
+      if (!d) { let bd = 96; for (const q of C.doors.around(w.x - 96, w.y - 96, w.x + 96, w.y + 96)) if (q.shut && !q.planks && now - (hitAt.get(q) || -9) < 1.5) { const e = Math.hypot(q.cx - w.x, q.cy - w.y); if (e < bd && !C.outdoors(w.x, w.y) && !men.some(m => m !== b && m.holdD === q && !out(m.w)) && (e < 30 || C.open(w.x, w.y, q.cx - q.px * 12 * -C.doors.side(q, w.x, w.y), q.cy - q.py * 12 * -C.doors.side(q, w.x, w.y)))) { bd = e; d = q; } } if (!d) return false; b.holdD = d; b.holdS = C.doors.side(d, w.x, w.y) || 1; }
       const s = b.holdS, off = ((w.x - d.cx) * d.px + (w.y - d.cy) * d.py) * s, along = Math.abs((w.x - d.cx) * d.py - (w.y - d.cy) * d.px); C.trigger(false); face(b, d.cx - d.px * s * 20, d.cy - d.py * s * 20);
       if (off < 0) { b.holdD = null; return false; } if (off > 26 || along > 14) { setGoal(b, d.cx + d.px * s * 18, d.cy + d.py * s * 18, {near: 6, run: true}); if (b.path) { walk(b, dt, D); return true; } }
       stop(b); const ex = d.cx + d.px * s * 8 - w.x, ey = d.cy + d.py * s * 8 - w.y, e = Math.hypot(ex, ey) || 1; if (!C.braced(w, d)) { D.x = ex / e; D.y = ey / e; } else if (!d.locked && !d.broken && now > (b.lockT || 0) && C.doors.isInside(d, w.x, w.y)) { b.lockT = now + 0.7; C.lockDoor(d); } else if (rounds(w) < (G(w) ? (G(w).magSize || 6) * 0.6 : 0)) reload(b); return true;
@@ -387,7 +387,7 @@
     /** a door standing open next to where they're about to sit still: shut it, lock it. Not in a friend's face. True while at it */
     function shutIn(b, dt, D, far = 80) {
       const w = b.w; if (C.outdoors(w.x, w.y)) return b.shutD = null, false; let d = b.shutD; if (d && (d.gone || d.shut && (d.locked || d.broken || !C.doors.isInside(d, w.x, w.y)))) d = b.shutD = null;
-      if (!d && now > (b.shutT || 0)) { b.shutT = now + 1; let bd = far; for (const q of C.doors.doors) { if (q.planks || q.shut && (q.locked || q.broken || !C.doors.isInside(q, w.x, w.y)) || q.swornT > now) continue; const e = Math.hypot(q.cx - w.x, q.cy - w.y); if (e < bd && C.open(w.x, w.y, q.cx + q.px * 10 * C.doors.side(q, w.x, w.y), q.cy + q.py * 10 * C.doors.side(q, w.x, w.y)) && !men.some(m => m !== b && !out(m.w) && (m.shutD === q || C.outdoors(m.w.x, m.w.y) && Math.hypot(m.w.x - q.cx, m.w.y - q.cy) < 110))) { bd = e; d = q; } } b.shutD = d; b.shutS = d ? C.doors.side(d, w.x, w.y) || 1 : 1; b.shutE = now + 5; }
+      if (!d && now > (b.shutT || 0)) { b.shutT = now + 1; let bd = far; for (const q of C.doors.around(w.x - far, w.y - far, w.x + far, w.y + far)) { if (q.planks || q.shut && (q.locked || q.broken || !C.doors.isInside(q, w.x, w.y)) || q.swornT > now) continue; const e = Math.hypot(q.cx - w.x, q.cy - w.y); if (e < bd && C.open(w.x, w.y, q.cx + q.px * 10 * C.doors.side(q, w.x, w.y), q.cy + q.py * 10 * C.doors.side(q, w.x, w.y)) && !men.some(m => m !== b && !out(m.w) && (m.shutD === q || C.outdoors(m.w.x, m.w.y) && Math.hypot(m.w.x - q.cx, m.w.y - q.cy) < 110))) { bd = e; d = q; } } b.shutD = d; b.shutS = d ? C.doors.side(d, w.x, w.y) || 1 : 1; b.shutE = now + 5; }
       if (!d) return false; if (now > b.shutE) { d.swornT = now + 12; b.shutD = null; return false; }
       const s = b.shutS, x = d.cx + d.px * s * 17, y = d.cy + d.py * s * 17, e = Math.hypot(x - w.x, y - w.y); C.trigger(false); if (e > 9) { setGoal(b, x, y, {near: 7, run: true}); if (!b.path) { d.swornT = now + 12; b.shutD = null; return false; } walk(b, dt, D); return true; }
       stop(b); face(b, d.cx, d.cy); if (now > (b.lockT || 0)) { b.lockT = now + 0.6; if (!d.shut) C.shutDoor(d); else C.lockDoor(d); } return true;
@@ -397,7 +397,7 @@
     const exposed = w => seen(tileOf(w.x), tileOf(w.y));
     /** the ways out of where you are, apart from the side most of us are on */
     function exits(K) {
-      const L = []; if (C.outdoors(K.x, K.y)) return L; for (const d of C.doors.doors.concat(C.doors.windows.filter(q => !q.glass))) { const x = d.cx === undefined ? mid(d.tx) : d.cx, y = d.cy === undefined ? mid(d.ty) : d.cy; if (Math.hypot(x - K.x, y - K.y) > 190) continue; const near = men.filter(b => !out(b.w) && b.duty !== 'watch' && Math.hypot(b.w.x - x, b.w.y - y) < 90).length; L.push([near * 60 + Math.hypot(x - K.x, y - K.y), {x, y, d}]); } return L.sort((a, b) => a[0] - b[0]).slice(0, 3).map(q => q[1]).filter(q => exitSpot(q));
+      const L = []; if (C.outdoors(K.x, K.y)) return L; for (const d of C.doors.around(K.x - 190, K.y - 190, K.x + 190, K.y + 190).concat(C.doors.panes(K.x - 190, K.y - 190, K.x + 190, K.y + 190).filter(q => !q.glass))) { const x = d.cx === undefined ? mid(d.tx) : d.cx, y = d.cy === undefined ? mid(d.ty) : d.cy; if (Math.hypot(x - K.x, y - K.y) > 190) continue; const near = men.filter(b => !out(b.w) && b.duty !== 'watch' && Math.hypot(b.w.x - x, b.w.y - y) < 90).length; L.push([near * 60 + Math.hypot(x - K.x, y - K.y), {x, y, d}]); } return L.sort((a, b) => a[0] - b[0]).slice(0, 3).map(q => q[1]).filter(q => exitSpot(q));
     }
     function exitSpot(q) {
       if (q.spot && now < q.spotT) return q.spot; q.spot = null; q.spotT = now + 4; let bs = -1e9;
@@ -1036,7 +1036,7 @@ function ahead(b, K) {
         if (now - K.t < 0.6) return true; K.x = x + rnd(-8, 8); K.y = y + rnd(-6, 6); K.vx = K.vy = 0; K.t = Math.max(K.t, now - 1.2); K.ft = now + 4; ev.voice = now; return true;       // (seeing him is still better)
       },
       update(dt) {
-        now += dt; if (!men.length) return; budget = 4; spent = 0; for (const d of C.doors.doors) { const n = d.hitN || 0; if (n !== (hits.get(d) || 0)) { hits.set(d, n); if (d.shut) hitAt.set(d, now); } } if ((sosT -= dt) <= 0) { sosT = 0.2; fear(); trouble(); } if ((planT -= dt) <= 0) { planT = 0.35; plan(); }
+        now += dt; if (!men.length) return; budget = 4; spent = 0; for (const d of C.doors.live) { const n = d.hitN || 0; if (n !== (hits.get(d) || 0)) { hits.set(d, n); if (d.shut) hitAt.set(d, now); } } if ((sosT -= dt) <= 0) { sosT = 0.2; fear(); trouble(); } if ((planT -= dt) <= 0) { planT = 0.35; plan(); }
         for (const b of men.slice()) if (C.folk.includes(b.w)) C.as(b.w, () => { act(b, dt); if (!b.w.down) { legs(b, dt, b.w.drive); if (b.hopA === undefined) mind(b, b.w.drive); } });
       },
     };

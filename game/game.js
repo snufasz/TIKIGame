@@ -529,7 +529,7 @@
     return own;
   }
   /** is this one lit at all? (worked out the first time somebody wants to know) */
-  function lampLit(e) { if (e.out) return false; if (!e.glows) { e.glows = []; for (const L of light.lights.values()) if (L.static && Math.hypot(L.x - e.x, L.y - e.y) < 16) e.glows.push(L); if (e.glows.some(L => L.flicker > 0.2)) e.sick = true; } return e.glows.some(L => L.on && !L.dead); }
+  function lampLit(e) { if (e.out) return false; if (!e.glows) { e.glows = []; for (const L of light.lampsIn(e.x - 1, e.y - 1, e.x + 1, e.y + 1)) if (Math.hypot(L.x - e.x, L.y - e.y) < 16) e.glows.push(L); if (e.glows.some(L => L.flicker > 0.2)) e.sick = true; } return e.glows.some(L => L.on && !L.dead); }
   /** k: its place in MAP.decor. quiet: it was broken before you came */
   function lampDown(k, quiet) {
     const e = MAP.decor && MAP.decor[k]; if (!e || e.out || !isLampy(e) || !e.p) return false; const was = lampLit(e); e.out = true; lampOut.add(k); for (const L of lightsOf(e)) { L.dead = true; L.on = false; } if (quiet) return true; const [x, y] = lampAtOf(e), fy = e.y + 3; if (was && talk && NET.role !== 'client') talk.saw('lampout', e.x, fy);
@@ -754,7 +754,7 @@
     const q = tx < 0 || ty < 0 || tx >= MW || ty >= MH ? null : doors.at(tx, ty); if (!q) return null; if (q.glass !== undefined) return STAND_WIN; return q.across ? q.shut || Math.abs(q.a) < 0.45 ? STAND_SHUT : STAND_OPEN : q.shut || Math.abs(q.a) < 0.3 ? STAND_SIDE : null;      // (a shut one in an up-down wall is lit like the top of that wall)
   }, panels: (x, y, R, seg) => {
     const P = [0, 0, 0, 0];
-    for (const d of doors.doors) {
+    for (const d of doors.around(x - R - 16, y - R - 16, x + R + 16, y + R + 16)) {
       if (Math.abs(d.cx - x) > R + 16 || Math.abs(d.cy - y) > R + 16) continue;
       if (d.shut) { const B = doors.box(d); if (d.across) seg(B[0], d.cy, B[2], d.cy); else seg(d.cx, B[1], d.cx, B[3]); } else {
         // nearly shut, it still fills its frame: no slivers of light past the hinge or the edge
@@ -997,7 +997,7 @@
   function earsOut() {
     const x = pl.x, y = pl.y, tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), out = {open: 1, side: 0, under: 1, at: [x, y]}; if (!roofIn || !roofIn[ty * MW + tx]) return out; let best = 0, side = 0;
     const hear = (cx, cy, k) => { const d = Math.hypot(cx - x, cy - y) / TILE; if (d > 13) return; const v = k * Math.exp(-d * 0.24); if (v > best) { best = v; side = clampN((cx - x) / 90, -1, 1); } }, border = (X, Y) => { for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const a = X + i, b = Y + j; if (a >= 0 && b >= 0 && a < MW && b < MH && !roofIn[b * MW + a] && !at(a, b)) return true; } return false; };
-    for (const d of doors.doors) if (Math.abs(d.tx - tx) < 13 && Math.abs(d.ty - ty) < 13 && border(d.tx, d.ty)) hear(d.tx * TILE + 8, d.ty * TILE + 8, d.broken || !d.shut ? 0.85 : 0.3); for (const w of doors.windows) if (Math.abs(w.tx - tx) < 13 && Math.abs(w.ty - ty) < 13 && border(w.tx, w.ty)) hear(w.tx * TILE + 8, w.ty * TILE + 8, w.glass ? 0.34 : 0.8);
+    for (const d of doors.around(x - 220, y - 220, x + 220, y + 220)) if (Math.abs(d.tx - tx) < 13 && Math.abs(d.ty - ty) < 13 && border(d.tx, d.ty)) hear(d.tx * TILE + 8, d.ty * TILE + 8, d.broken || !d.shut ? 0.85 : 0.3); for (const w of doors.panes(x - 220, y - 220, x + 220, y + 220)) if (Math.abs(w.tx - tx) < 13 && Math.abs(w.ty - ty) < 13 && border(w.tx, w.ty)) hear(w.tx * TILE + 8, w.ty * TILE + 8, w.glass ? 0.34 : 0.8);
     if (roofD[ty * MW + tx] < 13) for (let j = -8; j <= 8; j++) for (let i = -8; i <= 8; i++) { const a = tx + i, b = ty + j; if (a > 0 && b > 0 && a < MW - 1 && b < MH - 1 && roofIn[b * MW + a] && !at(a, b) && !doors.at(a, b) && border(a, b)) hear(a * TILE + 8, b * TILE + 8, 0.9); }
     out.open = Math.max(0.05, best); out.side = side; return out;
   }
@@ -1336,6 +1336,15 @@
   // ---------------------------------------------------------------- items lying in the world
   // {it, x, y, z, vx, vy, vz, a: angle (0..GA), va: spin, rest, hit: zombies already struck this flight}
   const items = [];
+  /** what lies and stands about where you look: a big town has thousands of things on the ground, and going through them all for every picture made mountains of rubbish */
+  const hereN = {x: 1e9, y: 1e9, px: 1e9, py: 1e9, t: 0, n: -1, last: null, wn: -1, wv: -1, items: [], works: []};
+  function hereNow() {
+    const N = hereN, now = performance.now(), L = works.list, n = items.length; if (now < N.t && n === N.n && (n ? items[n - 1] : null) === N.last && L.length === N.wn && works.ver === N.wv && Math.abs(cam.x - N.x) < 40 && Math.abs(cam.y - N.y) < 40 && Math.abs(pl.x - N.px) < 40 && Math.abs(pl.y - N.py) < 40) return N;
+    N.t = now + 200; N.n = n; N.last = n ? items[n - 1] : null; N.wn = L.length; N.wv = works.ver; N.x = cam.x; N.y = cam.y; N.px = pl.x; N.py = pl.y; const w = VW / 2 + 130, h = VH / 2 + 150, I = [], K = [];
+    for (let k = 0; k < n; k++) { const e = items[k]; if (e.x > cam.x - w && e.x < cam.x + w && e.y > cam.y - h && e.y < cam.y + h || e.x > pl.x - 110 && e.x < pl.x + 110 && e.y > pl.y - 110 && e.y < pl.y + 110) I.push(e); }
+    for (let k = 0; k < L.length; k++) { const p = L[k]; if (p.x > cam.x - w && p.x < cam.x + w && p.y > cam.y - h && p.y < cam.y + h || p.x > pl.x - 110 && p.x < pl.x + 110 && p.y > pl.y - 110 && p.y < pl.y + 110) K.push(p); }
+    N.items = I; N.works = K; return N;
+  }
   const GRAV = 420, PICK_R = 26, NEAR_R = 30;
   let target = null;           // the item you can pick up right now
   function spawnItem(it, x, y, o = {}) {
@@ -1401,8 +1410,8 @@
   function findTarget() {
     const prev = target; target = null; let best = Infinity;
     const aim = mouse.inside && !(ui && ui.open), mx = camLeft() + mouse.x, my = camTop() + mouse.y;
-    if (!pl.down) for (let k = 0; k < items.length; k++) {             // nothing to pick up while you lie on the ground
-      const e = items[k]; if (!e.rest || e.live) continue;
+    const near = pl.down ? null : hereNow().items; if (near) for (let k = 0; k < near.length; k++) {             // nothing to pick up while you lie on the ground
+      const e = near[k]; if (!e.rest || e.live) continue;
       const dx = e.x - pl.x, dy = (e.y - pl.y) * 1.3;
       if (dx * dx + dy * dy > PICK_R * PICK_R) continue;
       const d = aim ? (e.x - mx) ** 2 + (e.y - 3 - my) ** 2 : dx * dx + dy * dy;
@@ -2620,14 +2629,14 @@
   /** the door you could do something with: close by, and not on the far side of a wall */
   function doorInReach() {
     let best = null, bd = 25;
-    for (const d of doors.doors) {
+    for (const d of doors.around(pl.x - 48, pl.y - 48, pl.x + 48, pl.y + 48)) {
       if (d.cx - pl.x > 48 || pl.x - d.cx > 48 || d.cy - pl.y > 48 || pl.y - d.cy > 48) continue;
       const mx = d.hx + Math.cos(d.a0 + d.a) * 9, my = d.hy + Math.sin(d.a0 + d.a) * 9, e = Math.min(d.shut ? Math.max(0, doors.off(d, pl.x, pl.y)) + 0.6 * Math.max(0, Math.abs((pl.x - d.cx) * d.py - (pl.y - d.cy) * d.px)) + 4 : Math.hypot(d.cx - pl.x, d.cy - pl.y), d.shut ? 99 : Math.hypot(mx - pl.x, my - pl.y) + 3); if (e >= bd) continue;
       const l = Math.hypot(d.cx - pl.x, d.cy - pl.y) || 1; if (GN.castWall(pl.x, pl.y, (d.cx - pl.x) / l, (d.cy - pl.y) / l, l, TILE, wallAt)) continue;
       bd = e; best = d;
     }
     // and what you've built: a little nearer than a door, since it's smaller
-    const inside = hammerIn(pl.inv.hand); for (const p of works.list) {
+    const inside = hammerIn(pl.inv.hand); for (const p of hereNow().works) {
       if (p.D.liquid && p.k !== 'pit' && !p.D.feed || (p.k === 'pit' || p.k === 'looseboards') && p.st === 'set' || p.veil && !p.spotted || !inside && (p.low || p.on || p.D.lit && !p.D.kit)) continue; const e = (p.B ? Math.hypot(Math.max(p.B[0] - pl.x, 0, pl.x - p.B[2]), Math.max(p.B[1] - pl.y, 0, pl.y - p.B[3])) + 5 : Math.hypot(p.x - pl.x, p.y - pl.y)) - (p.low ? 0 : 3), aimed = p.D.kit && p.B && camLeft() + mouse.x > p.B[0] - 2 && camLeft() + mouse.x < p.B[2] + 2 && camTop() + mouse.y > p.B[1] - 26 && camTop() + mouse.y < p.B[3] + 3; if (e >= 24 || e - (aimed ? 18 : 0) >= bd) continue;
       bd = e - (aimed ? 18 : 0); best = p;          // (a station you point at comes before the door beside it)
     }
@@ -2700,7 +2709,7 @@
     if (pl.doorCd > 0) pl.doorCd -= dt;
     // never wedged: if you ended up inside a shut door (you got up in the doorway), it's just its panel again until you're out; anything else, the nearest free spot
     if (!pl.down && blocked(pl.x, pl.y)) {
-      for (const d of doors.doors) if (d.shut && !d.thin && Math.abs(pl.x - d.cx) < 16 && Math.abs(pl.y - d.ty * TILE - 8) < 16) d.thin = true;
+      for (const d of doors.around(pl.x - 32, pl.y - 32, pl.x + 32, pl.y + 32)) if (d.shut && !d.thin && Math.abs(pl.x - d.cx) < 16 && Math.abs(pl.y - d.ty * TILE - 8) < 16) { d.thin = true; doors.live.add(d); }
       if (blocked(pl.x, pl.y)) search: for (let q = 1; q < 28; q++) for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, x = pl.x + Math.cos(a) * q, y = pl.y + Math.sin(a) * q; if (!blocked(x, y) && !GN.castWall(pl.x, pl.y, Math.cos(a), Math.sin(a), q, TILE, wallAt)) { pl.x = x; pl.y = y; break search; } }
     }
   }
@@ -2725,8 +2734,8 @@
     doorBodies.push(b);
   }
   function doorCrowd(d) { const m = horde.query(d.hx - 24, d.hy - 24, d.hx + 24, d.hy + 24, doorBuf); for (let k = 0; k < m; k++) { const i = doorBuf[k]; if (!horde.alive[i] || horde.down[i] || doorSeen[i] === doorTick) continue; doorSeen[i] = doorTick; doorBody(null, i); } }
-  function doorsAbout() {
-    doorBodies.length = 0; doorN = 0; doorTick++; if (doorSeen.length < horde.count) doorSeen = new Int32Array(horde.count * 2); const L = doors.doors; let any = false; for (let k = 0; k < L.length; k++) if (!L[k].shut) { any = true; if (!horde.count) break; doorCrowd(L[k]); } if (any) for (let k = 0; k < folk.length; k++) if (!folk[k].down) doorBody(folk[k], 0);
+  function doorsAbout(dt) {
+    doorBodies.length = 0; doorN = 0; doorTick++; if (doorSeen.length < horde.count) doorSeen = new Int32Array(horde.count * 2); const L = doors.opened(folk, dt); let any = false; for (let k = 0; k < L.length; k++) if (!L[k].shut) { any = true; if (!horde.count) break; doorCrowd(L[k]); } if (any) for (let k = 0; k < folk.length; k++) if (!folk[k].down) doorBody(folk[k], 0);
   }
   /** someone is still in the doorway of a door that just shut: it's only as thick as its panel until they're out */
   function doorThin(d) {
@@ -2735,9 +2744,9 @@
     for (let k = 0; k < m && !any; k++) { const q = doorBuf[k]; any = !!horde.alive[q] && over(horde.x[q], horde.y[q], 6.5, 4); }
     if (!any) d.thin = false;
   }
-  function doorsAfter() { const L = doors.doors; for (let k = 0; k < L.length; k++) { const d = L[k]; if (d.shut) { if (d.thin) doorThin(d); } else if (Math.abs(d.a - (d.lightA || 0)) > 0.035) { d.lightA = d.a; light.touch(d.cx, d.cy); } } }
+  function doorsAfter() { for (const d of doors.live) { if (d.shut) { if (d.thin) doorThin(d); } else if (Math.abs(d.a - (d.lightA || 0)) > 0.035) { d.lightA = d.a; light.touch(d.cx, d.cy); } } }
   function unwedgeAll(dt) { for (let k = 0; k < folk.length; k++) as(folk[k], () => unwedge(dt)); }
-  function updateDoors(dt) { unwedgeAll(dt); doorsAbout(); doors.update(dt, doorBodies); doorsAfter(); doorHands(dt); }
+  function updateDoors(dt) { unwedgeAll(dt); doorsAbout(dt); doors.update(dt, doorBodies); doorsAfter(); doorHands(dt); }
   function doorHands(dt) {
     // the key on the door, and the circle
     const busy = pl.down || (ui && ui.open) || !!pl.shove || !!pl.use && pl.use.d.use === 'build'; doorBy = busy && !doorUI.on ? null : doorInReach();
@@ -3161,7 +3170,7 @@
   function wirePixels(p, cb) { const [x0, y0, x1, y1] = p.ends, n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let k = 1; k < n; k++) { const t = k / n; cb(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t - 5 + (p.up ? 0 : Math.sin(t * Math.PI) * 1.6)), k); } }
   function drawWorksGL(r, cxf, cyf, dep, LT, camX, camY, shA) {
     if (!works.list.length || !workArt() || !AT.work) return; const A = WART.at;
-    for (const p of works.list) {
+    for (const p of hereNow().works) {
       if (!workSeen(p, camX, camY)) continue; const L = LT(p.x, p.y + (p.on && !p.up ? 10 : 2)); if (p.B && !p.low) r.shadow(p.x - cxf - (p.B[2] - p.B[0]) / 2 - 1, p.y - cyf - 3, p.B[2] - p.B[0] + 2, 6, AT.shadow, AT.extraY, shA(p.x, p.y));
       workParts(p, (k, x, y, foot, flip) => {
         const d = foot ? dep(foot - cyf) - (p.on ? 0.0012 : 0) : 0.9975; if (k[0] === '*') { const row = ITEM_ROW[k.slice(1)]; r.sprite(x - cxf - GC / 2, y - cyf - GC / 2, GC, GC, itemU(row), itemV(row), d, null, L); return; } if (k[0] === '&') { const q = PROPK()[k.slice(1)]; if (AT.props) r.sprite(x - cxf, y - cyf, q.w, q.h, AT.props[0] + q.x, AT.props[1] + q.y, d, null, L); return; }
@@ -3261,7 +3270,7 @@
   }
   function drawDoorsGL(r, cxf, cyf, dep, lit, WL, LT, camX, camY) {
     const D = window.Doors, H = D.HEIGHT, AY = AT.extraY, E = 0.0002, on = (x, y) => x > camX - 30 && x < camX + VW + 32 && y > camY - 30 && y < camY + VH + 50;
-    for (const w of doors.windows) {
+    for (const w of doors.panes(camX - 48, camY - 48, camX + VW + 48, camY + VH + 66)) {
       const wx = w.tx * TILE, wy = w.ty * TILE; if (!on(wx + 8, wy + 8)) continue;
       const x = wx - cxf, y = wy - cyf, d = dep(y + TILE), h = (w.tx * 7 + w.ty * 13) & 3, below = fixedAt(w.tx, w.ty + 1);
       if (!below) { r.sprite(x, y + TILE - SILL, TILE, SILL, AT.front + h * TILE, wallV(skinFAt(w.tx, w.ty)) + WALL_H - SILL, d, null, WL); r.rect(x, y + TILE - SILL, TILE, 1, d - E, EC_TOP, lit); }
@@ -3281,7 +3290,7 @@
       }
       if (!w.glass && w.out) shards(w, (sx, sy, b) => r.rect(sx - cxf, sy - cyf, 1, 1, 0.9985, b ? [240, 252, 255] : [150, 190, 200], lit));
     }
-    for (const d of doors.doors) {
+    for (const d of doors.around(camX - 48, camY - 48, camX + VW + 48, camY + VH + 66)) {
       if (!on(d.cx, d.cy)) continue;
       // lit by the ground in front of the face you see; edge on, by the brighter side. Shut in its wall, it's shaded with the wall, pixel by pixel
       const a = d.a0 + d.a, mx = d.hx + Math.cos(a) * 7, my = d.hy + Math.sin(a) * 7, flush = d.across && (d.shut || Math.abs(d.a) < 0.45), FL = flush && lit, nx = -Math.sin(a), ny = Math.cos(a);
@@ -3448,7 +3457,7 @@
     if (K.frags) Snd.play('shrapnelburst', {x, y, vol: 0.5, rate: 1.1}); Snd.play('boomdirt', {x, y, vol: big ? 1.1 : 0.9, delay: 0.55});
     flashLight(x, y, 300 * Math.sqrt(P), 3, [1, 0.88, 0.66], 0.07); later(0.06, () => flashLight(x, y, 230 * Math.sqrt(P), 2, [1, 0.62, 0.28], 0.12)); later(0.17, () => flashLight(x, y, 150 * Math.sqrt(P), 1.1, [1, 0.45, 0.16], 0.25)); later(0.41, () => flashLight(x, y, 90 * Math.sqrt(P), 0.6, [1, 0.36, 0.1], 0.35));
     // doors first: what was behind one is in the open now
-    for (const d of doors.doors) {
+    for (const d of doors.around(x - K.R, y - K.R, x + K.R, y + K.R)) {
       const e = Math.hypot(d.cx - x, d.cy - y), reach = K.R * 0.68; if (e > reach) continue; const ux = (d.cx - x) / (e || 1), uy = (d.cy - y) / (e || 1), W = GN.castWall(x, y, ux, uy, Math.max(0, e - 9), TILE, wallAt); if (W) continue;
       doors.strike(d, {by: 'blast', dmg: K.breach * Math.pow(1 - e / reach * 0.85, 1.2), dx: ux, dy: uy, x: d.cx, y: d.cy, power: 1});
     }
@@ -3488,7 +3497,7 @@
     for (const F of boom.fires) {
       const u = Math.min(1, F.t * 4, Math.max(0, (F.secs - F.t) / 2)); if (F.lightId) light.set(F.lightId, {dim: Math.max(0.05, u)}); else if (F.secs - F.t > 1 && (F.lookT = (F.lookT || 0.4) - dt) <= 0) { F.lookT = 0.4; fireLight(F); }        // (the one beside it has gone out: now this one gives the light)
       if (F.t >= F.secs - 0.1 && F.lightId) { light.remove(F.lightId); F.lightId = 0; if (F.snd) { Snd.stop(F.snd, 0.5); F.snd = null; } }
-      if (F.hot && F.t > 2) for (const d of doors.doors) if (Math.abs(d.cx - F.x) < F.r * 2 + 30 && Math.abs(d.cy - F.y) < F.r * 2 + 30 && d.m && d.m.name === 'Wood' && !d.broken && !(d.charred > 2.5) && (boom.burning(d.cx, d.cy) || boom.burning(d.cx + 14, d.cy) || boom.burning(d.cx - 14, d.cy) || boom.burning(d.cx, d.cy + 14) || boom.burning(d.cx, d.cy - 14)) === F) { d.charred = (d.charred || 0) + dt; if (Math.random() < dt * 9) fx.emit('flame', d.cx + (Math.random() - 0.5) * 12, d.cy, {z: Math.random() * 18}); if (d.charred > 2.5) { const e = Math.hypot(d.cx - F.x, d.cy - F.y) || 1; doors.strike(d, {by: 'blast', dmg: 9e3, dx: (d.cx - F.x) / e, dy: (d.cy - F.y) / e, x: d.cx, y: d.cy, power: 0.5}); } }
+      if (F.hot && F.t > 2) for (const d of doors.around(F.x - F.r * 2 - 30, F.y - F.r * 2 - 30, F.x + F.r * 2 + 30, F.y + F.r * 2 + 30)) if (Math.abs(d.cx - F.x) < F.r * 2 + 30 && Math.abs(d.cy - F.y) < F.r * 2 + 30 && d.m && d.m.name === 'Wood' && !d.broken && !(d.charred > 2.5) && (boom.burning(d.cx, d.cy) || boom.burning(d.cx + 14, d.cy) || boom.burning(d.cx - 14, d.cy) || boom.burning(d.cx, d.cy + 14) || boom.burning(d.cx, d.cy - 14)) === F) { d.charred = (d.charred || 0) + dt; if (Math.random() < dt * 9) fx.emit('flame', d.cx + (Math.random() - 0.5) * 12, d.cy, {z: Math.random() * 18}); if (d.charred > 2.5) { const e = Math.hypot(d.cx - F.x, d.cy - F.y) || 1; doors.strike(d, {by: 'blast', dmg: 9e3, dx: (d.cx - F.x) / e, dy: (d.cy - F.y) / e, x: d.cx, y: d.cy, power: 0.5}); } }
     }
     // people: they catch fire standing in it, and burn on for a few seconds after. Rolling on the ground or a bottle of water puts it out sooner
     for (const w of folk) {
@@ -4110,12 +4119,13 @@
   const FALL = [[0, 1], [0.35, 0.62], [0.7, 0.22], [1, 0]];
   function litAt(x, y, own) {                          // (own: the flash of a gun counts only if it goes off in that person's own hands)
     if (lightMode === 'day') return 1; let v = Math.max(...(LIGHT_MODES[lightMode] || [1]));
-    for (const L of light.lights.values()) {
-      if (!L.on || own && L.flash && !(L.flash === 'gun' && Math.hypot(x - L.x, y - L.y) < 34)) continue; const dx = x - L.x, dy = y - L.y, d = Math.hypot(dx, dy); if (d >= L.radius) continue; const t = d / L.radius; let k = 0; for (let q = 1; q < 4; q++) if (t <= FALL[q][0]) { const [a, va] = FALL[q - 1], [b, vb] = FALL[q]; k = va + (vb - va) * (t - a) / (b - a); break; }
-      if (L.cone) { const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - L.cone.dir), Math.cos(Math.atan2(dy, dx) - L.cone.dir))); k = Math.max(k * Math.max(0, Math.min(1, (L.cone.width + 0.15 - off) / 0.3)), 0.35 * Math.max(0, 1 - d / 26)); }
-      k *= Math.min(1, L.power) * Math.max(...L.color); if (k < 0.02 || d > 14 && !open2(L.x, L.y, x, y)) continue; v += k; if (v >= 1) return 1;
-    }
+    const LS = light.lampsIn(x, y, x, y), LM2 = light._mob; for (let q = 0; q < LS.length; q++) if ((v += litBy(LS[q], x, y, own)) >= 1) return 1; for (const m of LM2) if ((v += litBy(m, x, y, own)) >= 1) return 1;
     return v;
+  }
+  function litBy(L, x, y, own) {
+      if (!L.on || own && L.flash && !(L.flash === 'gun' && Math.hypot(x - L.x, y - L.y) < 34)) return 0; const dx = x - L.x, dy = y - L.y, d = Math.sqrt(dx * dx + dy * dy); if (d >= L.radius) return 0; const t = d / L.radius; let k = 0; for (let q = 1; q < 4; q++) if (t <= FALL[q][0]) { const [a, va] = FALL[q - 1], [b, vb] = FALL[q]; k = va + (vb - va) * (t - a) / (b - a); break; }
+      if (L.cone) { const off = Math.abs(Math.atan2(Math.sin(Math.atan2(dy, dx) - L.cone.dir), Math.cos(Math.atan2(dy, dx) - L.cone.dir))); k = Math.max(k * Math.max(0, Math.min(1, (L.cone.width + 0.15 - off) / 0.3)), 0.35 * Math.max(0, 1 - d / 26)); }
+      k *= Math.min(1, L.power) * Math.max(...L.color); return k < 0.02 || d > 14 && !open2(L.x, L.y, x, y) ? 0 : k;
   }
   /** out of doors? (rooms: the smaller spaces you get when every door and window counts as wall) */
   function outdoors(x, y) {
@@ -5718,7 +5728,7 @@
       person(); for (const w of folk) if (w !== ME) { if (w.x > camX - 40 && w.x < camX + CW + 40 && w.y > camY - 20 && w.y < camY + CH + 60 && seeK(w.x, w.y) > 0) try { as(w, person); } catch (e) { NET.lastError = 'drawing ' + w.name + ': ' + (e && e.stack || e); } else w._.lgs = null; }
       plDraw.x = prx; plDraw.y = pry + pl.limpY - (pl.aloft || 0);
       const gb = S.items.gbox;
-      for (const e of items) {
+      for (const e of hereNow().items) {
         if (e.x < camX - 24 || e.x > camX + CW + 24 || e.y < camY - 24 || e.y > camY + CH + 48 || !seeK(e.x, e.y, 3)) continue;
         const row = ITEM_ROW[e.it.key], ai = ((Math.round(e.a) % GA) + GA) % GA, o = (row * GA * 2 + ai) * 4;
         r.shadow(e.x - cxf - 5, e.y - cyf - 2, 10, 4, AT.ishadow, AY, Math.max(0.25, 1 - e.z / 40));
@@ -5787,7 +5797,7 @@
       }
       keyBuf[n++] = Math.floor(Math.max(0, pl.down ? prag.groundY(0) : pl.y) * 8) * SHIFT + ID_PLAYER;
       for (let k = 0; k < gore.gibs.length && n < CAP; k++) { const gb1 = gore.gibs[k]; if (gb1.x > camX - 30 && gb1.x < camX + CW + 30 && gb1.y > camY - 30 && gb1.y < camY + CH + 50 && seeK(gb1.x, gb1.y, 3)) keyBuf[n++] = Math.floor(Math.max(0, gb1.y) * 8) * SHIFT + ID_GIB + k; }
-      for (let k = 0; k < items.length && n < CAP; k++) { const e = items[k]; if (e.x > camX - 24 && e.x < camX + CW + 24 && e.y > camY - 24 && e.y < camY + CH + 48 && seeK(e.x, e.y, 3)) keyBuf[n++] = Math.floor(Math.max(0, e.y) * 8 - 1) * SHIFT + ID_ITEM + k; }
+      const nearI = hereNow().items; for (let k = 0; k < nearI.length && n < CAP; k++) { const e = nearI[k]; if (e.x > camX - 24 && e.x < camX + CW + 24 && e.y > camY - 24 && e.y < camY + CH + 48 && seeK(e.x, e.y, 3)) keyBuf[n++] = Math.floor(Math.max(0, e.y) * 8 - 1) * SHIFT + ID_ITEM + k; }
       for (let i = 0; i < rag.count && n < CAP; i++) {
         const gy = rag.groundY(i), gx = rag.x[i * 8 + 3];
         if (gx < camX - 40 || gx > camX + CW + 40 || gy < camY - 40 || gy > camY + CH + 60 || !seeK(gx, gy)) continue;
@@ -5824,8 +5834,8 @@
         }
       };
       for (let k = 0; k < folk.length && k < 400; k++) { const w = folk[k]; if (w === ME) continue; if (w.x > camX - 40 && w.x < camX + CW + 40 && w.y > camY - 20 && w.y < camY + CH + 60 && seeK(w.x, w.y)) keyBuf[n++] = Math.floor(Math.max(0, w.down ? w._.rag.groundY(0) : w.y) * 8) * SHIFT + ID_MATE + k; else w._.lgs = null; }
-      doorCells.length = 0; if (works.list.length && workArt()) for (const p of works.list) if (workSeen(p, camX, camY) && n < CAP) { if (p.D.flat && !p.D.wire && !p.D.stands) { drawWorkCell(g, p, camX, camY); continue; } let foot = p.y; workParts(p, (k, x, y, f) => { foot = f; }); keyBuf[n++] = Math.floor(Math.max(0, foot + (p.on ? 0.4 : 0)) * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([p, 'work']); }
-      for (const d of doors.doors) if (d.cx > camX - 30 && d.cx < camX + CW + 30 && d.cy > camY - 30 && d.cy < camY + CH + 50) { if (n < CAP) { keyBuf[n++] = Math.floor((d.ty * TILE + (d.across ? 0.5 : 1)) * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([d]); } if (d.across && n < CAP) { keyBuf[n++] = Math.floor((d.ty + 1) * TILE * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([d, 'roof']); } doors.strips(d, (...q) => { if (n < CAP) { keyBuf[n++] = Math.floor(q[3] * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([d, ...q]); } }); }
+      doorCells.length = 0; if (works.list.length && workArt()) for (const p of hereNow().works) if (workSeen(p, camX, camY) && n < CAP) { if (p.D.flat && !p.D.wire && !p.D.stands) { drawWorkCell(g, p, camX, camY); continue; } let foot = p.y; workParts(p, (k, x, y, f) => { foot = f; }); keyBuf[n++] = Math.floor(Math.max(0, foot + (p.on ? 0.4 : 0)) * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([p, 'work']); }
+      for (const d of doors.around(camX - 48, camY - 48, camX + CW + 48, camY + CH + 66)) if (d.cx > camX - 30 && d.cx < camX + CW + 30 && d.cy > camY - 30 && d.cy < camY + CH + 50) { if (n < CAP) { keyBuf[n++] = Math.floor((d.ty * TILE + (d.across ? 0.5 : 1)) * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([d]); } if (d.across && n < CAP) { keyBuf[n++] = Math.floor((d.ty + 1) * TILE * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([d, 'roof']); } doors.strips(d, (...q) => { if (n < CAP) { keyBuf[n++] = Math.floor(q[3] * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([d, ...q]); } }); }
       for (const w of folk) { w.lateGun = null; if (n >= CAP || w.x < camX - 40 || w.x > camX + CW + 40 || w.y < camY - 20 || w.y > camY + CH + 60 || w !== ME && !seeK(w.x, w.y)) continue; const y = as(w, overSill); if (y) { w.lateGun = true; keyBuf[n++] = Math.floor(y * 8) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([w, 'gun']); } }
       if (MAP.decor && PROPG && PROPG.complete) seenDecor(camX, camY, e => { if (n < CAP && (!hideOn || seeThing(e) > 0)) { keyBuf[n++] = Math.floor(Math.max(0, e.sort) * 8 + (e.B ? 0 : 1)) * SHIFT + ID_DOOR + doorCells.length; doorCells.push([e, 'decor']); } });
       const list = keyBuf.subarray(0, n); list.sort();
@@ -5838,7 +5848,7 @@
           const src = gbt.src === 1 ? pPartsCanvas : partIm(gbt.variant), v = (gbt.src === 1 ? 0 : partRow(gbt.variant)) + gbt.part * PC;
           if (src) g.drawImage(src, ai * PC, v, PC, PC, Math.round(gbt.x - camX - PC / 2), Math.round(gbt.y - gbt.z - camY - PC / 2), PC, PC);
         } else if (id >= ID_ITEM) {
-          const e = items[id - ID_ITEM], row = ITEM_ROW[e.it.key], ai = ((Math.round(e.a) % GA) + GA) % GA;
+          const e = nearI[id - ID_ITEM], row = ITEM_ROW[e.it.key], ai = ((Math.round(e.a) % GA) + GA) % GA;
           g.globalAlpha = Math.max(0.25, 1 - e.z / 40); g.drawImage(SH_I, Math.round(e.x - camX - 5), Math.round(e.y - camY - 2)); g.globalAlpha = 1;
           if (ITEMG.complete) g.drawImage(ITEMG, ai * GC, row * GC, GC, GC, Math.round(e.x - camX - GC / 2), Math.round(e.y - e.z - (e.hopAt ? hopZ(e) : 0) - camY - GC / 2 - 1), GC, GC);
         } else if (id >= ID_TORCH) {

@@ -2,6 +2,10 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 44, date: '31 December 2026', list: [
+      'Far fewer spikes when you run through a city: doors, windows, lamps, traps and things on the ground are only looked at when they are near you, not all over the city for every single picture',
+      'The game leaves about half as much rubbish in memory, so the short stops to clean it up come less often'
+    ]},
     {v: 43, date: '27 December 2026', list: [
       'New: the Half Infected fight like the enemy survivors now: guns, blades, throwables, cover, blocking, healing, the lot. They are on the side of the tikis, wear half a carved face, and growl instead of talking',
       'New: every kind of tiki eats the dead, each in its own way: the big ones tear at them with both hands, the ghost drinks, the mimic uses its tongue',

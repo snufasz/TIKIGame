@@ -34,7 +34,7 @@
       this.panels = o.panels || null;      // panels(x, y, R, seg): calls seg(x0, y0, x1, y1) for each thin thing that throws a shadow (doors)
       this.res = o.res || 0.5;
       this.ambient = [1, 1, 1];
-      this.lights = new Map(); this.nextId = 1; this.live = false; this.now = []; this._st = null; this._far = new Set();
+      this._mob = new Set(); this._lg = null; this.lights = new Map(); this.nextId = 1; this.live = false; this.now = []; this._st = null; this._far = new Set();
       this.canvas = mk(1, 1);
       this.g = this.canvas.getContext('2d', {willReadFrequently: true});
       this.data = null; this.cw = 0; this.ch = 0; this.ox = 0; this.oy = 0;
@@ -44,20 +44,27 @@
     /** walls changed (new map): forget cached glows */
     reset() { for (const L of this.lights.values()) { L.cache = null; L.sent = false; } }
     /** something near (x, y) moved: standing lights that reach it are drawn again */
-    touch(x, y, r = 12) { for (const L of this.lights.values()) if (L.static && (L.cache || L.sent) && Math.abs(L.x - x) < L.radius + r && Math.abs(L.y - y) < L.radius + r) { L.stale = true; L.sent = false; } }
-    clear() { this.lights.clear(); this._st = null; this._far.clear(); this.now.length = 0; if (this._w) this._w.postMessage({clear: true}); this.data = this.pic = null; this._came = false; this._news = true; }
+    touch(x, y, r = 12) { for (const L of this.lampsIn(x - r, y - r, x + r, y + r)) if ((L.cache || L.sent) && Math.abs(L.x - x) < L.radius + r && Math.abs(L.y - y) < L.radius + r) { L.stale = true; L.sent = false; } }
+    clear() { this.lights.clear(); this._mob.clear(); this._lg = null; this._st = null; this._far.clear(); this.now.length = 0; if (this._w) this._w.postMessage({clear: true}); this.data = this.pic = null; this._came = false; this._news = true; }
     add(o) {
       const id = this.nextId++;
-      this.lights.set(id, Object.assign({id, x: 0, y: 0, radius: 100, color: [1, 1, 1], power: 1, flicker: 0, cone: null, static: false, on: true, cache: null, seed: Math.random() * 100}, o)); this._st = null;
+      this.lights.set(id, Object.assign({id, x: 0, y: 0, radius: 100, color: [1, 1, 1], power: 1, flicker: 0, cone: null, static: false, on: true, cache: null, seed: Math.random() * 100}, o)); this._new(this.lights.get(id));
       return id;
     }
-    set(id, o) { const L = this.lights.get(id); if (L) { Object.assign(L, o); if (!L.static) L.cache = null; else if (o.x !== undefined || o.radius !== undefined) { L.sent = false; this._st = null; } } }
-    remove(id) { const L = this.lights.get(id); if (!L) return; this.lights.delete(id); this._st = null; if (L.sent) { this._far.delete(L); if (this._w) this._w.postMessage({drop: id}); this._news = true; } }
+    set(id, o) { const L = this.lights.get(id); if (L) { const was = L.static; Object.assign(L, o); if (L.static !== was) { this._mob.delete(L); this._lg = null; this._new(L); } if (!L.static) L.cache = null; else if (o.x !== undefined || o.radius !== undefined) { L.sent = false; this._st = this._lg = null; } } }
+    remove(id) { const L = this.lights.get(id); if (!L) return; this.lights.delete(id); if (this._mob.delete(L)) { if (this._st) this._st.L = null; } else this._st = this._lg = null; if (L.sent) { this._far.delete(L); if (this._w) this._w.postMessage({drop: id}); this._news = true; } }
+    _new(L) { if (L.static) this._st = this._lg = null; else { this._mob.add(L); if (this._st) this._st.L = null; } }
+    /** the lamps that don't move and reach into this rectangle, in the order they were put up: found by place, since a big town has thousands */
+    lampsIn(x0, y0, x1, y1) {
+      const S = 256; let G = this._lg; if (!G) { G = this._lg = {R: 0, m: new Map()}; for (const l of this.lights.values()) if (l.static) { const k = Math.floor(l.x / S) * 65536 + Math.floor(l.y / S), Q = G.m.get(k); if (Q) Q.push(l); else G.m.set(k, [l]); if (l.radius > G.R) G.R = l.radius; } }
+      const R = G.R, out = []; for (let i = Math.floor((x0 - R) / S), a = Math.floor((x1 + R) / S), b = Math.floor((y0 - R) / S), c = Math.floor((y1 + R) / S); i <= a; i++) for (let j = b; j <= c; j++) { const Q = G.m.get(i * 65536 + j); if (Q) for (let k = 0; k < Q.length; k++) { const l = Q[k]; if (l.x + l.radius >= x0 && l.x - l.radius <= x1 && l.y + l.radius >= y0 && l.y - l.radius <= y1) out.push(l); } }
+      return out;
+    }
     /** the lights that can reach into that piece of the world. (A city has thousands: those far away are looked at again when you've gone a good way) */
     _by(x, y, w, h) {
-      const q = this._st, M = 160; if (q && x > q.x && y > q.y && x + w < q.x + q.w && y + h < q.y + q.h) return q.L;
-      const x0 = x - M, y0 = y - M, x1 = x + w + M, y1 = y + h + M, L = []; for (const l of this.lights.values()) if (!l.static || l.x + l.radius >= x0 && l.x - l.radius <= x1 && l.y + l.radius >= y0 && l.y - l.radius <= y1) L.push(l);
-      this._st = {x: x0, y: y0, w: x1 - x0, h: y1 - y0, L}; return L;
+      const q = this._st, M = 160; if (q && x > q.x && y > q.y && x + w < q.x + q.w && y + h < q.y + q.h) return q.L || (q.L = q.S.concat([...this._mob]));
+      const x0 = x - M, y0 = y - M, x1 = x + w + M, y1 = y + h + M, S = this.lampsIn(x0, y0, x1, y1).sort((a, b) => a.id - b.id), L = S.concat([...this._mob]);
+      this._st = {x: x0, y: y0, w: x1 - x0, h: y1 - y0, S, L}; return L;
     }
     // ---------------------------------------------------------------- what moves, for this very picture
     /** how strong it burns just now */

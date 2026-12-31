@@ -52,11 +52,11 @@
 
   class Doors {
     constructor(o = {}) {
-      this.tile = o.tile || 16; this.hooks = o.hooks || {}; this.doors = []; this.windows = []; this.byTile = new Map(); this.ver = 0;
+      this.tile = o.tile || 16; this.hooks = o.hooks || {}; this.doors = []; this.windows = []; this.byTile = new Map(); this.ver = 0; this.live = new Set(); this._ids2 = new Map(); this._gd = null; this._slice = 0; this._open = []; this._openV = -1; this._openT = 0;
       this.solid = null; this.mw = 0; this.mh = 0;
     }
     setMap(M) {
-      const T = this.tile; this.solid = M.solid; this.mw = M.mw; this.mh = M.mh; this.doors = []; this.windows = []; this.byTile.clear();
+      const T = this.tile; this.solid = M.solid; this.mw = M.mw; this.mh = M.mh; this.doors = []; this.windows = []; this.byTile.clear(); this.live = new Set(); this._ids2.clear(); this._gd = null; this._slice = 0; this._openV = -1;
       const wall = (x, y) => x < 0 || y < 0 || x >= M.mw || y >= M.mh || M.solid[y * M.mw + x] === 1 || M.solid[y * M.mw + x] === 2;
       for (const q of M.windows || []) {
         const w = {tx: q.x, ty: q.y, across: wall(q.x - 1, q.y) && wall(q.x + 1, q.y), glass: q.glass !== false, seed: (q.x * 31 + q.y * 17) & 255};      // across: in a wall that runs left to right
@@ -65,10 +65,29 @@
       for (const q of M.doors || []) this._hang(q);
       this.boarded = 0; this.ver++;
     }
-    get(id) { for (const d of this.doors) if (d.id === id) return d; return null; }
+    get(id) { return this._ids2.get(id) || null; }
+    // ---- by place: a huge town has thousands of doors, and whoever asks only wants the ones round him
+    _grid() {
+      const S = 128 / this.tile, w = Math.ceil(this.mw / S) + 1, h = Math.ceil(this.mh / S) + 1, G = {w, h, d: new Array(w * h).fill(null), g: new Array(w * h).fill(null)};
+      const put = (L, q) => { const k = Math.floor(q.ty / S) * w + Math.floor(q.tx / S); (L[k] || (L[k] = [])).push(q); }; for (const d of this.doors) put(G.d, d); for (const q of this.windows) put(G.g, q); return this._gd = G;
+    }
+    _about(L, x0, y0, x1, y1) {
+      const G = this._gd || this._grid(), A = L ? G.g : G.d, out = [], a = Math.max(0, Math.floor((x0 - 16) / 128)), b = Math.min(G.w - 1, Math.floor((x1 + 16) / 128)), c = Math.max(0, Math.floor((y0 - 16) / 128)), e = Math.min(G.h - 1, Math.floor((y1 + 16) / 128));
+      for (let j = c; j <= e; j++) for (let i = a; i <= b; i++) { const Q = A[j * G.w + i]; if (Q) for (let k = 0; k < Q.length; k++) out.push(Q[k]); } return out;
+    }
+    /** the doors in this rectangle (and some just outside it: look for yourself) */
+    around(x0, y0, x1, y1) { return this._about(0, x0, y0, x1, y1); }
+    /** the panes in it */
+    panes(x0, y0, x1, y1) { return this._about(1, x0, y0, x1, y1); }
+    /** nothing about it moves, and nothing is about to by itself */
+    _idle(d) { return !(d.joltT < 1) && !d.shake && !d.shakeV && !(d.holdT > 0) && (d.shut ? !d.thin : d.settled && !d.v && d.a === d.rest && !(d.closing > 0) && !(d.flung > 0) && Math.abs(d.a - (d.lightA || 0)) <= 0.035); }
+    /** the open ones near anybody, looked up again now and then */
+    opened(folk, dt) {
+      if (this._openV === this.ver && (this._openT -= dt) > 0) return this._open; this._openV = this.ver; this._openT = 0.25; const got = new Set(); for (const w of folk) for (const d of this.around(w.x - 700, w.y - 500, w.x + 700, w.y + 500)) if (!d.shut) got.add(d); return this._open = [...got];
+    }
     /** a door put up while the game runs: the same fields as in a map */
     add(q) { const d = this._hang(q); this.ver++; if (this.hooks.added) this.hooks.added(d); if (this.hooks.changed) this.hooks.changed(d); return d; }
-    remove(d) { const k = this.doors.indexOf(d); if (k < 0) return false; this.doors.splice(k, 1); this.byTile.delete(d.ty * this.mw + d.tx); this.solid[d.ty * this.mw + d.tx] = 0; d.shut = false; d.gone = true; this.ver++; if (this.hooks.removed) this.hooks.removed(d); return true; }
+    remove(d) { const k = this.doors.indexOf(d); if (k < 0) return false; this.doors.splice(k, 1); this._gd = null; this.live.delete(d); this._ids2.delete(d.id); this.byTile.delete(d.ty * this.mw + d.tx); this.solid[d.ty * this.mw + d.tx] = 0; d.shut = false; d.gone = true; this.ver++; if (this.hooks.removed) this.hooks.removed(d); return true; }
     _hang(q) {
         const T = this.tile, m = MATS[q.mat] || MATS.wood, a0 = HINGE[q.hinge], across = q.hinge === 'left' || q.hinge === 'right', X = q.x * T, Y = q.y * T;
         const d = {id: this._ids = (this._ids || 0) + 1, gate: q.gate, built: q.built, by: q.by, planks: null, tx: q.x, ty: q.y, mat: q.mat, m, a0, across, hx: q.hinge === 'left' ? X + 0.5 : q.hinge === 'right' ? X + T - 0.5 : X + T / 2, hy: q.hinge === 'top' ? Y + 0.5 : q.hinge === 'bottom' ? Y + T - 0.5 : Y + T - THICK,
@@ -77,7 +96,7 @@
         // which way is inside: + or - along the way the panel swings
         d.inside = Math.sign(d.px * (q.inside === 'right' ? 1 : q.inside === 'left' ? -1 : 0) + d.py * (q.inside === 'down' ? 1 : q.inside === 'up' ? -1 : 0)) || 1;
         if (!d.shut) { d.a = d.rest = this.stand(d, d.inside); d.settled = true; }
-        this.doors.push(d); this.byTile.set(q.y * this.mw + q.x, d); this._tile(d, true); return d;
+        this.doors.push(d); this._gd = null; this._ids2.set(d.id, d); this.live.add(d); this.byTile.set(q.y * this.mw + q.x, d); this._tile(d, true); return d;
     }
     at(tx, ty) { return this.byTile.get(ty * this.mw + tx) || null; }
     _tile(d, quiet) { this.solid[d.ty * this.mw + d.tx] = d.shut ? 3 : 0; if (!quiet) { this.ver++; if (this.hooks.changed) this.hooks.changed(d); } }
@@ -89,7 +108,7 @@
     /** how far a point is from the face of a shut door on its side (px): the doorway behind it counts as door */
     off(d, x, y) { if (d.free) return Math.hypot(Math.max(d.B[0] - x, 0, x - d.B[2]), Math.max(d.B[1] - y, 0, y - d.B[3])); const o = (x - d.cx) * d.px + (y - d.cy) * d.py; return Math.abs(o) - (d.thin ? 0 : !d.across ? this.tile / 2 : y < d.cy ? this.tile - THICK : 0); }
     /** a blow on a shut door: it jumps in its frame (px), back and forth, dying down */
-    jolt(d, power) { d.joltA = Math.max(d.joltT < 0.4 ? d.joltA * Math.exp(-6.5 * d.joltT) : 0, (1.5 + 2 * power) / Math.pow(d.m.m, 0.25)); d.joltT = 0; d.joltS = d.joltS > 0 ? -1 : 1; }
+    jolt(d, power) { this.live.add(d); d.joltA = Math.max(d.joltT < 0.4 ? d.joltA * Math.exp(-6.5 * d.joltT) : 0, (1.5 + 2 * power) / Math.pow(d.m.m, 0.25)); d.joltT = 0; d.joltS = d.joltS > 0 ? -1 : 1; }
     /** where it is right now in that */
     jumped(d) { return d.joltT < 0.5 ? d.joltS * d.joltA * Math.exp(-6.5 * d.joltT) * Math.cos(d.joltT * 80) : 0; }
     /** a shut door as a box [x0, y0, x1, y1] */
@@ -102,12 +121,13 @@
     // ------------------------------------------------------------ what hands, feet and bodies do to it
     /** swing it open away from `side` (the side you stand on) */
     open(d, side) {
+      this.live.add(d);
       if (!d.shut) { const way = Math.abs(d.a) < 0.05 ? -side : Math.sign(d.a); d.rest = this.stand(d, way); d.settled = false; d.v = way * d.m.open; this._say(d, 'open', 0.7); return true; }
       if (d.locked || d.planks) { this.rattle(d); return false; }
       d.shut = false; d.a = -side * 0.02; d.v = -side * d.m.open; d.rest = this.stand(d, -side); d.settled = false; d.closing = 0; this._tile(d); this._say(d, 'open', 0.9); return true;
     }
     close(d) {
-      if (d.shut) return false;
+      if (d.shut) return false; this.live.add(d);
       d.v = -Math.sign(d.a) * (Math.abs(d.a) * d.m.drag + d.m.open * 0.45); d.closing = 1.6; d.settled = false; this._say(d, 'creak', 0.55); return true;     // (enough of a push to get there with a little to spare)
     }
     lock(d) { if (!d.shut || d.locked || d.broken) return false; d.locked = true; d.hp = Math.max(d.hp, d.m.hp * 0.4); if (this.hooks.changed) this.hooks.changed(d); this._say(d, 'lock', 0.9); return true; }
@@ -116,13 +136,13 @@
     rattle(d) { this.jolt(d, 0); d.shakeV += (Math.random() < 0.5 ? -1 : 1) * 1.6 / d.m.m; this._say(d, 'rattle', 0.7); }
     /** throw it open: way = +1 / -1, speed in rad/s */
     fling(d, way, speed, why, o) {
-      const was = d.shut; d.shut = false; d.locked = false; d.closing = 0; d.still = 0; d.a = was ? way * 0.03 : d.a; d.v = way * speed / Math.sqrt(d.m.m); d.rest = this.stand(d, way); d.settled = false; d.wild = 1.7; d.shake = d.shakeV = 0; d.flung = 0.5; d.hold = d.m.hold;
+      const was = d.shut; this.live.add(d); d.shut = false; d.locked = false; d.closing = 0; d.still = 0; d.a = was ? way * 0.03 : d.a; d.v = way * speed / Math.sqrt(d.m.m); d.rest = this.stand(d, way); d.settled = false; d.wild = 1.7; d.shake = d.shakeV = 0; d.flung = 0.5; d.hold = d.m.hold;
       if (was) this._tile(d);
       if (this.hooks.flung) this.hooks.flung(d, way, why, o || {});
     }
     /** something hits it, going (dx, dy). Returns 'open' (it went), 'held' (it took it) or 'swung' (it was open anyway) */
     strike(d, o) {
-      if (d.low || d.free) return this.hooks.built(d, o);
+      if (d.low || d.free) return this.hooks.built(d, o); this.live.add(d);
       if (d.planks && d.shut) {                                       // boards nailed across it take it first
         const P = d.planks, dm = o.by === 'kick' ? 45 : o.by === 'blast' ? o.dmg * 2 : o.dmg; P.hp -= dm; this.jolt(d, (o.power || 1) * 0.6); if (this.hooks.struck) this.hooks.struck(d, Math.sign(o.dx * d.px + o.dy * d.py) || 1, o, true, false);
         if (P.hp > 0) return 'held'; d.planks = null; if (this.hooks.bared) this.hooks.bared(d, o); if (o.by !== 'blast') return 'held';
@@ -149,8 +169,11 @@
 
     // ------------------------------------------------------------ hinges
     update(dt, bodies) {
-      this.moving = false;
-      for (const d of this.doors) {
+      this.moving = false; const L = this.live, D = this.doors;
+      for (let k = Math.ceil(D.length / 16); k > 0; k--) { if (this._slice >= D.length) { this._slice = 0; if (!D.length) break; } const d = D[this._slice++]; if (!this._idle(d)) L.add(d); }     // (whatever was changed from outside)
+      for (let k = 0; k < bodies.length; k++) { const b = bodies[k], Q = this.around(b.x - 26, b.y - 26, b.x + 26, b.y + 26); for (let j = 0; j < Q.length; j++) if (!Q[j].shut) L.add(Q[j]); }
+      for (const d of L) {
+        if (d.gone || this._idle(d) && (d.shut || !this._touched(d, bodies))) { L.delete(d); continue; }
         if (d.joltT < 1) d.joltT += dt;
         if (d.shake || d.shakeV) {                                // rattling in its frame: a stiff little spring
           d.shakeV += (-d.shake * 2600 - d.shakeV * 26) * dt; d.shake = clamp(d.shake + d.shakeV * dt, -0.13, 0.13);
@@ -184,6 +207,7 @@
         if (d.v || touched) this.moving = true;
       }
     }
+    _touched(d, bodies) { for (let k = 0; k < bodies.length; k++) { const b = bodies[k], x = b.x - d.hx, y = b.y - d.hy; if (x * x + y * y < 700) return true; } return false; }
     _latch(d) {
       const v = Math.abs(d.v); d.a = d.v = 0; d.shut = true; d.thin = true; if (v > 2) this.jolt(d, Math.min(0.8, v * 0.06)); d.closing = 0; d.flung = 0; d.settled = false; d.hold = d.m.hold; d.shakeV = (Math.random() < 0.5 ? -1 : 1) * Math.min(3, v * 0.3); this._tile(d);
       this._say(d, 'shut', clamp(0.45 + v * 0.07, 0.45, 1.15)); if (v > 7 && this.hooks.stop) this.hooks.stop(d, v * 0.7);
@@ -216,30 +240,32 @@
     /** the first door panel or whole pane on a straight line; `glass`: count windows with glass too */
     ray(x, y, dx, dy, len, glass, skip) {
       if (!this.doors.length && !glass && !this.boarded) return null;
-      let best = null; const P = this._p || (this._p = [0, 0, 0, 0]), T = this.tile;
-      const seg = (x0, y0, x1, y1, L, hit) => {
-        const ex = x1 - x0, ey = y1 - y0, den = dx * ey - dy * ex; if (Math.abs(den) < 1e-6) return;
-        const qx = x0 - x, qy = y0 - y, t = (qx * ey - qy * ex) / den, u = (qx * dy - qy * dx) / den;
-        if (t < 0 || t > len || u < 0 || u > 1 || best && t >= best.t) return;
-        let nx = -ey / L, ny = ex / L; if (nx * dx + ny * dy > 0) { nx = -nx; ny = -ny; }
-        hit.t = t; hit.nx = nx; hit.ny = ny; hit.s = u; best = hit;
-      };
-      for (const d of this.doors) {
-        if (d === skip || Math.abs(d.cx - x - dx * len / 2) > len / 2 + 30 || Math.abs(d.cy - y - dy * len / 2) > len / 2 + 30) continue;
-        this.panel(d, P); if (d.shut) { const B = this.box(d); if (d.across) { P[0] = B[0]; P[2] = B[2]; P[1] = P[3] = d.cy; } else { P[1] = B[1]; P[3] = B[3]; P[0] = P[2] = d.cx; } if (Math.cos(d.a0) < -0.5 || Math.sin(d.a0) < -0.5) { let q = P[0]; P[0] = P[2]; P[2] = q; q = P[1]; P[1] = P[3]; P[3] = q; } }
-        seg(P[0], P[1], P[2], P[3], Math.hypot(P[2] - P[0], P[3] - P[1]), {d});
+      const P = this._p || (this._p = [0, 0, 0, 0]), B = this._b || (this._b = {what: null, t: 0, nx: 0, ny: 0, s: 0}), T = this.tile, G = this._gd || this._grid(), mx = x + dx * len / 2, my = y + dy * len / 2, hx = Math.abs(dx) * len / 2, hy = Math.abs(dy) * len / 2; B.what = null; B.t = Infinity;
+      const a = Math.max(0, Math.floor((mx - hx - 32) / 128)), b = Math.min(G.w - 1, Math.floor((mx + hx + 32) / 128)), c = Math.max(0, Math.floor((my - hy - 32) / 128)), e = Math.min(G.h - 1, Math.floor((my + hy + 32) / 128));
+      for (let gy = c; gy <= e; gy++) for (let gx = a; gx <= b; gx++) {
+        const D = G.d[gy * G.w + gx], W = glass || this.boarded ? G.g[gy * G.w + gx] : null;
+        if (D) for (let k = 0; k < D.length; k++) {
+          const d = D[k]; if (d === skip || Math.abs(d.cx - mx) > hx + 30 || Math.abs(d.cy - my) > hy + 30) continue;
+          this.panel(d, P); if (d.shut) { const Q = this.box(d); if (d.across) { P[0] = Q[0]; P[2] = Q[2]; P[1] = P[3] = d.cy; } else { P[1] = Q[1]; P[3] = Q[3]; P[0] = P[2] = d.cx; } if (Math.cos(d.a0) < -0.5 || Math.sin(d.a0) < -0.5) { let q = P[0]; P[0] = P[2]; P[2] = q; q = P[1]; P[1] = P[3]; P[3] = q; } }
+          this._seg(x, y, dx, dy, len, P[0], P[1], P[2], P[3], d);
+        }
+        if (W) for (let k = 0; k < W.length; k++) {
+          const w = W[k]; if (!(glass && w.glass) && !w.boards || w === skip) continue; const cx = w.tx * T + T / 2, cy = w.ty * T + T / 2;
+          if (Math.abs(cx - mx) > hx + 16 || Math.abs(cy - my) > hy + 16) continue;
+          if (w.across) this._seg(x, y, dx, dy, len, cx - T / 2, cy, cx + T / 2, cy, w); else this._seg(x, y, dx, dy, len, cx, cy - T / 2, cx, cy + T / 2, w);
+        }
       }
-      if (glass || this.boarded) for (const w of this.windows) {
-        if (!(glass && w.glass) && !w.boards || w === skip) continue; const cx = w.tx * T + T / 2, cy = w.ty * T + T / 2;
-        if (Math.abs(cx - x - dx * len / 2) > len / 2 + 16 || Math.abs(cy - y - dy * len / 2) > len / 2 + 16) continue;
-        if (w.across) seg(cx - T / 2, cy, cx + T / 2, cy, T, {w}); else seg(cx, cy - T / 2, cx, cy + T / 2, T, {w});
-      }
-      return best;
+      const q = B.what; if (!q) return null; return q.glass !== undefined ? {w: q, t: B.t, nx: B.nx, ny: B.ny, s: B.s} : {d: q, t: B.t, nx: B.nx, ny: B.ny, s: B.s};
+    }
+    _seg(x, y, dx, dy, len, x0, y0, x1, y1, what) {
+      const ex = x1 - x0, ey = y1 - y0, den = dx * ey - dy * ex; if (Math.abs(den) < 1e-6) return;
+      const B = this._b, qx = x0 - x, qy = y0 - y, t = (qx * ey - qy * ex) / den, u = (qx * dy - qy * dx) / den; if (t < 0 || t > len || u < 0 || u > 1 || t >= B.t) return;
+      const L = Math.sqrt(ex * ex + ey * ey), nx = -ey / L, ny = ex / L, k = nx * dx + ny * dy > 0 ? -1 : 1; B.t = t; B.nx = nx * k; B.ny = ny * k; B.s = u; B.what = what;
     }
     blocks(x0, y0, x1, y1) { if (!this.doors.length && !this.boarded) return false; const l = Math.hypot(x1 - x0, y1 - y0); return l > 0.01 && !!this.ray(x0, y0, (x1 - x0) / l, (y1 - y0) / l, l); }
     /** the shut door someone walking (dx, dy) is about to walk into */
     ahead(x, y, dx, dy, len) { const h = this.ray(x, y, dx, dy, len), b = this.hooks.ahead ? this.hooks.ahead(x, y, dx, dy, h ? h.t : len) : null; if (b) return b; return h && h.d && h.d.shut ? h.d : null; }
-    near(x, y, r) { let b = null, bd = r; for (const d of this.doors) { const e = Math.hypot(d.cx - x, d.cy - y); if (e < bd) { bd = e; b = d; } } return b; }
+    near(x, y, r) { let b = null, bd = r; for (const d of this.around(x - r, y - r, x + r, y + r)) { const e = Math.hypot(d.cx - x, d.cy - y); if (e < bd) { bd = e; b = d; } } return b; }
     shatter(w) { if (!w.glass) return false; w.glass = false; this.ver++; if (this.hooks.changed) this.hooks.changed(w); return true; }
     /** the pane at this tile (its whole window goes together: panes side by side share the glass) */
     paneAt(tx, ty) { const w = this.at(tx, ty); return w && w.glass !== undefined ? w : null; }
