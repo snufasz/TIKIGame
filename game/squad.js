@@ -1080,7 +1080,7 @@ function ahead(b, K) {
       },
       update(dt) {
         now += dt; if (!men.length) return; if (own.peace || own.boss) for (const b of men) { const f = b.w.foe; if (f && f.team !== undefined && f.team !== MINE && f !== own.boss && !(own.boss && f.team === own.boss.team)) { own.cross.add(f.team); if (!own.boss) { own.peace = false; for (const q of men) q.w.calm = false; } } } budget = own.fair ? 1 : 4; spent = 0; for (const d of C.doors.live) { const n = d.hitN || 0; if (n !== (hits.get(d) || 0)) { hits.set(d, n); if (d.shut) hitAt.set(d, now); } } if ((sosT -= dt) <= 0) { sosT = 0.2; fear(); trouble(); } if ((planT -= dt) <= 0) { planT = 0.35; plan(); }
-        for (const b of men.slice()) if (C.folk.includes(b.w)) C.as(b.w, () => { act(b, dt); if (!b.w.down) { legs(b, dt, b.w.drive); if (b.hopA === undefined) mind(b, b.w.drive); } });
+        for (const b of men.slice()) if (C.folk.includes(b.w)) C.as(b.w, () => { if (b.w.script) { C.trigger(false); b.w.script(b.w.drive, dt, C); return; } act(b, dt); if (!b.w.down) { legs(b, dt, b.w.drive); if (b.hopA === undefined) mind(b, b.w.drive); } });
       },
     };
   }

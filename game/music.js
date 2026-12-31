@@ -4,9 +4,9 @@
  */
 (function (global) {
   'use strict';
-  const FILES = {theme: 'music/theme.mp3', intro: 'music/intro.mp3', lose: 'music/lose.mp3'}, BEAT = 22810 / 44100, LOOP = 160 * BEAT, SLOW = 36750 / 44100;          // (exactly one round of the theme: its file goes on a little further, the same as its beginning)
+  const FILES = {theme: 'music/theme.mp3', intro: 'music/intro.mp3', lose: 'music/lose.mp3', drill: 'music/drill.mp3', escape: 'music/escape.mp3'}, BEAT = 22810 / 44100, LOOP = 160 * BEAT, SLOW = 36750 / 44100;          // (exactly one round of the theme: its file goes on a little further, the same as its beginning)
   /** where each goes round: from, how long, a beat of it, how many beats a round has, where its first beat is, how loud. (lose: sprites/music/lose.cpp; two bars that come once, then round and round) */
-  const ROUND = {theme: [0.6, LOOP, BEAT, 160, 0, 1], lose: [8 * SLOW + 5, 64 * SLOW, SLOW, 64, 8 * SLOW, 0.86]};
+  const ROUND = {theme: [0.6, LOOP, BEAT, 160, 0, 1], lose: [8 * SLOW + 5, 64 * SLOW, SLOW, 64, 8 * SLOW, 0.86], drill: [8 * 60 / 116 + 0.5, 128 * 60 / 116, 60 / 116, 128, 0, 0.4], escape: [8 * 60 / 174 + 0.5, 160 * 60 / 174, 60 / 174, 160, 0, 0.62]}          /* (drill, escape: proto/music) */;
   const buf = {}; const coming = {}; let now = null, want = null;
   const M = {
     get on() { return now ? now.key : ''; },
@@ -22,6 +22,8 @@
       const S = global.Snd, ctx = S && S.ctx; want = o.loop ? [key, o] : null; if (!ctx || !buf[key] || !S.tune || now && now.key === key) return false; M.stop(0.3, true); if (!o.loop && ctx.state !== 'running') return false;
       const s = ctx.createBufferSource(), g = ctx.createGain(), t = ctx.currentTime + 0.02; s.buffer = buf[key]; const R = ROUND[key], v = R ? R[5] : 1; if (o.loop && R) { s.loop = true; s.loopStart = R[0]; s.loopEnd = R[0] + R[1]; } g.gain.setValueAtTime(o.fade ? 0 : v, t); if (o.fade) g.gain.linearRampToValueAtTime(v, t + o.fade); s.connect(g); g.connect(S.tune); s.start(t, o.from || 0); now = {key, s, g, t0: t - (o.from || 0)}; const me = now; s.onended = () => { if (now === me) now = null; }; return true;
     },
+    /** quieter for a while: 1 is how loud it's meant to be */
+    level(k, secs = 0.3) { if (!now) return; const v = (ROUND[now.key] ? ROUND[now.key][5] : 1) * k; if (now.lv === v) return; now.lv = v; const c = global.Snd.ctx; now.g.gain.cancelScheduledValues(c.currentTime); now.g.gain.setTargetAtTime(v, c.currentTime, secs / 3); },
     stop(fade = 1, keep) { if (!keep) want = null; if (!now) return; const {s, g} = now, ctx = global.Snd.ctx, t = ctx.currentTime; now = null; try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + fade); s.stop(t + fade + 0.05); } catch (e) { /* already over */ } },
   };
   global.Music = M;

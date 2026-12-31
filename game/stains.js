@@ -256,6 +256,12 @@
       }
     }
 
+    /** one spot of a crack in the front of a wall: black, its lower edge catching the light */
+    crackAt(s, x, y, w = 1) {
+      const [ox, oy0] = this.wallOrigin(s), oy = oy0 + WTOP, b = this.buf, put = (px, py, r, g, l, a) => { if (px < 0 || py < 0 || px >= WW || py >= WFRONT) return; const o = ((oy + py) * this.W + ox + px) * 4; if (a < 200 && b[o + 3] > 200) return; b[o] = r; b[o + 1] = g; b[o + 2] = l; b[o + 3] = a; };
+      for (let j = 0; j < w; j++) put(x, y + j, 14, 13, 14, 245); put(x, y + w, 214, 208, 196, 90); this._mark(ox, oy, WW, WFRONT);
+    }
+
     /** a bullet hole in a wall face: a dark pit with chipped, lighter stone round it (an exit hole is a bigger crater) */
     holeWall(s, face, x, y, exit = false) {
       if (s < 0) return;

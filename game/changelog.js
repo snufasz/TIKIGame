@@ -2,6 +2,22 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 53, date: '1 January 2027', list: [
+      'Tutorial: made anew from start to end. A new underground place with cells, a training hall, a dark room and a shooting range',
+      'All cutscenes of the Tutorial now happen live in the game: you wake up on the floor of a cell, Sergeant Mini Moca comes in, and later the wall blows up in front of you',
+      'Mini Moca shows everything himself before you do it: shoving, the knife, the gun, bandaging. The goal and the keys stand on the screen the whole time',
+      'A longer way out: barracks, a cave-in, a boiler room full of sleepers, the armoury, and a last stand at the gate. And somebody you know',
+      'New music: a march for the training, hard rock for the getaway',
+      'HATRED: Henry and HATRED are drawn anew. Henry is almost your size, HATRED is nearly twice as tall as you',
+      'HATRED: the opening, the turn, the last fight, your death and the ending are all live scenes now',
+      'HATRED: while he stalks you, lamps go out, doors open, something knocks, words show up in blood, and he stands there and looks',
+      'HATRED: whoever he catches is not left alone afterwards',
+      'HATRED: he leaves marks where he is about to strike in the last fight, his bar has three parts, and blood lands on your screen',
+      'Every scene can be skipped with E. With more players everybody has to press it',
+      'Console: ahead jumps to the next part of the Tutorial and HATRED, ahead getaway goes straight to the getaway',
+      'The alarm at the depots is a lot quieter',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 52, date: '31 December 2026', list: [
       'Depos are hard to raid now. The fence is whole, there is one gate, the doors are locked and armed people hold the gate, the corners and the inside.',
       'Break into a depo and its alarm goes off: everybody there comes for you, zombies hear it, and a short while later more armed people arrive.',
