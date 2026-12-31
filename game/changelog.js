@@ -2,6 +2,16 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 49, date: '31 December 2026', list: [
+      'The end screen is a scene now: the big mask comes out of the dark and laughs, the name of it falls in letter by letter, a volcano, a burning town, graves coming up with your ghosts over them, and tikis who run in and dance to the music',
+      'Grades, kills and Honor come in one after the other, to the beat. A click shows everything at once',
+      'Tikis that are in a place from the start do not know where you are any more. They have to see you, hear you or feel you beside them',
+      'They see you from less far in the dark, in fog and when you are behind them. Your own lamp gives you away',
+      'Running, shots, glass, doors, hammering, voices and explosions make noise, and they come to see what it was. A silencer helps a lot',
+      'They stray about in groups, and forget you after a while when they lose sight of you',
+      'Ones you bring in with a command know where you are, as before. In the console: zombies senses off for the old way',
+      'Enemy survivors come in three kinds now: those who attack, those who hold a spot, fall back and take it again, and those who do both. In the console: enemies attack, mixed, defend or any'
+    ]},
     {v: 48, date: '31 December 2026', list: [
       'When everybody is dead the run is over, and the end screen comes, with music of its own',
       'Grades from F to S for fighting, survival, aim and teamwork, and one for everything together',

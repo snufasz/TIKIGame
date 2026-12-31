@@ -188,5 +188,5 @@
       }};
     return T;
   }
-  global.Title = {create, logo, intro, sign, flame, soft, at};
+  global.Title = {create, logo, intro, mask, sign, flame, soft, at};
 })(typeof window !== 'undefined' ? window : globalThis);

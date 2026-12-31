@@ -8,9 +8,13 @@
  *   duty: 'base' hold cover and shoot | 'flank' round your side | 'rush' close in | 'watch' cover a door you could leave by |
  *         'fort' hold a building: a window or a door each, doors shut and locked |
  *         (b.run: too many of the dead: away from them, get their breath, patch up, load, come back)
+ *         'guard' the spot that's theirs: a place each round it, looking outwards |
  *         'heal' out of sight and patch up | 'rescue' drag a fallen friend into cover, bring him round | 'finish' | 'loot' | 'search'
  * The squad has one morale between them (morale(): 0..1, 0.55 is neither here nor there). It never tells anybody how to fight, only what they're out to do: high, more of them come round your side and they come looking for you;
  *  low, they'd rather dig in, further off, and wait for you; at the bottom they pull back and hold a house, or cover well away from you, till they have found their feet again. The harder the level, the higher it is and the less bad news does to it
+ * The lot of them have a WAY of their own (S.way, rolled when the first of them come; the console: enemies attack|mixed|defend|any):
+ *  attack: they come for you, most of them at once, and keep coming | mixed: some hold you down while others come round
+ *  defend: they've a spot (S.post) and stay about it, out of a house if there's one; pushed out they fall back, get their breath and take it again
  * Every one also has a style of their own (nerve, aggression, patience, skill, burst length ...), rolled once.
  *
  *   const S = Squad.create(C);  S.spawn(n);  S.update(dt);  S.level = 0..2 (easy, normal, hard)
@@ -52,6 +56,8 @@
     const T = C.tile, men = [], know = new Map(), ev = {contact: -99, lost: -99, cover: -99, boom: -99, plan: 0, morale: 0.55, band: '', jolt: 0, zPeak: 0, wild: 0};
     const EVEN = 0.55, far1 = () => 1 + (EVEN - ev.morale) * 0.7;          // (how far off they like to be, against what the weapon would have them do)
     const MINE = C.team === undefined ? 2 : C.team;            // whose side they're on: a number. Anybody with another number is fair game
+    let bent = 'mixed', wish = '', post = null, retake = 0;          // (their way of going about it, the one asked for, the spot they hold, taking it back until)
+    const WAY = {attack: {aggr: 0.24, nerve: 0.14}, mixed: {aggr: 0.05, nerve: 0}, defend: {aggr: -0.14, nerve: 0.08}}, holds = () => bent === 'defend' && post && now > retake;
     let now = 0, level = 1, planT = 0, budget = 0, spent = 0, vis = null, visN = 0, dens = null, densT = 0, seq = 0, lead = null;
     const hits = new WeakMap(), hitAt = new WeakMap(), nogo = new Map(), barred = (tx, ty) => nogo.size > 0 && nogo.get(idx(tx, ty)) > now;      // places nobody could find a way to
     const V = {x: -1, y: -1, t: -99};                          // where the sight map below was made from
@@ -154,21 +160,24 @@
         w, role, skill, aggr, likes, camps: R() < ROLES[role].camp, nerve: clamp(rnd(0.2, 1) * 0.7 + aggr * 0.3, 0, 1), patience: rnd(0.4, 1.7), burst: rnd(0.7, 1.4), sway: rnd(0.2, 1), hand: R() < 0.5 ? -1 : 1, tidy: R(), hip: R() < 0.25, pace: rnd(0.6, 1.3), greed: R(), side: R() < 0.5 ? -1 : 1,      // style
         duty: 'base', until: 0, path: null, pi: 0, goal: null, goalT: 0, stuck: 0, lx: x, ly: y, think: R() * 0.2, eyeT: R() * 0.1, sees: new Map(), foe: null, zed: -1, spotT: 0, err: [0, 0], errW: R() * 9, aim: rnd(0, TAU), shots: 0, restT: 0, trigT: 0, peek: 0, spot: null, out: false, cool: rnd(2, 6), hurtHp: 100, reactT: 0, pressT: 0, want: null, tries: 0, parryT: 0, foeWas: null, dry: false, noise: 0};
       // how steady and how bold somebody is goes up and down a little with the morale of the lot of them
-      for (const k of ['nerve', 'aggr']) { let own = b[k]; Object.defineProperty(b, k, {enumerable: true, configurable: true, get: () => clamp(own + (ev.morale - EVEN) * 0.5, 0, 1), set: v => { own = v; }}); }
+      for (const k of ['nerve', 'aggr']) { let own = b[k]; Object.defineProperty(b, k, {enumerable: true, configurable: true, get: () => clamp(own + WAY[bent][k] + (ev.morale - EVEN) * 0.5, 0, 1), set: v => { own = v; }}); }
       w.brain = b; b.aim = R() * TAU; men.push(b); return b;
     }
     /** n more of them, together, somewhere out of your sight with a way to you */
     /** half: people the infection has one side of, who fight on for the other one */
     function spawn(n, roles, spot, near, half) {
-      const me = near || C.you(); let best = spot || null, bs = -1e9; look(me.x, me.y);
+      const me = near || C.you(); let best = spot || null, bs = -1e9; look(me.x, me.y); if (!men.some(b => !dead(b.w))) { bent = wish || pick(['attack', 'mixed', 'defend']); post = null; retake = 0; }
       if (!spot) for (let k = 0; k < 160; k++) { const a = R() * TAU, r = rnd(270, 430), tx = tileOf(me.x + Math.cos(a) * r), ty = tileOf(me.y + Math.sin(a) * r * 0.85); if (tx < 2 || ty < 2 || tx >= C.mw - 2 || ty >= C.mh - 2 || C.at(tx, ty)) continue; let room = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) if (!C.at(tx + i, ty + j)) room++; const s = room + (seen(tx, ty) ? -14 : 0) + R() * 4; if (s > bs) { bs = s; best = [mid(tx), mid(ty)]; } }
       if (!best) best = [me.x + 120, me.y]; if (!spot && !route(best[0], best[1], me.x, me.y)) for (let k = 0; k < 60; k++) { const x = best[0] + (me.x - best[0]) * k / 80, y = best[1] + (me.y - best[1]) * k / 80; if (!C.at(tileOf(x), tileOf(y)) && route(x, y, me.x, me.y)) { best = [x, y]; break; } }
       const L = []; const have = new Set(men.filter(b => !dead(b.w)).map(b => b.role)), order = ORDER.filter(r => !have.has(r)).concat(ORDER.slice().sort(() => R() - 0.5), ORDER);
       for (let k = 0; k < n; k++) { const role = roles && roles[k] || (n === 1 && !have.size ? pick(ORDER) : order[k % order.length]); for (let q = 0; q < 40; q++) { const x = best[0] + rnd(-1, 1) * (12 + q * 1.6), y = best[1] + rnd(-1, 1) * (12 + q * 1.4); if (C.blocked(x, y) || C.folk.some(w => Math.hypot(w.x - x, w.y - y) < 13) || !C.open(best[0], best[1], x, y)) continue; const b = add(x, y, role, half); if (b) L.push(b); break; } }
       // in one group out of four somebody would rather use a blade up close
       if (L.length > 1 && R() < 0.25 && !L.some(b => b.likes && b.role !== 'brute')) { const b = pick(L.filter(q => q.role !== 'brute')); if (b) { b.likes = true; if (![...b.w.inv.all()].some(it => C.meleeOf(it))) b.w.inv.add(C.Inv.make(pick(BLADES))); } }
+      if (bent === 'defend' && !post && L.length) settle(best[0], best[1], me);
       planT = 0; return L;
     }
+    /** the spot they hold from now on: a house if there's one near enough, or just there */
+    function settle(x, y, me) { let B = null, bd = 210; for (const q of houses()) { if (me && Math.hypot(q.x - me.x, q.y - me.y) < 230) continue; const d = Math.hypot(q.x - x, q.y - y); if (d < bd && !q.doors.every(o => o.d.planks)) { bd = d; B = q; } } post = B ? {x: B.x, y: B.y, B} : {x, y, B: null}; }
 
     // ------------------------------------------------------------ what they know
     const foes = () => C.folk.filter(w => w.team !== MINE && !w.hid && !dead(w) && !(C.boxed && C.boxed(w)));
@@ -213,7 +222,7 @@
       if (!lead) return false; const armed = b => !b.dry && fitOf(b.w) !== FIT.melee; if (ev.fort) { ev.fort.until = Math.max(ev.fort.until, now + 6); for (const b of up) if (armed(b) && !ev.fort.who.includes(b)) ev.fort.who.push(b); } hold1(up, cx, cy);
       if (!ev.fort && now > (ev.holdT || 0)) {
         ev.holdT = now + 3; let best = null, bs = 1e9; for (const B of houses()) { const d = Math.hypot(B.x - cx, B.y - cy), you = Math.hypot(B.x - lead.x, B.y - lead.y); if (d > 480 || you < 90 || d > you + 30 || inHouse(B, lead.w.x, lead.w.y) || C.zeds(B.x, B.y, 70, 4) || B.doors.every(q => q.d.planks)) continue; const s = d + Math.max(0, 220 - you) * 0.8 + B.doors.length * 8; if (s < bs) { bs = s; best = B; } }
-        const who = up.filter(armed); if (best && who.length) { ev.fort = {B: best, until: now + rnd(25, 45), who, back: true}; ev.back = null; best.posts.forEach(p => { p.by = null; }); }
+        const who = up.filter(armed); if (best && who.length && !(bent === 'attack' && R() < 0.5)) { ev.fort = {B: best, until: now + (bent === 'attack' ? rnd(10, 18) : rnd(25, 45)), who, back: true}; ev.back = null; best.posts.forEach(p => { p.by = null; }); }
       }
       if (!ev.fort && (!ev.back || now > ev.back.until && Math.hypot(ev.back.x - lead.x, ev.back.y - lead.y) < 170) && (ev.backN || 0) < 3) {
         const away = Math.atan2(cy - lead.y, cx - lead.x); let best = null, bs = -1e9; for (let k = 0; k < 26; k++) { const a = away + rnd(-1.2, 1.2), r = rnd(110, 260), x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r; if (C.blocked(x, y) || C.zeds(x, y, 90, 1)) continue; const s = Math.hypot(x - lead.x, y - lead.y) / 30 + (seen(tileOf(x), tileOf(y)) ? 0 : 4) - r / 90 + R(); if (s > bs) { bs = s; best = [x, y]; } }
@@ -242,6 +251,7 @@
       // you're out cold and there is nobody else about: the nearest one walks up and finishes it
       for (const K of know.values()) { const w = K.w, D = w.down; if (!D || !D.ko || hiding(K)) continue; if (F.some(q => q !== w && !(q.down && (q.down.dead || q.down.ko)) && Math.hypot(q.x - w.x, q.y - w.y) < 330) || C.zeds(w.x, w.y, 120, 1)) continue; let best = null, s0 = 260; for (const b of up) { const d = Math.hypot(b.w.x - w.x, b.w.y - w.y); if (!b.taken && d < s0) { s0 = d; best = b; } } if (best) take(best, 'finish', {who: w}, 2); }
       const L = up.filter(b => !b.taken); if (theDead(up, L, hot, take)) return;
+      if (bent === 'defend' && post && stay(up, L, hot, take, cx, cy)) return;
       if (!lead) { for (const b of L) if (b.duty !== 'loot' || now > b.until) take(b, wantsLoot(b) ? 'loot' : 'search', null, 6); return; }
       // out of ammunition, or a quiet moment and something worth having close by
       for (const b of L) { const poor = b.dry || low(b); if ((poor || !hot && now - lead.t > 5 && b.greed > 0.35) && now > (b.lootT || 0)) { const p = prize(b, poor); if (p) { b.prize = p; b.lootT = now + (poor ? 5 : 12); take(b, 'loot', null, poor ? 9 : 7); } else b.lootT = now + 3; } else if (b.duty === 'loot' && b.prize && now < b.until) b.taken = true; }
@@ -253,7 +263,7 @@
         const W1 = M.length >= 3 ? exits(lead)[0] : null; let g = null; if (W1) g = M.find(b => b.duty === 'watch' && b.door && b.door.x === W1.x && b.door.y === W1.y) || M.find(b => fitOf(b.w) !== FIT.sniper && fitOf(b.w) !== FIT.melee);
         for (const b of M) { if (b === g) { if (b.duty !== 'watch') take(b, 'watch', {door: W1}, 1); } else if (b.duty !== 'base') take(b, 'base', null, 1); b.taken = true; } return;
       }
-      if (!hot) { let k = 0; const stay = ev.band === 'low' ? Math.ceil(M.length / 2) : 0; for (const b of M) { if (k < stay && fitOf(b.w) !== FIT.melee) { if (b.duty !== 'base') take(b, 'base', null, 4); b.taken = true; k++; continue; }          /* (low: half of them would rather wait for you than look for you) */ if (b.duty !== 'search' || now > b.until) take(b, 'search', {slot: k}, rnd(5, 9)); b.slot = k++; } return; }
+      if (!hot) { let k = 0; const stay = bent === 'attack' ? 0 : ev.band === 'low' ? Math.ceil(M.length / 2) : 0; for (const b of M) { if (k < stay && fitOf(b.w) !== FIT.melee) { if (b.duty !== 'base') take(b, 'base', null, 4); b.taken = true; k++; continue; }          /* (low: half of them would rather wait for you than look for you) */ if (b.duty !== 'search' || now > b.until) take(b, 'search', {slot: k}, rnd(5, 9)); b.slot = k++; } return; }
       // a sniper: his own kind answers him from cover, one with a machine gun keeps his head down if near enough, everybody else goes and gets him, from two sides
       if (snip()) {
         ev.mood = 'push'; ev.moodT = now + 6; let k = 0; const D1 = b => Math.hypot(b.w.x - lead.x, b.w.y - lead.y), far = M.filter(b => D1(b) > 140), cov = far.length > 2 ? far.filter(b => fitOf(b.w).sup >= 0.5 && D1(b) < fitOf(b.w).far * 1.5).sort((p, q) => fitOf(q.w).sup - fitOf(p.w).sup)[0] : null; ev.cover1 = cov || null;
@@ -262,9 +272,9 @@
       }
       // the split: who pushes, who keeps your head down, who watches the way out
       const n = M.length, D0 = d => Math.hypot(d.w.x - lead.x, d.w.y - lead.y), keen = b => fitOf(b.w).push * 1.2 + b.aggr + (b.w.vit.hp - 60) / 160 + (b.duty === 'flank' || b.duty === 'rush' ? 0.35 : 0) - D0(b) / 900; M.sort((a, b) => keen(b) - keen(a));
-      let pushers = n === 1 ? (keen(M[0]) > 1.25 ? 1 : 0) : n === 2 ? 1 : n === 3 ? (R() < 0.6 ? 1 : 2) : Math.round(n * 0.45); pushers = clamp(pushers + Math.round((ev.morale - EVEN) * n * 0.9), 0, n); const blind = lead.w.blindT > 0.6 || lead.busy, k0 = [];
+      const bold = bent === 'attack' || now < retake; let pushers = n === 1 ? (keen(M[0]) > (bold ? 0.45 : 1.05) ? 1 : 0) : n === 2 ? (bold ? 2 : 1) : n === 3 ? (bold || R() > 0.6 ? 2 : 1) : Math.round(n * (bold ? 0.75 : 0.5)); pushers = clamp(pushers + Math.round((ev.morale - EVEN) * n * 0.9), 0, n); const blind = lead.w.blindT > 0.6 || lead.busy, k0 = [];
       // the mood: going at you, or digging in and pouring fire at wherever you are. More of that when they've lost people or are hurt
-      if (now > (ev.moodT || 0)) { const lost = men.some(b => dead(b.w)), sore = up.reduce((q, b) => q + b.w.vit.hp, 0) / up.length < 65, p = (0.54 + (lost ? 0.2 : 0) + (sore ? 0.2 : 0) + (up.length < 3 ? 0.1 : 0) - (blind ? 0.2 : 0)) * (ev.mood === 'dig' ? 0.45 + Math.max(0, EVEN - ev.morale) * 1.4 : 1) + (EVEN - ev.morale) * 1.3; ev.mood = R() < p ? 'dig' : 'push'; ev.moodT = now + rnd(11, 20); if (ev.mood === 'dig') ev.barT = now + rnd(0.5, 2); }
+      if (now > (ev.moodT || 0)) { const lost = men.some(b => dead(b.w)), sore = up.reduce((q, b) => q + b.w.vit.hp, 0) / up.length < 65, p = (0.54 + (lost ? 0.2 : 0) + (sore ? 0.2 : 0) + (up.length < 3 ? 0.1 : 0) - (blind ? 0.2 : 0)) * (ev.mood === 'dig' ? 0.45 + Math.max(0, EVEN - ev.morale) * 1.4 : 1) + (EVEN - ev.morale) * 1.3 - (bold ? 0.5 : bent === 'mixed' ? 0.16 : -0.2); ev.mood = R() < p ? 'dig' : 'push'; ev.moodT = now + rnd(11, 20); if (ev.mood === 'dig') ev.barT = now + rnd(0.5, 2); }
       const dig = ev.mood === 'dig'; if (dig) { pushers = lead.w.blindT > 0.6 ? 1 : 0; if (now > (ev.barT || 0) && up.filter(b => b.arr && (b.duty === 'base' || b.duty === 'watch' || b.duty === 'fort') && fitOf(b.w).sup >= 0.5 && rounds(b.w) > 3).length >= Math.min(2, up.filter(b => fitOf(b.w).sup >= 0.5).length)) barrage(rnd(4.5, 9), rnd(2, 4.5)); for (const b of M) if ((b.duty === 'flank' || b.duty === 'rush') && fitOf(b.w) !== FIT.melee && D0(b) > 60) { b.until = 0; b.goal = null; b.spot = null; b.duty = 'base'; } }
       const ways = exits(lead); let guards = n >= 3 && ways.length ? Math.min(ways.length, n >= 5 ? 2 : 1) : 0; if (guards && pushers + guards >= n) pushers = Math.max(1, n - guards - 1);
       let sideN = 0; for (const b of M) {
@@ -275,6 +285,17 @@
         if (duty === 'flank') b.side = sideN++ % 2 ? -(M.side || 1) : (M.side = b.duty === 'flank' ? b.side : pick([-1, 1]));
         if (b.duty === duty && now < b.until && !(o && o.door !== b.door)) { b.taken = true; continue; } if (now < b.until && b.duty !== 'search' && b.duty !== 'heal' && b.duty !== 'loot' && duty !== 'rush' && b.goal) { b.taken = true; continue; } take(b, duty, o, rnd(3.5, 7) * b.patience);
       }
+    }
+    /** a spot of their own: they stay about it whatever you do further off. Too much for them: back, and after a while they come and take it again. True if that's what everybody is doing */
+    function stay(up, L, hot, take, cx, cy) {
+      const far = lead ? Math.hypot(lead.x - post.x, lead.y - post.y) : 1e9, seenNow = hot && lead && now - lead.t < 2.5, there = up.filter(b => Math.hypot(b.w.x - post.x, b.w.y - post.y) < 95).length;
+      if (now < retake) { if (there >= Math.ceil(up.length / 2) && far > 150) { retake = 0; ev.backN = 0; ev.back = null; } else if (!hot) { for (const b of L) if (b.duty !== 'guard' || b.gx === undefined) take(b, 'guard', null, 1e9); return true; } return false; }          // (at it again: whoever is in the way is dealt with as the bold ones do it)
+      const lost = men.filter(b => dead(b.w)).length, in1 = lead && post.B && inHouse(post.B, lead.w.x, lead.w.y) && now - lead.t < 4;
+      if (post.lostT) { if (now > post.lostT) { post.lostT = 0; retake = now + rnd(35, 60); ev.fort = null; ev.back = null; ev.backN = 0; ev.jolt += 0.22; for (const b of up) { b.until = 0; b.goal = b.path = b.spot = null; } return stay(up, L, hot, take, cx, cy); } if (ev.fort && ev.fort.B === post.B) ev.fort = null; return fallBack(up, L.filter(b => !b.taken), take, cx, cy); }
+      if (hot && lead && far < 190 && (ev.band === 'broken' || ev.band === 'low' && (in1 || far < 70 || lost >= up.length))) { post.lostT = now + rnd(16, 30); ev.fort = null; return fallBack(up, L.filter(b => !b.taken), take, cx, cy); }
+      if (post.B && !in1) { if (!ev.fort || ev.fort.B !== post.B) { ev.fort = {B: post.B, until: now + 1e6, who: [], hold: true}; post.B.posts.forEach(p => { p.by = null; }); } for (const b of L) if (!b.taken && !b.dry && fitOf(b.w) !== FIT.melee) { if (!ev.fort.who.includes(b)) ev.fort.who.push(b); if (b.duty !== 'fort') { take(b, 'fort', null, 1e9); b.post = null; } b.taken = true; } } else if (ev.fort && ev.fort.hold) ev.fort = null;
+      for (const b of L) { if (b.taken) continue; const d = lead ? Math.hypot(b.w.x - lead.x, b.w.y - lead.y) : 1e9; if (hot && lead && fitOf(b.w) === FIT.melee && d < 120 && far < 230) { if (b.duty !== 'rush') take(b, 'rush', null, 3); } else if (seenNow && far < fitOf(b.w).far * 1.5 + 90) { if (b.duty !== 'base') take(b, 'base', null, 2); } else if (b.duty !== 'guard') take(b, 'guard', null, 1e9); b.taken = true; }
+      ev.mood = 'dig'; ev.moodT = now + 3; if (seenNow && now > (ev.barT || 0)) barrage(rnd(3, 6), rnd(3, 6)); return true;
     }
     // ------------------------------------------------------------ the dead, and what the squad does about them
     /** the zombies round (x, y): how many, their middle, and how near the nearest is to any of us */
@@ -434,7 +455,7 @@
     const inHouse = (B, x, y) => B.id[idx(tileOf(x), tileOf(y))] === B.k;
     /** who holds the building, and for how long. They don't come looking for you then: you know where they are, they know where you'll come from */
     function hold1(up, cx, cy) {
-      const F = ev.fort; if (F) { if (ev.band === 'high' && !F.z) F.until = Math.min(F.until, now + 8); const K = lead, broke = K && inHouse(F.B, K.w.x, K.w.y) && now - K.t < 4, far = K && Math.hypot(K.x - F.B.x, K.y - F.B.y) > 620; if (now > F.until || broke || far || !F.who.some(b => up.includes(b))) { ev.fort = null; ev.fortT = now + rnd(16, 32); for (const b of up) if (b.duty === 'fort') { b.until = 0; b.spot = b.post = null; } } return; }
+      if (ev.fort && ev.fort.hold) return; if (bent === 'attack' && !ev.fort && ev.band !== 'broken') return; const F = ev.fort; if (F) { if (ev.band === 'high' && !F.z) F.until = Math.min(F.until, now + 8); const K = lead, broke = K && inHouse(F.B, K.w.x, K.w.y) && now - K.t < 4, far = K && Math.hypot(K.x - F.B.x, K.y - F.B.y) > 620; if (now > F.until || broke || far || !F.who.some(b => up.includes(b))) { ev.fort = null; ev.fortT = now + rnd(16, 32); for (const b of up) if (b.duty === 'fort') { b.until = 0; b.spot = b.post = null; } } return; }
       if (now < (ev.fortT || 0) || !lead) return; ev.fortT = now + rnd(9, 18); const sits = ev.band === 'low', C1 = up.filter(b => (b.camps || sits) && fitOf(b.w) !== FIT.melee && !b.dry); if (!C1.length || R() > (sits ? 0.8 : ev.band === 'high' ? 0.2 : 0.55)) return; const seenNow = now - lead.t < 5;
       let best = null, bs = 1e9; for (const B of houses()) { const d = Math.hypot(B.x - cx, B.y - cy), you = Math.hypot(B.x - lead.x, B.y - lead.y); if (d > 520 || you > 560 || inHouse(B, lead.w.x, lead.w.y) || C.zeds(B.x, B.y, 70, 6) || seenNow && d > you + 40) continue; const s = d + Math.max(0, 130 - you) * 1.5; if (s < bs) { bs = s; best = B; } } if (!best) return;
       // mostly those who like it; if that's most of the squad, everybody with a gun
@@ -753,7 +774,7 @@
         if (b.dry && !W(w) && rounds(w) === 0) { if (b.aggr > 0.6 && Math.hypot(K.x - w.x, K.y - w.y) < 130) { setGoal(b, K.x, K.y, {run: true, near: 12}); walk(b, dt, D); if (foe) face(b, foe.x, foe.y); return; } if (!b.spot && budget > 0) { budget--; b.spot = hide(b); } if (b.spot && exposed(b.spot)) b.spot = null; if (b.spot && Math.hypot(b.spot.x - w.x, b.spot.y - w.y) > 9) { setGoal(b, b.spot.x, b.spot.y, {run: true, shy: 2, near: 7}); walk(b, dt, D); } else face(b, K.x, K.y); return; }
         const f = fitOf(w), sup = f.sup > 0.4 || b.role === 'support';
         if (b.spot && (b.spot.open ? Math.hypot(K.x - b.spot.kx, K.y - b.spot.ky) > (ev.murk ? 130 : 80) : exposed(b.spot) && !ev.murk || murk(tileOf(b.spot.x), tileOf(b.spot.y))) && now > (b.reT || 0)) { b.reT = now + rnd(1.6, 3.2); b.spot = null; }
-        if (!b.spot && budget > 0) { budget--; b.spot = ev.back ? perch(b, {ax: ev.back.x, ay: ev.back.y, r: 9}) || hide(b) || stand(b) : perch(b, {}) || perch(b, {ax: (w.x + K.x) / 2, ay: (w.y + K.y) / 2}) || stand(b); if (b.spot) { b.spot.kx = K.x; b.spot.ky = K.y; b.out = false; b.peek = rnd(0, 0.4); } }
+        if (!b.spot && budget > 0) { budget--; b.spot = holds() ? perch(b, {ax: post.x, ay: post.y, r: 9}) || stand(b) : ev.back ? perch(b, {ax: ev.back.x, ay: ev.back.y, r: 9}) || hide(b) || stand(b) : perch(b, {}) || perch(b, {ax: (w.x + K.x) / 2, ay: (w.y + K.y) / 2}) || stand(b); if (b.spot) { b.spot.kx = K.x; b.spot.ky = K.y; b.out = false; b.peek = rnd(0, 0.4); } }
         if (!b.spot && ev.murk && Math.hypot(K.x - w.x, K.y - w.y) < 230) { stop(b); if (!fight(b, foe, beast, sup)) face(b, K.x, K.y); if (murk(tileOf(w.x), tileOf(w.y))) { const a = Math.atan2(w.y - K.y, w.x - K.x); if (!C.blocked(w.x + Math.cos(a) * 9, w.y + Math.sin(a) * 9)) { D.x = Math.cos(a); D.y = Math.sin(a); } } return; }
         if (!b.spot) { setGoal(b, K.x, K.y, {shy: 1, near: ev.murk ? 180 : f.best, brave: true}); walk(b, dt, D); fight(b, foe, beast, sup); return; }
         const d = Math.hypot(b.spot.x - w.x, b.spot.y - w.y); if (d > 26 || !b.arr && d > 9) { b.arr = false; const run = d > 60 && !beast && (!foe || now - (b.hitT || -9) < 1.5 && b.nerve < 0.7 || dist(w, foe) < fitOf(w).near); setGoal(b, b.spot.x, b.spot.y, {shy: 2.2, run, near: 7}); if (!b.path) { b.spot = null; fight(b, foe, beast, sup); return; } if (walk(b, dt, D)) b.arr = true; if (!run || foe && dist(w, foe) < 60) fight(b, foe, beast, sup); else C.trigger(false); if (run && !foe) b.want = null; return; }
@@ -838,6 +859,14 @@
         const w = b.w, p = b.prize; const poor = b.dry || low(b), near = foe && dist(w, foe) < 70; if (foe && !poor || near || beast || !p || p.item && !C.items.includes(p.item)) { b.prize = null; b.until = 0; return ACTS.base(b, dt, D, foe, beast); } const x = p.body ? p.body.x : p.item.x, y = p.body ? p.body.y : p.item.y, d = Math.hypot(x - w.x, y - w.y);
         if (d > 16) { setGoal(b, x, y, {shy: 2.5, run: d > 120 || !!foe, near: 12}); if (!b.path) { b.prize = null; b.until = 0; return; } walk(b, dt, D); return; } stop(b); face(b, x, y); if ((b.lootN = (b.lootN || 0) + dt) < 0.8) return; b.lootN = 0.3;
         const take = p.body ? [...p.body.inv.all()].filter(it => useful(b, it)).sort((a, c) => useful(b, c) - useful(b, a))[0] : null; if (p.item) { C.grab(p.item); after(b); b.prize = null; b.until = 0; } else if (take && (b.took = (b.took || 0) + 1) < 5) { C.takeOff(p.body, take); after(b); } else { b.prize = null; b.took = 0; b.lootN = 0; b.until = 0; }
+      },
+      /** standing guard: a place of his own round the spot, looking outwards; another one now and then */
+      guard(b, dt, D, foe, beast) {
+        const w = b.w; if (!post) { b.duty = 'search'; b.until = 0; return; } if (foe || beast) { fight(b, foe, beast, false); if (foe && Math.hypot(post.x - w.x, post.y - w.y) < 150) { stop(b); return; } }
+        if (G(w) && rounds(w) < (G(w).magSize || G(w).cap || 6) * 0.75 && !foe) reload(b); if (brace(b, dt, D, foe) || idleHeal(b)) return;
+        if (b.gx === undefined || now > (b.gT || 0)) { b.gT = now + rnd(9, 22) * b.patience; let best = null, bs = -1e9; for (let k = 0; k < 18; k++) { const a = R() * TAU, r = rnd(24, 95), x = post.x + Math.cos(a) * r, y = post.y + Math.sin(a) * r, tx = tileOf(x), ty = tileOf(y); if (C.at(tx, ty)) continue; let s = R() * 2; for (const m of men) if (m !== b && !out(m.w) && m.gx !== undefined) s -= Math.hypot(m.gx - x, m.gy - y) < 42 ? 3 : 0; for (const [i, j] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (C.at(tx + i, ty + j)) s += 0.5; if (s > bs) { bs = s; best = [mid(tx), mid(ty)]; } } if (best) { b.gx = best[0]; b.gy = best[1]; } }
+        if (b.gx !== undefined && Math.hypot(b.gx - w.x, b.gy - w.y) > 9) { setGoal(b, b.gx, b.gy, {run: Math.hypot(b.gx - w.x, b.gy - w.y) > 170 || now < retake, shy: 0.7, near: 7}); if (b.path) { walk(b, dt, D); if (!foe && !beast) face(b, ...ahead(b, lead)); return; } b.gT = 0; }
+        stop(b); if (!foe && !beast) { const a = Math.atan2(w.y - post.y, w.x - post.x) + Math.sin(now * 0.5 + b.errW) * 0.9; if (lead && now - lead.t < 20) face(b, lead.x, lead.y); else face(b, w.x + Math.cos(a) * 60, w.y + Math.sin(a) * 60); }
       },
       search(b, dt, D, foe, beast) {
         const w = b.w, K = lead; if (foe || beast) { if (foe) { b.duty = 'base'; b.until = 0; b.spot = null; } fight(b, foe, beast, false); return; }
@@ -1026,9 +1055,9 @@ function ahead(b, K) {
     }
 
     return {
-      get now() { return now; }, men, know, LEVELS, ev, murk, houses, inHouse, spawn, add, route, look, seen, get lead() { return lead; }, get sos() { return sos; }, get level() { return level; }, set level(v) { level = clamp(v | 0, 0, 2); }, get levelName() { return LEVELS[level].name; },
+      get now() { return now; }, men, know, LEVELS, ev, murk, houses, inHouse, spawn, add, route, look, seen, get lead() { return lead; }, get sos() { return sos; }, get way() { return bent; }, set way(v) { wish = WAY[v] ? v : ''; if (wish) { bent = wish; if (bent === 'defend' && men.length) { let x = 0, y = 0; for (const b of men) { x += b.w.x / men.length; y += b.w.y / men.length; } settle(x, y); } else { post = null; if (ev.fort && ev.fort.hold) ev.fort = null; } retake = 0; planT = 0; } }, get post() { return post; }, set post(p) { if (!p) { post = null; return; } bent = wish = 'defend'; settle(p.x, p.y); if (p.here) post.B = null; planT = 0; }, get retaking() { return now < retake; }, get level() { return level; }, set level(v) { level = clamp(v | 0, 0, 2); }, get levelName() { return LEVELS[level].name; },
       gone(w) { const k = men.findIndex(b => b.w === w); if (k >= 0) men.splice(k, 1); for (const b of men) if (b.who && b.who.w === w) { b.who = null; b.duty = 'base'; } know.delete(w); },
-      clear() { sos.length = 0; ev.snipe = null; ev.line = null; ev.zAt = -99; ev.holeT = 0; for (const b of men.slice()) C.remove(b.w); men.length = 0; know.clear(); nogo.clear(); lead = null; ev.fort = null; ev.fortT = 0; ev.zone = null; ev.murk = false; Object.assign(ev, {morale: EVEN, band: '', jolt: 0, zPeak: 0, wild: 0, soul: undefined, morT: undefined, back: null, calm: now, holdT: 0}); },
+      clear() { sos.length = 0; ev.snipe = null; ev.line = null; ev.zAt = -99; ev.holeT = 0; for (const b of men.slice()) C.remove(b.w); men.length = 0; know.clear(); nogo.clear(); lead = null; post = null; retake = 0; ev.fort = null; ev.fortT = 0; ev.zone = null; ev.murk = false; Object.assign(ev, {morale: EVEN, band: '', jolt: 0, zPeak: 0, wild: 0, soul: undefined, morT: undefined, back: null, calm: now, holdT: 0}); },
       /** a gun went off: the ones it passes keep their heads down, everybody else knows where it came from */
       heard(by, x, y, a, range, loud) {
         if (by.team !== MINE && !by.hid && !by.brain && longGun(by) && men.some(b => !out(b.w) && Math.hypot(b.w.x - x, b.w.y - y) < Math.max(loud, 260) * 1.5)) { const far = men.every(b => out(b.w) || Math.hypot(b.w.x - x, b.w.y - y) > 120); if (far || ev.snipe) mark(by); if (ev.snipe) ev.snipe.shot = now; }

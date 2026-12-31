@@ -24,7 +24,7 @@
       if (C.place === 'arena') run('map arena'); else { G.decor(+C.decor); run(`map ${C.place} ${C.size}` + (/^\d+$/.test(C.seed) ? ' ' + C.seed : '')); } G.clearAll(); run('light ' + C.time); run('sight ' + (C.sight ? 'on' : 'off')); run(C.sky === 'clear' ? 'weather clear' : `weather ${C.sky} 80`); anew(); if (+C.zombies) scatter(+C.zombies); if (+C.foes) run('spawn enemy ' + C.foes); note('A new world: ' + C.place + (C.place === 'arena' ? '' : ', ' + C.size));
     }
     /** zombies all over the place, not on top of whoever comes in */
-    function scatter(n) { const L = []; for (let k = 0; k < n * 6 && L.length < n; k++) { const p = G.anywhere(); if (p) L.push([p[0], p[1], Math.random() * 4 | 0, 0, 1]); } G.zedsIn(L); }
+    function scatter(n) { G.natural(n); }
     H.start = async (fresh, o = {}) => {
       if (H.on) return; await keepConf(); const C = H.conf; H.status = 'Making the world'; H.changed(); await new Promise(r => setTimeout(r, 30));
       N.serve({v: A.version(), f: A.fit && A.fit(), id: () => C.id, max: Math.max(2, Math.min(12, +C.max || 12)), name: C.name, log: note, changed: () => { H.changed(); keepPeople(); roster(); }, ran: (P, id, t) => { const q = asked.get(id); if (!q) return; const s = P.name + ': ' + (t || 'done'); if (q.P) N.toOne(q.P, ['con', s]); else note(s); }, isAdmin, banned: k => !!(H.people[k] && H.people[k].ban), saved: k => H.people[k] && H.people[k].at || null, moved: () => { newRun(); if (!laying) anew(); }, like: H.like, ready: H.ready, keep: (k, d) => { const p = who(k); p.name = d.name; p.at = d; }, run: command});

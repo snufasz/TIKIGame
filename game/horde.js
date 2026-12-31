@@ -35,6 +35,8 @@
 (function (global) {
   'use strict';
   const SQRT2 = Math.SQRT2;
+/** 0..1 out of two whole numbers, the same every time */
+  const hash2 = (a, b) => { let n = Math.imul(a, 374761393) + Math.imul(b, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
   const A = {IDLE: 0, WALK: 1, RUN: 2, ATTACK: 3, HIT: 4, DEATH: 5, BRAKE: 6, STUN: 7, SHOVED: 8, SLAM: 9, SWIPE: 10, RAM: 11, EAT: 12};
   const MAD = 250;                 // the 'team' of a spored one: nobody is on it
   const STUN_IMMUNE = 0.7;      // after a stun wears off, a moment where it can't be stunned again (no stun-locking)
@@ -118,6 +120,8 @@
       this.dAtk = new Uint8Array(n); this.dT = F32(); this.dId = new Int16Array(n); this.dCd = F32(); this.dX = F32(); this.dY = F32();
       this.mireT = F32(); this.mireK = F32();                // wading through wire, or with a bad leg: seconds left, and how fast it still goes (0..1)
       // the special ones (0: an ordinary one, 1: the Kan Tiki, kan.js): how many times as much they take, held up over somebody's head, and how long they're roused for
+      // the ones that were here before you came (nat 1) don't know where anybody is: they see (P.seen px, less from behind), hear (noise) and feel you right beside them. know: seconds it still knows. pack: who it strays about with
+      this.nat = new Uint8Array(n); this.know = F32(); this.pack = new Uint16Array(n); this.unwise = true; this.onNotice = null;
       this.kind = new Uint8Array(n); this.tough = F32().fill(1); this.aloft = F32(); this.rageT = F32(); this.orders = new Map(); /* uid -> {x, y, till}: that's where one of them has been told to stand (kan.js) */ this.kindBy = null; this.giant = null; this.beast = null; this.onKind = null; this.toughBy = new Map(); this.onFall = null; this.pace = F32().fill(1); this.ANIM_HIT = A.HIT;          // (kinds over 1: tikis.js. beast(i, dt, P, d): true while one of them is at something; onFall(i, whole): it died, true if it falls its own way; pace: how fast against an ordinary one)
       this.lowAt = () => null; this.lowMap = null;           // fences put up by people (build.js)
       this.doors = null; this.onDoorHit = null;             // (doors.js; onDoorHit(i, door, kind, dx, dy) when a blow lands on one)
@@ -323,6 +327,25 @@
       const c = this.calls.get(id) || {}; c.x = x; c.y = y; c.till = this.time + 5; this.calls.set(id, c); const n = this.count ? this.query(x - r, y - r, x + r, y + r, this._cb || (this._cb = new Int32Array(this.x.length))) : 0; let m = 0;
       for (let q = 0; q < n; q++) { const i = this._cb[q]; if (!this.alive[i] || this.team[i] !== 1 || Math.hypot(this.x[i] - x, this.y[i] - y) > r) continue; if (this.callT[i] <= 0) m++; this.callT[i] = 4 + (this.uid[i] % 7) * 0.3; } return m;
     }
+    /** a noise at (x, y), to be heard r px away: those that don't know where anybody is go and see what it was. The further off, the fewer. id: whose */
+    noise(id, x, y, r, secs = 14) {
+      if (!this.count || !this.unwise) return 0; const n = this.query(x - r, y - r, x + r, y + r, this._cb || (this._cb = new Int32Array(this.x.length))); let m = 0;
+      for (let q = 0; q < n; q++) { const i = this._cb[q]; if (!this.nat[i] || this.know[i] > 0 || !this.alive[i] || !this.own[i] || this.down[i] || this.team[i] !== 1) continue; const d = Math.hypot(this.x[i] - x, this.y[i] - y); if (d > r || d > r * 0.5 && Math.random() < (d / r - 0.5) * 1.6) continue; this.callT[i] = Math.max(this.callT[i], secs * (0.7 + 0.6 * Math.random())); m++; }
+      if (m) { const c = this.calls.get(id) || {x: -1e9, y: 0}; if (Math.hypot(c.x - x, c.y - y) > 40) { c.x = x; c.y = y; } c.till = this.time + secs; this.calls.set(id, c); } return m;
+    }
+    /** now it knows: it saw you, or you hurt it. Those right beside it mostly get it too */
+    notice(i, secs = 8 + Math.random() * 7, quiet = false) {
+      if (!this.nat[i]) return; const fresh = this.know[i] <= 0; this.know[i] = Math.max(this.know[i], secs); this.callT[i] = 0; if (!fresh || quiet) return; if (this.onNotice) this.onNotice(i);
+      const n = this.query(this.x[i] - 80, this.y[i] - 80, this.x[i] + 80, this.y[i] + 80, this._nb || (this._nb = new Int32Array(this.x.length))); for (let q = 0; q < n; q++) { const j = this._nb[q]; if (j !== i && this.nat[j] && this.know[j] <= 0 && this.alive[j] && this.own[j] && Math.random() < 0.6 && this._sees(this.x[i], this.y[i], this.x[j], this.y[j])) this.notice(j, 4 + Math.random() * 4, true); }
+    }
+    /** what it makes out from where it stands, three times a second: anybody near enough, in front of it (behind it: only close by), with nothing in between */
+    _look(i, players, gone) {
+      const X = this.x[i], Y = this.y[i], awake = this.know[i] > 0, f = Math.hypot(this.fX[i], this.fY[i]) || 1;
+      for (let k = 0; k < players.length; k++) {
+        const Q = players[k]; if (Q.team === this.team[i] || gone[k] || Q.off && Q.off()) continue; const dx = Q.x - X, dy = Q.y - Y, d = Math.hypot(dx, dy); let r = Q.seen === undefined ? 240 : Q.seen; if (d > 34 && !awake && (dx * this.fX[i] + dy * this.fY[i]) / (d * f || 1) < 0.2) r *= 0.3; else if (awake) r *= 1.25; if (d > Math.max(34, r)) continue;
+        if (!awake && d > 60 && Math.random() > 1.25 - d / r) continue; if (this._sees(X, Y, Q.gx === undefined ? Q.x : Q.gx, Q.gy === undefined ? Q.y : Q.gy)) { this.notice(i); return; }
+      }
+    }
     /** nobody there yet: keep the main way fresh, on the other core only */
 /** the other core hears of it once in a while, not for every single chair */
     tellOpened(dt) { if (!this._wide || (this._wideT = (this._wideT || 0) - dt) > 0) return; this._wide = false; this._wideT = 0.6; if (this._w) { const on = this._wOn; this._tellMap(); this._wOn = on; } }          // (it does one thing after the other: what's asked from now on goes by the new map)
@@ -423,7 +446,7 @@
 
     _init(i, x, y) {
       {
-        this.x[i] = x; this.y[i] = y; this.vx[i] = 0; this.vy[i] = 0;
+        this.x[i] = x; this.y[i] = y; this.vx[i] = 0; this.vy[i] = 0; this.nat[i] = 0; this.know[i] = 0; this.pack[i] = 0;
         this.phase[i] = Math.random() * 4; this.spd[i] = pick(SPEED_MODS); this.face[i] = 0;
         this.anim[i] = A.IDLE; this.animT[i] = 0; this.alive[i] = 1; this.deadT[i] = 0; this.lastCol[i] = -1;
         let r = Math.random(), role = 0; for (let k = 0; k < ROLE_MIX.length; k++) { if ((r -= ROLE_MIX[k]) <= 0) { role = k; break; } }
@@ -461,7 +484,7 @@
         this.stamina, this.slowT, this.reroute, this.sprinter, this.sprinting, this.braking, this.stX, this.stY, this.qf,
         this.react, this.wobPh, this.wobF, this.wobA, this.hX, this.hY, this.gait, this.fX, this.fY,
         this.spRange, this.spStart, this.spStop, this.spRate, this.urgeT, this.miss, this.bleed, this.spurt, this.hp, this.stunT, this.stunCd,
-        this.gasT, this.madT, this.mad0, this.madCd, this.home, this.uid, this.team, this.zf, this.zfU, this.vsZ, this.dAtk, this.dT, this.dId, this.dCd, this.dX, this.dY, this.atk, this.atkT, this.atkCd, this.atkX, this.atkY, this.atkLive, this.mireT, this.mireK, this.shv, this.shvT, this.slamT, this.full, this.wanA, this.wanT, this.down, this.downCd, this.jolt, this.own, this.callT, this.kind, this.tough, this.aloft, this.rageT, this.pace]) a[i] = a[j];
+        this.gasT, this.madT, this.mad0, this.madCd, this.home, this.uid, this.team, this.zf, this.zfU, this.vsZ, this.dAtk, this.dT, this.dId, this.dCd, this.dX, this.dY, this.atk, this.atkT, this.atkCd, this.atkX, this.atkY, this.atkLive, this.mireT, this.mireK, this.shv, this.shvT, this.slamT, this.full, this.wanA, this.wanT, this.down, this.downCd, this.jolt, this.own, this.callT, this.kind, this.tough, this.aloft, this.rageT, this.pace, this.nat, this.know, this.pack]) a[i] = a[j];
     }
 
     _rebuildHash() {
@@ -558,7 +581,7 @@
       if (!this.alive[i] || this.kind[i] === 1 || this.aloft[i] > 0) return;
       if (this.down[i]) { if (this.onDownHit) this.onDownHit(i, vx, vy); return; }
       if (this.steady && this.atk[i]) return;                                     // (this one isn't enough to stop it: melee.js)
-      this._dropAttack(i);                                                       // (a hit breaks off its attack)
+      this.notice(i); this._dropAttack(i);                                                       // (a hit breaks off its attack)
       if (this.stunT[i] <= 0 && !this.shv[i]) { this.anim[i] = A.HIT; this.animT[i] = 0; }      // a stunned one just gets shoved
       this.vx[i] = vx; this.vy[i] = vy;
     }
@@ -568,7 +591,7 @@
      *  Returns true if this started (or extended) a stun. */
     stun(i, t) {
       if (!this.alive[i] || !(t > 0) || this.kind[i] === 1) return false;
-      if (this.stunT[i] > 0) { const top = t * 0.6; if (top <= this.stunT[i]) return false; this.stunT[i] = top; return true; }
+      this.notice(i); if (this.stunT[i] > 0) { const top = t * 0.6; if (top <= this.stunT[i]) return false; this.stunT[i] = top; return true; }
       if (this.stunCd[i] > 0) return false;
       this._dropAttack(i);
       this.stunT[i] = t; if (this.down[i]) return true; this.anim[i] = A.STUN; this.animT[i] = Math.random() * 0.4;
@@ -810,6 +833,8 @@
         const step = near ? dt : dt * 2;
         const ox0 = x[i], oy0 = y[i];
         if (near) full++;
+        const nat = this.nat[i] && this.unwise && mine === 1 && !this.kind[i] && !this.vsZ[i]; if (nat) { if (this.know[i] > 0) this.know[i] -= step; if ((i * 7 + this.frame) % 20 < (near ? 1 : 2)) this._look(i, players, gone); }
+        const calm = nat && !(this.know[i] > 0) && !this.atk[i] && !this.dAtk[i] && !(pi >= 0 && gone[pi]);          // (it knows of nobody: it strays about, or goes to where it heard something)
         // where it thinks you are: chasers track you exactly, everyone else reacts a little late
         let Px = P.x, Py = P.y;
         if (pi >= 0 && this.lively && this.react[i] > 0 && this.hist[pi]) {
@@ -834,7 +859,7 @@
         if (prey && !odd1 && this.attacks && best < 22 * 22 && nAtk[3] < ATK[3].cap && this.anim[i] !== A.HIT && this._sees(x[i], y[i], P.gx, P.gy)) { this._startAttack(i, 3, ddx / dd, ddy / dd); continue; }
         let ord = !odd1 && this.orders.size && this.orders.get(this.uid[i]) || null; if (ord && (ord.till < this.time || best < 1700)) ord = null;          // (told to keep behind somebody; whoever comes that near is another matter)
         if (this.atkCd[i] > 0) this.atkCd[i] -= step;
-        else if (!odd1 && !ord && this.attacks && near && !pOff && best < ATK[2].max * ATK[2].max && this.anim[i] !== A.HIT && !this.braking[i]) {
+        else if (!calm && !odd1 && !ord && this.attacks && near && !pOff && best < ATK[2].max * ATK[2].max && this.anim[i] !== A.HIT && !this.braking[i]) {
           // running past doesn't save you: it swings at where you'll be a moment from now
           const lead = Math.hypot(P.x + (P.vx || 0) * 0.22 - x[i], P.y + (P.vy || 0) * 0.22 - y[i]);
           const rd = Math.sqrt(best) || 1, rx = (P.x - x[i]) / rd, ry = (P.y - y[i]) / rd, caps = Math.max(1, players.length);
@@ -846,8 +871,14 @@
           this.animT[i] += step;
           if (this.animT[i] < 0.28) has = false; else this.anim[i] = A.WALK;
         }
-        const roam = over && !prey;                  // dead and picked clean: nothing here any more, they drift apart
-        if (has && roam) {
+        const roam = over && !prey || calm;                  // dead and picked clean: nothing here any more, they drift apart
+        if (has && calm) {
+          let to = false; if (this.callT[i] > 0) { this.callT[i] -= step; const cd = F[7].key ? this.distAt(F[7], TX, TY) : Infinity; if (cd < 2.5) this.callT[i] = 0; else if (cd < 130) { to = true; this.flowAt(F[7], x[i], y[i], f); ix = f[0]; iy = f[1]; if (near && this.nearWall[c] && !this._clear(x[i], y[i], x[i] + ix * 14, y[i] + iy * 14) && this._losDir(F[7], x[i], y[i], f)) { ix = f[0]; iy = f[1]; } } }
+          if (!to) {          // nothing to go by: it stands about, and now and then the lot of them stray off somewhere together
+            const g = this.pack[i] || this.uid[i], turn = Math.floor((this.time + g % 97) / 7), h = hash2(g, turn); if ((this.wanT[i] -= step) <= 0) { this.wanT[i] = 0.6 + Math.random() * 1.2; this.wanA[i] = h < 0.55 ? 99 : hash2(turn, g + 5) * Math.PI * 2 + (Math.random() - 0.5) * 0.9; }
+            if (this.wanA[i] > 50) has = false; else { ix = Math.cos(this.wanA[i]); iy = Math.sin(this.wanA[i]); const ax = x[i] + ix * 22, ay = y[i] + iy * 22; if (!this._clear(x[i], y[i], ax, ay) || this.wet && this.wet[((ay / tile) | 0) * mw + ((ax / tile) | 0)]) { this.wanA[i] += (this.uid[i] & 1 ? 1 : -1) * step * 5; this.wanT[i] = Math.max(this.wanT[i], 0.5); } }
+          }
+        } else if (has && roam) {
           if ((this.wanT[i] -= step) <= 0) {
             this.wanT[i] = 1.5 + Math.random() * 3.5;
             this.wanA[i] = dd < 90 ? Math.atan2(y[i] - P.y, x[i] - P.x) + (Math.random() - 0.5) * 1.6 : Math.random() < 0.4 ? 99 : Math.random() * Math.PI * 2;
@@ -1005,7 +1036,7 @@
         if (this.sprinting[i]) sprinting++;
         const lunging = this.lungeT[i] > 0;
         const surge = this.lively && !this.sprinting[i] ? 1 + 0.14 * Math.sin(this.time * this.wobF[i] * 0.45 + this.wobPh[i] * 1.7) : 1;
-        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? 0.55 : 1) * (this.rageT[i] > 0 ? 1.4 : 1) * this.pace[i] * orderK;
+        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? calm && this.callT[i] > 0 ? 0.85 : 0.5 : 1) * (this.rageT[i] > 0 ? 1.4 : 1) * this.pace[i] * orderK;
         const sp = this.avoidance ? spFree * this.qf[i] : spFree;
         // ---- same movement rules as the player: accelerate, friction, and skid-brake when reversing fast
         const ux = vs0 ? vx[i] / vs0 : 0, uy = vs0 ? vy[i] / vs0 : 0;

@@ -208,7 +208,7 @@
     }
     const fresh = uid => ({uid, s: Array.from({length: 10}, sample), h: -1, n: 0, lt: -1, kx: 0, ky: 0, pred: false, hold: 0, own: false, ghost: 0, aS: -1e9, hit: false, was: 0, wasV: 0, mad: 0, seen: now(), src: null, downT: 0, variant: 0, f: 0, hp: 100, miss: 0, team: 1, new: true});
     /** what can't be seen of one, when it's handed over. Numbers rounded, in this order */
-    const HID = ['hp', 'team', 'home', 'gasT', 'madT', 'mad0', 'madCd', 'stamina', 'lungeCd', 'mireT', 'mireK', 'full', 'callT', 'stunCd', 'downCd', 'miss'], NOW = ['vx', 'vy', 'anim', 'animT', 'face', 'phase', 'variant', 'arm', 'atk', 'atkT', 'atkX', 'atkY', 'atkLive', 'atkCd', 'shv', 'shvT', 'slamT', 'stunT', 'sprinting', 'urgeT', 'braking', 'lungeT'];
+    const HID = ['hp', 'team', 'home', 'gasT', 'madT', 'mad0', 'madCd', 'stamina', 'lungeCd', 'mireT', 'mireK', 'full', 'callT', 'stunCd', 'downCd', 'miss', 'nat', 'know', 'pack'], NOW = ['vx', 'vy', 'anim', 'animT', 'face', 'phase', 'variant', 'arm', 'atk', 'atkT', 'atkX', 'atkY', 'atkLive', 'atkCd', 'shv', 'shvT', 'slamT', 'stunT', 'sprinting', 'urgeT', 'braking', 'lungeT'];
     const packZ = i => { const H = G.horde, o = [H.uid[i], R(H.x[i] * 10) / 10, R(H.y[i] * 10) / 10]; for (const k of HID) o.push(R(H[k][i] * 100) / 100); for (const k of NOW) o.push(R(H[k][i] * 100) / 100); return o; };
     /** whole: also what it's in the middle of (otherwise that goes on from what is seen here) */
     const unpackZ = (i, m, whole) => { const H = G.horde; let k = 3; for (const q of HID) H[q][i] = m[k++]; if (whole) for (const q of NOW) H[q][i] = m[k++]; H.uid[i] = m[0]; if (H.team[i] !== 1) H.odd = Math.max(1, H.odd); H.nature(i); H.fX[i] = [0, -1, 1, 0][H.face[i]] || 0; H.fY[i] = [1, 0, 0, -1][H.face[i]] || 0; };
