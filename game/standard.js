@@ -19,7 +19,7 @@
   class Standard {
     constructor(W, o = {}) {
       this.W = W; this.hard = Math.max(0, Math.min(3, o.hard === undefined ? 1 : o.hard | 0)); this.H = HARD[this.hard]; this.day = 1; this.t = 24; this.time = 0; this.war = 0; this.warDay = o.warDay || (W.rnd() < 0.5 ? 3 : 4); this.stage = 'city'; this.wave = 0; this.left = 0; this.light = ''; this.on = true;
-      this.phase = 'calm'; this.phaseT = 95 * this.H.rest; this.stress = 0; this.lastHp = new Map(); this.squads = []; this.strayT = 50; this.huntT = 200; this.guard = {left: 0, L: [], met: false, awayT: 0}; this.quietT = 0; this.sweepT = 0; this.team = 20; this.giantDay = 0; this.log = []; this.tellT = 0;
+      this.phase = 'calm'; this.phaseT = 95 * this.H.rest; this.stress = 0; this.lastHp = new Map(); this.squads = []; this.strayT = 50; this.huntT = 200; this.guard = {left: 0, L: [], met: false, awayT: 0}; this.quietT = 0; this.sweepT = 0; this.team = 20; this.giantDay = 0; this.log = []; this.tellT = 0; this.master = !!o.master; if (this.master) this.warDay = 99;
       const [x0, y0, x1, y1] = W.core; this.cx = (x0 + x1) / 2; this.cy = (y0 + y1) / 2; this.hw = (x1 - x0) / 2; this.hh = (y1 - y0) / 2; this.far = Math.max(...[[0, 0], [W.mw, 0], [0, W.mh], [W.mw, W.mh]].map(([x, y]) => this.dist(x, y))); this.guard.left = Math.round((8 + 4 * this.hard) * (W.big || 1));
     }
     say(t) { this.log.push([Math.round(this.time), t]); if (this.log.length > 300) this.log.shift(); if (this.W.note) this.W.note(t); }
@@ -27,11 +27,11 @@
     dist(x, y) { return Math.hypot(Math.max(0, Math.abs(x - this.cx) - this.hw), Math.max(0, Math.abs(y - this.cy) - this.hh)); }
     inside(x, y, m = 0) { return Math.abs(x - this.cx) < this.hw + m && Math.abs(y - this.cy) < this.hh + m; }
     /** where the edge of the gas is now, and where it will be by the evening of a day */
-    gasEnd(day) { return Math.max(day >= LASTDAY ? 26 : 60, GAS[Math.min(GAS.length - 1, day)] * this.far); }
+    gasEnd(day) { if (this.master) return Math.max(200, [1.04, 0.95, 0.87, 0.79, 0.72, 0.65][Math.min(5, day)] * this.far); return Math.max(day >= LASTDAY ? 26 : 60, GAS[Math.min(GAS.length - 1, day)] * this.far); }
     get gas() { return Standard.gasOf({a: this.gasEnd(this.day - 1), b: this.gasEnd(this.day), t: this.t, day: this.day}); }
     /** what it does to somebody standing there, a second */
     burn(x, y) { return Standard.burnOf(this.dist(x, y) - this.gas, this.day, this.hard); }
-    state() { return {on: this.on, day: this.day, t: Math.round(this.t * 10) / 10, len: LEN, a: Math.round(this.gasEnd(this.day - 1)), b: Math.round(this.gasEnd(this.day)), last: LASTDAY, stage: this.stage, war: this.war, wave: this.wave, left: Math.max(0, Math.round(this.left)), hard: this.hard, core: this.W.core.map(Math.round)}; }
+    state() { return {on: this.on, day: this.day, t: Math.round(this.t * 10) / 10, len: LEN, a: Math.round(this.gasEnd(this.day - 1)), b: Math.round(this.gasEnd(this.day)), last: LASTDAY, stage: this.stage, war: this.war, wave: this.wave, left: Math.max(0, Math.round(this.left)), hard: this.hard, core: this.W.core.map(Math.round), alarm: this.alarm ? [this.alarm.x, this.alarm.y] : 0}; }
     changed() { this.tellT = 6; this.W.changed(this.state()); }
     /** how much there is of everything that day */
     get much() { const n = this.W.players().length || 1, night = /night/.test(this.light) ? 1.35 : 1; return this.H.n * (0.72 + 0.28 * n) * (0.75 + 0.25 * Math.min(12, this.day)) * night; }
@@ -43,7 +43,7 @@
     }
     nextDay() {
       this.day++; this.t -= LEN; const was = this.war; this.war = this.day === this.warDay ? 1 : 0; if (this.war) { this.warT = 72; this.say('Total War'); } else if (was) this.say('The war is over'); this.say('Day ' + this.day);
-      if (this.day === LASTDAY && this.stage === 'city') this.say('The gas goes all the way to the middle'); if (this.day > LASTDAY && this.stage === 'city') this.lastStand(20); this.changed();
+      if (this.master) { this.changed(); return; } if (this.day === LASTDAY && this.stage === 'city') this.say('The gas goes all the way to the middle'); if (this.day > LASTDAY && this.stage === 'city') this.lastStand(20); this.changed();
     }
     /** how hard a time they're having: rises with what they lose, sinks by itself */
     feel(P, dt) { let hurt = 0; for (const p of P) { const w = this.lastHp.get(p.id); if (w !== undefined && p.hp < w) hurt += w - p.hp; this.lastHp.set(p.id, p.hp); } this.stress = Math.max(0, Math.min(100, this.stress + hurt * 1.6 / P.length + (this.W.near ? Math.min(6, this.W.near(P)) * dt * 0.9 : 0) - dt * 2.2)); this.quietT = this.stress > 18 ? 0 : this.quietT + dt; }
@@ -75,10 +75,19 @@
     /** who has been here long enough, is far away or dead, goes */
     people(P) { this.W.sweep(); for (const q of this.squads) if (q.k === 'hunt' && !q.back && q.s.home && (q.life <= 0 || q.s.hurt())) { q.back = true; q.life = 100; q.s.home(this.cx, this.cy + this.hh * 0.5); this.say(q.s.hurt() ? 'They have had enough and go home' : 'They found nothing and go home'); } this.squads = this.squads.filter(q => { q.life -= 4; if (!q.s.alive()) return false; const d = Math.min(...P.map(p => Math.hypot(p.x - q.s.x, p.y - q.s.y))); if (q.s.hired && q.s.hired()) return true; if (d > 1250 || q.life <= 0 && d > 420 || q.life < -240 && d > 330) { q.s.gone(); return false; } return true; }); }
     // ---------------------------------------------------------------- the building in the middle: held by people with good guns. Some of them come looking for you if you sit still too long
+    shuffled(L) { return L.map(q => [this.W.rnd(), q]).sort((a, b) => a[0] - b[0]).map(q => q[1]); }
+    /** every door of it is wired: whoever comes in sets it off, the nearest of them come running, and so does everything dead in the neighbourhood. After a while it's quiet and set again */
+    alarmStep(P, dt) {
+      const W = this.W, G = this.guard; if (!W.within) return; if (this.alarm) { this.alarm.t -= dt; if (this.alarm.t > 0) return; for (const s of G.L || []) if (s.was) { if (s.S) s.S.post = s.was; s.was = null; } this.alarm = null; this.armT = 60; this.changed(); return; }
+      if ((this.armT = (this.armT || 0) - dt) > 0 || this.stage !== 'city' || !G.met || !(G.left > 0)) return; const p = P.find(q => W.within(q.x, q.y)); if (!p) return;
+      const g = W.gates().reduce((m, e) => { const d = Math.hypot(e.x - p.x, e.y - p.y); return !m || d < m[0] ? [d, e] : m; }, null), x = Math.round(g && g[0] < 220 ? g[1].x : p.x), y = Math.round(g && g[0] < 220 ? g[1].y : p.y); this.alarm = {x, y, t: 40}; if (W.call) W.call(p.x, p.y, 30); this.say('Alarm'); this.changed();
+      for (const s of (G.L || []).filter(s => s.alive()).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y)).slice(0, 4)) if (s.S && Math.hypot(s.x - p.x, s.y - p.y) > 70) { s.was = s.S.post || {x: s.x, y: s.y, here: 1}; s.S.post = {x: p.x, y: p.y, here: 1}; }
+    }
     middle(P, dt) {
+      this.alarmStep(P, dt);
       const W = this.W, R = W.rnd, G = this.guard, near = Math.min(...P.map(p => this.dist(p.x, p.y))); if (this.stage !== 'city') return;
-      if (!G.met && near < 640 && G.left > 0) { G.met = true; G.L = []; const teams = Math.max(1, Math.min(4, Math.round(G.left / 5))); for (let k = 0; k < teams; k++) { const n = Math.round(G.left / teams), a = (k + 0.5) / teams * 6.283, x = this.cx + Math.cos(a) * this.hw * 0.55, y = this.cy + Math.sin(a) * this.hh * 0.55, q = W.spot(x, y, 0, 170, {any: true, core: true}); if (!q) continue; const s = W.squad({x: q[0], y: q[1], n, team: 3 + k, way: 'defend', post: {x: q[0], y: q[1], here: 1}, hard: Math.min(2, this.H.foe + 1), loot: 'rich', ally: 1}); if (s) G.L.push(s); } this.say(`${G.left} in the middle`); }
-      else if (G.met) { const n = G.L.reduce((a, s) => a + s.count(), 0); G.left = n; if (near > 1100) { if ((G.awayT += dt) > 40) { G.met = false; G.awayT = 0; for (const s of G.L) s.gone(); G.L = []; } } else G.awayT = 0; if (!n && near < 30 && P.some(p => this.inside(p.x, p.y))) { this.lastStand(150); return; } }
+      if (!G.met && near < 640 && G.left > 0) { G.met = true; G.L = []; const gates = W.gates ? W.gates() : [], each = gates.length > 11 ? 1 : 2; let inside = G.left; if (gates.length) { inside = Math.max(G.first ? 0 : 3, Math.round(G.left * 0.35)); const at = G.first ? this.shuffled(gates).slice(0, Math.ceil((G.left - inside) / each)) : gates; for (const g of at) { const s = W.squad({x: g.ix, y: g.iy, n: each, gate: 1, way: 'defend', post: {x: g.ix, y: g.iy, here: 1}, hard: Math.min(2, this.H.foe + 1), loot: 'rich', ally: 1}); if (s) { s.gate = g; G.L.push(s); } } G.first = true; } const teams = inside > 0 ? Math.max(1, Math.min(3, Math.round(inside / 5))) : 0; for (let k = 0; k < teams; k++) { const n = Math.round(inside / teams), a = (k + 0.5) / teams * 6.283, x = this.cx + Math.cos(a) * this.hw * 0.55, y = this.cy + Math.sin(a) * this.hh * 0.55, q = W.spot(x, y, 0, 170, {any: true, core: true}); if (!q) continue; const s = W.squad({x: q[0], y: q[1], n, team: 3 + k, way: 'defend', post: {x: q[0], y: q[1], here: 1}, hard: Math.min(2, this.H.foe + 1), loot: 'rich', ally: 1}); if (s) G.L.push(s); } G.left = G.L.reduce((a, s) => a + s.count(), 0); this.say(`${G.left} in the middle, ${gates.length} ways in`); }
+      else if (G.met) { const n = G.L.reduce((a, s) => a + s.count(), 0); G.left = n; if (near > 1100) { if ((G.awayT += dt) > 40) { G.met = false; G.awayT = 0; for (const s of G.L) s.gone(); G.L = []; } } else G.awayT = 0; if (!n && near < 30 && !this.master && P.some(p => this.inside(p.x, p.y))) { this.lastStand(150); return; } }
       if ((this.huntT -= dt) <= 0) { this.huntT = 150 + R() * 130; const idle = this.quietT > 100, chance = idle ? 0.8 : 0.3; if (G.left > 2 && this.day >= 2 && near > 420 && R() < chance && !this.squads.some(q => q.hunt)) { const p = this.one, a = Math.atan2(this.cy - p.y, this.cx - p.x), q = W.spot(p.x + Math.cos(a) * 560, p.y + Math.sin(a) * 560, 0, 260, {}); if (q) { const n = 2 + (R() * 2 | 0) + (this.hard > 1 ? 1 : 0); this.add('hunt', {x: q[0], y: q[1], n, team: 7, way: 'attack', at: idle ? [p.x, p.y] : null, hunt: 1, ally: 1}, idle ? 170 : 130); this.say(idle ? 'They come for whoever sits still' : 'A group from the middle is out looking for things'); } } }
     }
     /** the building is theirs, or there's nowhere else left: a breather, time to get ready, and then they come for good */

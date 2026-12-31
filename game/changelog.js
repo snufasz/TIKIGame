@@ -2,6 +2,23 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 51, date: '31 December 2026', list: [
+      'All the other modes are here. Vote for them on a server, or start them alone from New game.',
+      'Warfield: loot, pick a point, hold it for three days against zombies and armed groups. Shop, boss waves and a last wave. Lose the point and you have a short time to take it back.',
+      'Endless: waves without end, a shop, a random weapon box, weapon upgrades, and your ammo never runs out.',
+      'CQB PvP: two teams, plant the bomb or stop it, buy your gear each round. Computer players fill the teams.',
+      'CQB PvE: eight missions together: clear armed enemies, bring hostages out, defuse in time, or clear zombies.',
+      'Hide and Seek: hiders have no weapons, only tricks. Your team shows on the map and has its own radio. Found means out for the round.',
+      'Mastermind: one of you commands the zombies from above, unlocks new kinds, mutates them and talks to everybody. The others have to last five days.',
+      'HATRED: everybody needs 50 Honor. No zombies, only Henry. He can use bits of your voice in that match; nothing is saved or sent, and you can turn it off in Settings, Game.',
+      'Tutorial: Sergeant Mini Moca teaches you everything he knows. He is not nice about it.',
+      'The building in the middle has guards at every way in, and an alarm. Walk in and the nearest of them come running, and so does everything dead around there.',
+      'New covers for HATRED and the Tutorial, and covers for every setting of the new modes.',
+      'New setting: Calmer flashes, for flashing and glitching pictures.',
+      'Walkie talkies only reach your own team in the modes with teams.',
+      'New key: P opens the shop and does what a mode asks for. You can change it in Settings.',
+      'For admins: play <mode> in the console starts a mode at once.'
+    ]},
     {v: 50, date: '31 December 2026', list: [
       'Game modes. On a server everybody now sees the same screen first: what do we play? Everybody votes, then on the city, its size and how hard it is. Every mode, city, size and difficulty has its own moving cover. You can talk while you choose, and you see who everybody is and their Honor.',
       'Standard, the first mode. You all start in one house with a few everyday things. A day is 12 minutes, and it is Day 1.',

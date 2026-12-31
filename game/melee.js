@@ -199,6 +199,7 @@
         A.n = Math.max(1, n);
       }
       A.box = hb.spawn(Object.assign(own, box));
+      if (C.swung) C.swung(a, reach, w, heavy);
       if (M.bash) C.slash({kind: 'gust', own: true, x: pl.x, y: pl.y, a, t: 0, life: M.rush ? live : 0.17, rush: M.rush});
       else C.slash(A.streak = {kind: 'blade', own: true, x: pl.x, y: pl.y, a, t: 0, live, life: live + 0.09, M, s, r1: 10 + w.len, r0: 8 + w.len * (w.type === 'blunt' ? 0.2 : 0.3), heavy, chop: M.chop ? chopRange(a, M.side) : null, swat: w.type === 'swat', type: w.type});
       if (heavy) C.dust(a);

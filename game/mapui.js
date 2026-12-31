@@ -67,6 +67,8 @@
       for (const [dx, dy, far] of RAYS) { let px = x / T, py = y / T; for (let d = 0; d < far; d += 0.5) { px += dx * 0.5; py += dy * 0.5; const X = Math.floor(px), Y = Math.floor(py); if (X < 0 || Y < 0 || X >= W || Y >= M.mh) break; const c = Y * W + X; mark(c); if (S[c] === 1 || S[c] === 3) break; if (M.inner && M.inner[c]) for (const q of [c - 1, c + 1, c - W, c + W]) if (S[q] === 1 || S[q] === 2) mark(q); } }
       for (const t of M.towns || []) if (!A.known.includes(t.n) && tx > t.x - 6 && ty > t.y - 6 && tx < t.x + t.w + 6 && ty < t.y + t.h + 6) A.known.push(t.n);
     };
+    /** all of it as a picture, a dot to a tile, whatever you've seen of it (the Mastermind's screen) */
+    A.full = () => { const c = document.createElement('canvas'), M = A.M; c.width = M.mw; c.height = M.mh; const e = c.getContext('2d'); for (let q = 0; q < M.mw * M.mh; q++) { e.fillStyle = ink(q); e.fillRect(q % M.mw, (q / M.mw) | 0, 1, 1); } return c; };
     A.reveal = () => { const n = A.seen.length; for (let c = 0; c < n; c++) mark(c); for (const t of A.M.towns || []) if (!A.known.includes(t.n)) A.known.push(t.n); };
     A.forget = () => { A.seen.fill(0); A.known.length = 0; bg.fillStyle = `rgb(${PAPER})`; bg.fillRect(0, 0, A.M.mw, A.M.mh); lastTile = -1; };
 

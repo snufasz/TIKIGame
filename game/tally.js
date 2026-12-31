@@ -38,11 +38,14 @@
   }
   class Run {
     constructor({wait = 4.5, stay = 60} = {}) { this.wait = wait; this.stay = stay; this.reset(); }
-    reset() { this.sheets = new Map(); this.time = 0; this.deadT = 0; this.over = null; this.left = 0; this.likes = new Map(); this.ready = new Set(); }
+    reset() { this.sheets = new Map(); this.time = 0; this.deadT = 0; this.over = null; this.left = 0; this.likes = new Map(); this.ready = new Set(); this.force = null; }
+    /** a mode is over by its own rules: f(key) says who won. words: what stands over it all */
+    finish(q) { if (!this.over) this.force = q; }
     /** what he did here in all: since he came in, and before the line broke or he went away for a while */
     of(p) { let s = this.sheets.get(p.key); if (!s) this.sheets.set(p.key, s = {id: p.id, base: fresh(), now: fresh()}); if (s.id !== p.id) { s.base = add(s.base, s.now); s.now = fresh(); s.id = p.id; } if (p.got) s.now = p.got; return add(s.base, s.now); }
     step(dt, people) {
-      if (this.over) { this.left -= dt; const here = new Set(people.map(p => p.key)); for (const k of this.ready) if (!here.has(k)) this.ready.delete(k); return !people.length || this.left <= 0 || this.ready.size >= people.length || !people.some(p => p.dead) ? 'again' : ''; }
+      if (this.over) { this.left -= dt; const here = new Set(people.map(p => p.key)); for (const k of this.ready) if (!here.has(k)) this.ready.delete(k); return !people.length || this.left <= 0 || this.ready.size >= people.length || !this.over.words && !people.some(p => p.dead) ? 'again' : ''; }
+      if (this.force && people.length) { const q = this.force; this.over = result(people.map(p => ({...p, r: this.of(p)})), this.time); this.over.words = q.words; this.over.note = q.note || ''; for (const r of this.over.rows) { r.won = !!(q.won && q.won(r.key)); if (r.won) r.honor += q.extra || 25; } this.left = this.stay; return 'over'; }
       const sheets = people.map(p => this.of(p)); if (!people.length) { this.deadT = 0; return ''; } if (people.some(p => !p.dead)) { this.time += dt; this.deadT = 0; return ''; }
       if ((this.deadT += dt) < this.wait) return ''; this.over = result(people.map((p, i) => ({...p, r: sheets[i]})), this.time); this.left = this.stay; return 'over';
     }

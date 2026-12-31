@@ -51,7 +51,7 @@
     }
     const tickOf = (w, b, ch) => V.tick(A.snd, b.st, b.mood, ch, w === A.me() ? null : w);
     /** w says q = [whose lines 'f' 'm' 'c', topic, which, what goes in the gap, typing sound], here and for everybody else */
-    function say(w, q) { put(w, q); if (A.send) A.send(w, q); }
+    function say(w, q) { if (w.mum) return; put(w, q); if (A.send) A.send(w, q); }
     // ---------------------------------------------------------------- enemies
     const dirTo = (w, x, y, hu) => (hu ? L.hu.DIRS : DIRS)[((Math.round(Math.atan2(y - w.y, x - w.x) / (Math.PI / 4)) % 8) + 8) % 8], audience = w => A.players().some(p => Math.hypot(p.x - w.x, p.y - w.y) < 520), up = b => !b.w.down;
     /** which language this lot speaks among themselves: they stay with it, or nobody would understand the answers */
