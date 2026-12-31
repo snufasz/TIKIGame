@@ -5,8 +5,8 @@
  *   in the sound thread   'voice-out', one for everybody who speaks: puts the pieces (20 ms each) in their places in time
  *
  * Straight from one to the other: microphone (voicedsp.js, voice-grab) -> worker -> line -> worker -> voice-out. The page only hears who is speaking and how loud.
- *   page -> worker   {ch} a line   {mic: port, rate}   {gate: [send, speaking, loud]}   {in: bytes}   {who: id, port}   {gone: id}
- *   worker -> page   {ready: works}   {says: [id, speaking, loud]}   {out: bytes} no line of its own   {up: line open}
+ *   page -> worker   {ch} a line   {mic: port, rate}   {gate: [send, speaking, loud]}   {in: bytes}   {who: id, port, k}   {gone: id, k}   {ping}      (k: which outlet; the end of an old one is not the end of a new one)
+ *   worker -> page   {ready: works}   {says: [id, speaking, loud, k of the outlet it has or 0]}   {out: bytes} no line of its own   {up: line open}   {pong, got: pieces that came by the line so far}   {oops}
  */
 (function (global) {
   'use strict';
@@ -22,7 +22,8 @@
       _to(n, wait) { this.cur = Math.round(n * this.L - wait * sampleRate); this.n = -1; this.fade = 1; this.miss = 0; }
       piece(n, d, talking) {
         const L = this.L, t = currentTime; if (d.length !== L) { const o = new Float32Array(L), k = d.length / L; for (let i = 0; i < L; i++) { const x = i * k, j = x | 0, f = x - j; o[i] = d[j] * (1 - f) + d[Math.min(d.length - 1, j + 1)] * f; } d = o; }
-        let e = 0; for (let i = 0; i < L; i += 4) e += d[i] * d[i]; e = Math.sqrt(e * 4 / L); d.quiet = !talking || e < this.avg * 0.35; this.avg += (e - this.avg) * (e > this.avg ? 0.2 : 0.01);
+        let e = 0; for (let i = 0; i < L; i += 4) e += d[i] * d[i]; if (!(e < 1e9)) return;          // (one number that is none, and whatever comes after it stays silent for good)
+        e = Math.sqrt(e * 4 / L); d.quiet = !talking || e < this.avg * 0.35; this.avg += (e - this.avg) * (e > this.avg ? 0.2 : 0.01);
         const lead = (n * L - this.cur) / sampleRate; if (!this.on || lead > 0.7 || lead < -3) { this.on = true; this.starved = false; this.hold.clear(); this.top = -1; this.win.length = 0; this._to(n, 0.05); }
         else if (this.starved && n * L >= this.cur - L || lead < 0.004 && !this.hold.size && n > this.top) {          // (he had fallen silent, or it was held up on the way: go on from here, with a bit more to spare each time it happens soon again)
           this.often = t - this.lateT < 4 ? Math.min(5, this.often + 1) : 0; if (t - this.end < 0.4) { this.lateT = t; this.st.late++; } this.starved = false; this._to(n, 0.02 + 0.012 * this.often);
@@ -45,7 +46,7 @@
         for (let i = 0; i < o.length; i++) {
           if (this.starved) { const g = this.miss < 1 ? 1 - this.miss : 0; o[i] = g > 0 && this.now ? this.now[(this.miss * 3 * L | 0) % L] * g * g * 0.8 : 0; this.miss += 1 / (3 * L); if (currentTime - this.end < 0.4) this.st.holes++; if (currentTime - this.end < 0.4) this.st.all++; continue; }          // (nothing there: the last sound runs out, softly)
           if (this.cur < 0) { this.cur++; continue; } const n = Math.floor(this.cur / L); if (n !== this.n) { if (this.n < 0 && !this.hold.has(n) && this.top > n && this.cur < this.first(n) * L) { this.cur++; continue; } if (!this._next(n)) { i--; continue; } }
-          const k = this.cur - this.n * L; let v = this.now ? this.now[k] : 0; if (this.miss) { v *= Math.pow(0.6, this.miss - 1 + k / L); if (this.miss > 4) v = 0; this.st.holes++; } if (this.fade > 0) { v *= 1 - this.fade; this.fade = Math.max(0, this.fade - 1 / 144); } o[i] = v; this.st.all++; this.cur++;
+          const k = this.cur - this.n * L; let v = this.now ? this.now[k] : 0; if (this.miss) { v *= Math.pow(0.6, this.miss - 1 + k / L); if (this.miss > 4) v = 0; this.st.holes++; } if (!(v > -8 && v < 8)) v = 0; if (this.fade > 0) { v *= 1 - this.fade; this.fade = Math.max(0, this.fade - 1 / 144); } o[i] = v; this.st.all++; this.cur++;
         }
         for (let c = 1; c < outputs[0].length; c++) outputs[0][c].set(o); return !this.dead;
       }
@@ -55,7 +56,7 @@
   }
   if (typeof importScripts !== 'function') return;
   // ---------------------------------------------------------------- the worker
-  const lines = new Set(), who = new Map(), gate = {send: false, speaking: false, loud: 0}; let enc = null, mic = null, t = 0, line = null;
+  const lines = new Set(), who = new Map(), gate = {send: false, speaking: false, loud: 0}; let enc = null, mic = null, t = 0, line = null, got = 0;
   const works = typeof AudioEncoder === 'function' && typeof AudioDecoder === 'function', tell = (m, x) => postMessage(m, x || []); tell({ready: works});
   // ---- out: twenty milliseconds at a time, two to a packet, and the two before them once more, so that a lost packet costs nothing (voice.js has what a packet looks like)
   let old = [], cur = [], n0 = 0, oldN = -9; const order = [];
@@ -71,8 +72,8 @@
   // ---- in: [4, whose, speaking, loud, packet]
   function said(b) {
     if (b.length < 7 || !works) return; const id = b[1], talking = !!(b[2] & 1), loud = b[3] / 255; b = b.subarray(4); let q = who.get(id);
-    if (!q || !q.dec || q.dec.state === 'closed') { const port = q && q.port; q = {id, port: port || null, wait: [], hold: new Map(), n: -1, top: -1, order: [], told: 0, late: 0, talking: false}; q.dec = new AudioDecoder({error: () => { q.dec = null; }, output: a => { const d = new Float32Array(a.numberOfFrames); a.copyTo(d, {planeIndex: 0, format: 'f32-planar'}); a.close(); const n = q.order.shift(); if (n === undefined) return; if (q.port) q.port.postMessage([n, d, q.talking], [d.buffer]); else { q.wait.push([n, d, q.talking]); if (q.wait.length > 25) q.wait.shift(); } }}); q.dec.configure({codec: 'opus', sampleRate: 48000, numberOfChannels: 1}); who.set(id, q); }
-    q.talking = talking; const now = performance.now(); if (now - q.told > 90) { q.told = now; tell({says: [id, talking, loud]}); }
+    if (!q || !q.dec || q.dec.state === 'closed') { const port = q && q.port, pk = q && q.k || 0; q = {id, port: port || null, k: pk, wait: [], hold: new Map(), n: -1, top: -1, order: [], told: 0, late: 0, talking: false}; q.dec = new AudioDecoder({error: () => { q.dec = null; }, output: a => { const d = new Float32Array(a.numberOfFrames); a.copyTo(d, {planeIndex: 0, format: 'f32-planar'}); a.close(); const n = q.order.shift(); if (n === undefined) return; if (q.port) q.port.postMessage([n, d, q.talking], [d.buffer]); else { q.wait.push([n, d, q.talking]); if (q.wait.length > 25) q.wait.shift(); } }}); q.dec.configure({codec: 'opus', sampleRate: 48000, numberOfChannels: 1}); who.set(id, q); }
+    q.talking = talking; const now = performance.now(); if (now - q.told > 90) { q.told = now; tell({says: [id, talking, loud, q.port ? q.k : 0]}); }
     const fresh = b[2] & 3, was = b[2] >> 2 & 3, first = b[0] << 8 | b[1]; let n = q.n < 0 ? first : q.n + ((first - q.n) << 16 >> 16), at = 3; if (q.n >= 0 && (n < q.n - 60 || n > q.n + 3000)) { q.n = q.top = -1; q.hold.clear(); }          // (he started again)
     n -= was; for (let k = 0; k < was + fresh; k++, n++) { const l = b[at] << 8 | b[at + 1], p = b.slice(at + 2, at + 2 + l); at += 2 + l; if (n <= q.n || q.n < 0 && k < was || !p.length || q.hold.has(n)) continue; if (q.n < 0) q.n = n - 1; q.hold.set(n, p); if (n > q.top) q.top = n; } onward(q);
   }
@@ -80,9 +81,10 @@
   function onward(q, over) {
     while (q.hold.size) { const n = q.n + 1, b = q.hold.get(n); if (!b) { if (!over && q.top - n < 50) { if (!q.late) q.late = setTimeout(() => { q.late = 0; onward(q, true); }, 25); return; } q.n = n; if (q.top < n) { q.hold.clear(); return; } continue; } if (!q.dec || q.dec.state !== 'configured') return; over = false; q.hold.delete(n); q.n = n; q.order.push(n); q.dec.decode(new EncodedAudioChunk({type: 'key', timestamp: n * 20000, duration: 20000, data: b})); }
   }
-  onmessage = e => {
-    const m = e.data; if (m.ch) { const c = m.ch; c.binaryType = 'arraybuffer'; lines.add(c); const go = () => { line = c; tell({up: true}); }; c.onmessage = q => { const b = new Uint8Array(q.data); if (b[0] === 4) said(b); }; c.onclose = () => { lines.delete(c); if (line === c) { line = null; tell({up: false}); } }; if (c.readyState === 'open') go(); else c.onopen = go; }
-    else if (m.mic) { if (mic) mic.close(); mic = m.mic; old = cur = []; mic.onmessage = q => talk(q.data); } else if (m.gate) [gate.send, gate.speaking, gate.loud] = m.gate; else if (m.in) said(new Uint8Array(m.in));
-    else if (m.port) { const q = who.get(m.who); if (!q) { m.port.close(); return; } if (q.port) q.port.close(); q.port = m.port; for (const p of q.wait) q.port.postMessage(p); q.wait = []; } else if (m.gone !== undefined) { const q = who.get(m.gone); if (q) { who.delete(m.gone); clearTimeout(q.late); try { q.dec.close(); } catch (x) { /* it is */ } if (q.port) q.port.close(); } }
-  };
+  onmessage = e => { try { heed(e); } catch (x) { tell({oops: String(x && x.message || x)}); } };          // (one thing gone wrong is no reason for silence)
+  function heed(e) {
+    const m = e.data; if (m.ping) { tell({pong: m.ping, got}); return; } if (m.ch) { const c = m.ch; c.binaryType = 'arraybuffer'; lines.add(c); const go = () => { line = c; tell({up: true}); }; c.onmessage = q => { const b = new Uint8Array(q.data); if (b[0] === 4) { got++; try { said(b); } catch (x) { tell({oops: String(x && x.message || x)}); } } }; c.onclose = () => { lines.delete(c); if (line === c) { line = null; tell({up: false}); } }; if (c.readyState === 'open') go(); else c.onopen = go; }
+    else if (m.mic) { if (mic) mic.close(); mic = m.mic; old = cur = []; mic.onmessage = q => { try { talk(q.data); } catch (x) { enc = null; tell({oops: String(x && x.message || x)}); } }; } else if (m.gate) [gate.send, gate.speaking, gate.loud] = m.gate; else if (m.in) said(new Uint8Array(m.in));
+    else if (m.port) { const q = who.get(m.who); if (!q) { m.port.close(); return; } if (q.port) q.port.close(); q.port = m.port; q.k = m.k || 1; for (const p of q.wait) q.port.postMessage(p); q.wait = []; } else if (m.gone !== undefined) { const q = who.get(m.gone); if (q && (!m.k || !q.k || q.k === m.k)) { who.delete(m.gone); clearTimeout(q.late); try { q.dec.close(); } catch (x) { /* it is */ } if (q.port) q.port.close(); } }
+  }
 })(typeof globalThis !== 'undefined' ? globalThis : self);

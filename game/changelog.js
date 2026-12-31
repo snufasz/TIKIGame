@@ -2,6 +2,13 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 46, date: '31 December 2026', list: [
+      'When the connection between you and a server breaks, the game looks for another way while you are still in it, instead of throwing you out',
+      'If that does not work you go back in by yourself, tried again and again for up to ten minutes. It was tried only once before',
+      'When joining fails it says what is really wrong, not always the same thing about the router',
+      'Servers with the port open on the router look after it: it is opened again when the router forgets it, and a new address is noticed',
+      'Voices: no more talking to everybody and hearing nobody. A voice that has nowhere to come out gets a new place by itself, and one that fails no longer silences the others'
+    ]},
     {v: 45, date: '31 December 2026', list: [
       'The Half Infected look like tikis now: a cracked carved mask, bark, leaves, a grass skirt, and one boot still on',
       'They have their own movements: they limp, charge bent over, swing with their whole body and shove with their head',

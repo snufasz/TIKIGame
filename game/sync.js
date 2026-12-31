@@ -361,6 +361,7 @@
       vw: (P, m) => { P.view = m.slice(1, 5).map(Number); if (P.view.some(v => !isFinite(v))) P.view = null; },
       bo: (P, m) => { P.box = m[1]; showBox(P, m[1]); }, bc: P => { P.box = null; }, bs: (P, m) => { const k = m[1], p = boxOf(k), v = boxVer.get(k) || 0; if (!p) return; if (m[3] !== v || !Array.isArray(m[2])) { showBox(P, k, true); return; } for (let i = 0; i < p.slots.length; i++) p.slots[i] = m[2][i] || null; boxVer.set(k, v + 1); say(P, ['bv', k, v + 1]); for (const o of players.values()) if (o !== P && o.in && o.box === k) showBox(o, k); },
       tk: (P, m) => { const w = G.folk.find(q => q.nid === m[1]); if (!w) return; const L = [...w.inv.all()], it = L.find(q => q.id === m[2]); if (!it) { say(P, ['i!', m[2]]); return; } if (m[3] > 0) { it.n = m[3]; w.inv.ver++; } else w.inv.lose(it); if (w.net && w.net.P) { say(w.net.P, ['tk', m[2], m[3]]); all(['iv', w.nid, invOut(w.inv)], w.net.P); } },
+      vg: (P, m) => { if (P.conn.voiced) P.conn.voiced(+m[1] || 0); },
       see: (P, m) => { P.eye = Number.isFinite(m[1]) && Number.isFinite(m[2]) ? {x: m[1], y: m[2]} : null; }, bd: (P, m) => { bodyIn(P.w, m[1]); for (const o of players.values()) if (o !== P && o.in && Math.abs(o.w.x - P.w.x) < 460 && Math.abs(o.w.y - P.w.y) < 330) say(o, ['bd', P.id, m[1]]); }, st: (P, m) => { markIn(P.w, m[1]); all(['st', P.id, ...m.slice(1, 3)], P); }, gs: (P, m) => all(['gs', P.id, ...m.slice(1, 4)], P, P.w.x, P.w.y),
       a: (P, m) => { if (P.w._) { replay(P.w, m[1], m[2], m[3]); all(['a', P.id, ...m.slice(1, 4)], P, P.w.x, P.w.y); } },
       t5: (P, m) => { const q = m[1]; if (!q || !['got', 'caught', 'struck', 'turned', 'free'].includes(q[1])) return; if (q[1] === 'got' && q[2] !== P.id || q[1] === 'caught' && q[7] !== P.id) return; if (q[1] === 'got') all(m, P); N.zed(() => G.tikis.hear(q)); },
@@ -496,6 +497,8 @@
     N.chat = (text, way, st) => { if (link) say(link, ['ct', text, way, st]); }; N.tellAll = text => { if (N.role === 'server') all(['ct', 0, text, 4, '']); };
     N.say = (w, q) => { if (N.role === 'client') { if (link && w === G.ME) say(link, ['sy', q]); } else if (N.role === 'server' && w.nid) all(['sy', w.nid, q], null, w.x, w.y, 640); };
     N.voiceRaw = b => { if (link) link.conn.fast(b); };
+    /** how many pieces of voice came by the line of their own: the server compares (Conn.voiced) */
+    N.voiced = n => { if (link) link.conn.send(JSON.stringify([['vg', n]])); };
     N.air = b => { if (!link) return; const o = new Uint8Array(b.length + 1); o[0] = 5; o.set(b, 1); link.conn.fast(o.buffer); };
     N.step = dt => { if (N.role === 'server') serverTick(dt); else if (N.role === 'client') clientTick(dt); };
     N.bind = g => { G = g; SEQ = Object.keys(g.seq); return N; };
