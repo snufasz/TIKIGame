@@ -2,6 +2,19 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 52, date: '31 December 2026', list: [
+      'Depos are hard to raid now. The fence is whole, there is one gate, the doors are locked and armed people hold the gate, the corners and the inside.',
+      'Break into a depo and its alarm goes off: everybody there comes for you, zombies hear it, and a short while later more armed people arrive.',
+      'You vote on how many zombies there are: Few, Normal, Many or A horde. In Standard, Warfield, Endless and Mastermind.',
+      'Standard shows the day and the time at the top of the screen. It gets dark at nine in the evening.',
+      'In Standard you start with a flashlight with a half used battery in it, and a walkie talkie.',
+      'On Brutal you only see what is in your line of sight. The sight command turns it off.',
+      'Fixed: choosing Tutorial or HATRED did nothing. If HATRED is still locked, its card now tells you why the whole time.',
+      'Fixed: Escape works in the mode screen after you clicked something.',
+      'Fixed: Mastermind could break when it ended with hired squads still around.',
+      'Fixed: with full bags, things you bought or traded for could vanish, and with free space you sometimes got them twice.',
+      'The sounds of the end screen and of HATRED\'s death scenes are never muffled any more.'
+    ]},
     {v: 51, date: '31 December 2026', list: [
       'All the other modes are here. Vote for them on a server, or start them alone from New game.',
       'Warfield: loot, pick a point, hold it for three days against zombies and armed groups. Shop, boss waves and a last wave. Lose the point and you have a short time to take it back.',

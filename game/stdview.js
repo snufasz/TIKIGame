@@ -10,7 +10,7 @@
   const CSS = `
 .stdgas,.stdwar{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:pixelated}.stdgas{z-index:3}.stdwar{z-index:46}.stdgas[hidden],.stdwar[hidden],.stdline[hidden],.stdclock[hidden]{display:none}
 .stdline{position:absolute;left:0;right:0;top:9%;text-align:center;z-index:47;pointer-events:none;font:400 20px/1.3 Silkscreen,monospace;color:#f4f4f0;text-shadow:0 2px 0 #000,2px 0 0 #000,-2px 0 0 #000,0 -2px 0 #000}
-.stdclock{position:absolute;left:0;right:0;top:8px;text-align:center;z-index:7;pointer-events:none;font:400 14px/1.3 Silkscreen,monospace;color:#f4f4f0;text-shadow:0 1px 0 #000,1px 0 0 #000,-1px 0 0 #000,0 -1px 0 #000}`;
+.stdclock{position:absolute;left:0;right:0;top:8px;text-align:center;white-space:pre;z-index:7;pointer-events:none;font:400 14px/1.3 Silkscreen,monospace;color:#f4f4f0;text-shadow:0 1px 0 #000,1px 0 0 #000,-1px 0 0 #000,0 -1px 0 #000}`;
   // ---------------------------------------------------------------- the look of the gas: dots of two game pixels, four shades, two layers of the same cloud drifting over each other
   const N = 128, PAL = [[70, 62, 38], [106, 96, 44], [152, 138, 58], [194, 182, 88]], noise = new Uint8Array(N * N);
   (function () { let s = 77; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, f = new Float32Array(N * N); for (const [step, k] of [[32, 1], [16, 0.6], [8, 0.32], [4, 0.16]]) { const n = N / step, g = Array.from({length: n * n}, r), q = t => t * t * (3 - 2 * t); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const X = x / step, Y = y / step, i = X | 0, j = Y | 0, u = q(X - i), v = q(Y - j), a = (a, b) => g[(b % n) * n + a % n]; f[y * N + x] += k * ((a(i, j) * (1 - u) + a(i + 1, j) * u) * (1 - v) + (a(i, j + 1) * (1 - u) + a(i + 1, j + 1) * u) * v); } } let lo = 9, hi = 0; for (const v of f) { lo = Math.min(lo, v); hi = Math.max(hi, v); } for (let i = 0; i < f.length; i++) noise[i] = 255 * (f[i] - lo) / (hi - lo); })();
@@ -79,7 +79,7 @@
       time += dt; if (!V.q) return; alarmStep(dt); const q = V.q; q.t += dt; if (q.left > 0) q.left -= dt; const cover = H.covered();
       if (lineT > 0) { lineT -= dt; const k = Math.min(cl(lineT / 0.8), cl((line.secs - lineT) / 0.5)); line.style.opacity = k.toFixed(2); if (lineT <= 0) line.hidden = true; }
       if (ban) drawBanner(dt); if (++puff % 2 === 0) drawGas(); farOff(dt); if ((songT -= dt) <= 0) { songT = 0.25; songStep(); if (q.war === 1 && !A) song(true); }
-      const s = (q.stage === 'rest' || q.stage === 'ready') && q.left > 0 && !cover ? `They come in ${Math.floor((q.left + (q.stage === 'rest' ? 210 : 0)) / 60)}:${String(Math.floor((q.left + (q.stage === 'rest' ? 210 : 0)) % 60)).padStart(2, '0')}` : q.stage === 'siege' && q.wave && !cover ? 'Wave ' + q.wave : ''; if (clock.textContent !== s) clock.textContent = s; if (clock.hidden === !!s) clock.hidden = !s;
+      const day = cover || q.mm ? '' : `Day ${q.day}   ${S.clockAt(q.t)}`, more = (q.stage === 'rest' || q.stage === 'ready') && q.left > 0 && !cover ? `They come in ${Math.floor((q.left + (q.stage === 'rest' ? 210 : 0)) / 60)}:${String(Math.floor((q.left + (q.stage === 'rest' ? 210 : 0)) % 60)).padStart(2, '0')}` : q.stage === 'siege' && q.wave && !cover ? 'Wave ' + q.wave : '', s = day && more ? day + '\n' + more : day || more; if (clock.textContent !== s) clock.textContent = s; if (clock.hidden === !!s) clock.hidden = !s;
     };
     return V;
   }

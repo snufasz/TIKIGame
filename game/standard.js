@@ -8,9 +8,12 @@
  */
 (function (global) {
   'use strict';
-  const LEN = 720;          // a day: twelve minutes
+  const cap = (v, a, b) => v < a ? a : v > b ? b : v; const LEN = 720;          // a day: twelve minutes
   const HARD = [{name: 'Easy', n: 0.6, foe: 0, rest: 1.5, gas: 0.8, sp: 0.5}, {name: 'Normal', n: 1, foe: 1, rest: 1, gas: 1, sp: 1}, {name: 'Hard', n: 1.4, foe: 2, rest: 0.75, gas: 1.15, sp: 1.5}, {name: 'Brutal', n: 1.9, foe: 2, rest: 0.55, gas: 1.3, sp: 2.2}];
   /** the light through a day: seconds, what it is from then on. It starts early in the morning */
+  const CLOCK = [[0, 330], [50, 420], [470, 1080], [545, 1260], [600, 1410], [665, 1650], [700, 1740], [LEN, 1770]];          // the light and the hands of a clock agree: half past five at the start, dark at nine
+  /** what a clock says at t seconds into a day, in steps of five minutes: '14:35' */
+  const clockAt = t => { t = cap(t, 0, LEN); let k = 1; while (CLOCK[k][0] < t) k++; const [a, p] = CLOCK[k - 1], [b, q] = CLOCK[k], m = Math.floor((p + (q - p) * (t - a) / (b - a)) / 5) * 5 % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
   const LIGHT = [[0, 'dusk'], [50, 'day'], [470, 'dusk'], [545, 'night'], [600, 'midnight'], [665, 'night'], [700, 'dusk']], lightAt = t => { let k = 'dusk'; for (const [s, q] of LIGHT) if (t >= s) k = q; return k; };
   /** how far the gas has come by the end of each day: 1 at the far corners of the map, 0 at the walls of the building in the middle. Day 6 it gets there */
   const GAS = [1.04, 0.82, 0.64, 0.49, 0.35, 0.2, 0.0], LASTDAY = 6;
@@ -19,7 +22,7 @@
   class Standard {
     constructor(W, o = {}) {
       this.W = W; this.hard = Math.max(0, Math.min(3, o.hard === undefined ? 1 : o.hard | 0)); this.H = HARD[this.hard]; this.day = 1; this.t = 24; this.time = 0; this.war = 0; this.warDay = o.warDay || (W.rnd() < 0.5 ? 3 : 4); this.stage = 'city'; this.wave = 0; this.left = 0; this.light = ''; this.on = true;
-      this.phase = 'calm'; this.phaseT = 95 * this.H.rest; this.stress = 0; this.lastHp = new Map(); this.squads = []; this.strayT = 50; this.huntT = 200; this.guard = {left: 0, L: [], met: false, awayT: 0}; this.quietT = 0; this.sweepT = 0; this.team = 20; this.giantDay = 0; this.log = []; this.tellT = 0; this.master = !!o.master; if (this.master) this.warDay = 99;
+      this.phase = 'calm'; this.phaseT = 95 * this.H.rest; this.stress = 0; this.lastHp = new Map(); this.squads = []; this.strayT = 50; this.huntT = 200; this.guard = {left: 0, L: [], met: false, awayT: 0}; this.quietT = 0; this.sweepT = 0; this.team = 20; this.giantDay = 0; this.log = []; this.tellT = 0; this.master = !!o.master; if (this.master) this.warDay = 99; this.z = Standard.ZEDS[o.zeds === undefined || o.zeds === '' ? 1 : cap(+o.zeds || 0, 0, 3)];
       const [x0, y0, x1, y1] = W.core; this.cx = (x0 + x1) / 2; this.cy = (y0 + y1) / 2; this.hw = (x1 - x0) / 2; this.hh = (y1 - y0) / 2; this.far = Math.max(...[[0, 0], [W.mw, 0], [0, W.mh], [W.mw, W.mh]].map(([x, y]) => this.dist(x, y))); this.guard.left = Math.round((8 + 4 * this.hard) * (W.big || 1));
     }
     say(t) { this.log.push([Math.round(this.time), t]); if (this.log.length > 300) this.log.shift(); if (this.W.note) this.W.note(t); }
@@ -31,11 +34,11 @@
     get gas() { return Standard.gasOf({a: this.gasEnd(this.day - 1), b: this.gasEnd(this.day), t: this.t, day: this.day}); }
     /** what it does to somebody standing there, a second */
     burn(x, y) { return Standard.burnOf(this.dist(x, y) - this.gas, this.day, this.hard); }
-    state() { return {on: this.on, day: this.day, t: Math.round(this.t * 10) / 10, len: LEN, a: Math.round(this.gasEnd(this.day - 1)), b: Math.round(this.gasEnd(this.day)), last: LASTDAY, stage: this.stage, war: this.war, wave: this.wave, left: Math.max(0, Math.round(this.left)), hard: this.hard, core: this.W.core.map(Math.round), alarm: this.alarm ? [this.alarm.x, this.alarm.y] : 0}; }
+    state() { return {on: this.on, mm: this.master ? 1 : 0, day: this.day, t: Math.round(this.t * 10) / 10, len: LEN, a: Math.round(this.gasEnd(this.day - 1)), b: Math.round(this.gasEnd(this.day)), last: LASTDAY, stage: this.stage, war: this.war, wave: this.wave, left: Math.max(0, Math.round(this.left)), hard: this.hard, core: this.W.core.map(Math.round), alarm: this.alarm ? [this.alarm.x, this.alarm.y] : 0}; }
     changed() { this.tellT = 6; this.W.changed(this.state()); }
     /** how much there is of everything that day */
-    get much() { const n = this.W.players().length || 1, night = /night/.test(this.light) ? 1.35 : 1; return this.H.n * (0.72 + 0.28 * n) * (0.75 + 0.25 * Math.min(12, this.day)) * night; }
-    begin() { const W = this.W; this.light = lightAt(this.t); W.light(this.light); W.natural(Math.round((34 + 10 * this.day) * this.H.n * (W.big || 1))); this.say(`Day 1. Total War comes on day ${this.warDay}`); this.changed(); }
+    get much() { const n = this.W.players().length || 1, night = /night/.test(this.light) ? 1.35 : 1; return this.H.n * this.z * (0.72 + 0.28 * n) * (0.75 + 0.25 * Math.min(12, this.day)) * night; }
+    begin() { const W = this.W; this.light = lightAt(this.t); W.light(this.light); W.natural(Math.round((34 + 10 * this.day) * this.H.n * this.z * (W.big || 1))); this.say(`Day 1. Total War comes on day ${this.warDay}`); this.changed(); }
     step(dt) {
       if (!this.on) return; this.time += dt; this.t += dt; if (this.t >= LEN) this.nextDay(); const k = lightAt(this.t); if (k !== this.light) { this.light = k; this.W.light(k); } if ((this.tellT -= dt) <= 0) this.changed();
       const P = this.W.players(); if (!P.length) return; this.feel(P, dt); if ((this.sweepT -= dt) <= 0) { this.sweepT = 4; this.people(P); }
@@ -52,7 +55,7 @@
     direct(P, dt) {
       const W = this.W, H = this.H, R = W.rnd; this.phaseT -= dt; if (this.phase === 'build') { if ((this.dripT = (this.dripT || 0) - dt) <= 0) { this.dripT = 13 + R() * 16; const p = this.one, n = Math.max(1, Math.round((1 + R() * 2.4) * this.much * 0.8)); const q = W.spot(p.x, p.y, 300, 520, {}); if (q) W.pack(q[0], q[1], n, ''); } if (this.stress > 62) this.phaseT = 0; }
       if (this.phaseT > 0) return;
-      if (this.phase === 'calm') { this.phase = 'build'; this.phaseT = 34 + R() * 50; const want = Math.min(230, Math.round((38 + 17 * this.day) * this.much / (0.72 + 0.28 * P.length) * (W.big || 1))), have = W.zeds(); if (have < want) W.natural(Math.min(40, want - have)); }
+      if (this.phase === 'calm') { this.phase = 'build'; this.phaseT = 34 + R() * 50; const want = Math.min(Math.round(230 * Math.min(2, Math.max(0.7, this.z))), Math.round((38 + 17 * this.day) * this.much / (0.72 + 0.28 * P.length) * (W.big || 1))), have = W.zeds(); if (have < want) W.natural(Math.min(Math.round(40 * Math.max(1, this.z)), want - have)); }
       else if (this.phase === 'build') { this.phase = 'peak'; this.phaseT = 26 + R() * 22; this.peak(P); } else { this.phase = 'calm'; this.phaseT = (62 + R() * 80 + this.stress * 0.7) * H.rest * (this.war ? 1.6 : 1); }          // (time to build, to eat, to sort your bags)
     }
     /** something comes: out of the gas if it's near, or from somewhere you aren't looking */
@@ -60,7 +63,7 @@
       const W = this.W, R = W.rnd, p = this.one; let purse = (3.4 + 2.5 * this.day) * this.much / (0.75 + 0.25 * Math.min(12, this.day)) * (this.stress > 45 ? 0.6 : 1); const at = this.fromGas(p) || W.spot(p.x, p.y, 330, 600, {}); if (!at) return; const what = [];
       if (this.day >= 4 && this.day - this.giantDay >= 2 && R() < 0.34 * this.H.sp && this.stress < 40) { const G = GIANTS.filter(q => this.day >= q[1]), g = this.pick(G); this.giantDay = this.day; W.pack(at[0], at[1], 1, g[0]); this.say('A giant: ' + g[0]); this.changed(); return; }
       const L = KINDS.filter(q => this.day >= q[1]); for (let k = 0; k < 4 && L.length && purse > 3; k++) if (R() < (0.24 + 0.09 * this.day) * this.H.sp) { const g = this.pick(L); if (g[3] <= purse) { purse -= g[3]; what.push(g[0]); W.pack(at[0], at[1], 1, g[0]); } }
-      const n = Math.max(2, Math.round(purse * (1 + 0.5 * R()))); W.pack(at[0], at[1], Math.min(46, n), ''); this.say(`${n} at them${what.length ? ', and ' + what.join(', ') : ''}`);
+      const n = Math.max(2, Math.round(purse * (1 + 0.5 * R()))); W.pack(at[0], at[1], Math.min(Math.round(46 * Math.max(1, this.z * 0.8)), n), ''); this.say(`${n} at them${what.length ? ', and ' + what.join(', ') : ''}`);
     }
     pick(L) { let s = L.reduce((a, q) => a + q[2], 0) * this.W.rnd(); for (const q of L) if ((s -= q[2]) <= 0) return q; return L[0]; }
     /** on the edge of the gas, if that isn't far */
@@ -94,8 +97,8 @@
     lastStand(rest) { if (this.stage !== 'city') return; this.stage = 'rest'; this.left = rest; this.say('The building is taken'); for (const q of this.squads) if (q.k !== 'stray') q.life = 0; this.changed(); this.stage2 = () => { this.stage = 'ready'; this.left = this.day >= LASTDAY ? 150 : 210; this.changed(); }; this.stageTick(); }
     stageTick() { /* (counted in siege() and below) */ }
     siege(P, dt) {
-      const W = this.W, R = W.rnd; this.left -= dt; if (this.left > 0) return; this.wave++; const n = this.wave, much = (9 + 5.5 * n) * this.H.n * (0.65 + 0.35 * P.length) * (n % 5 === 0 ? 1.5 : 1); this.left = Math.max(20, 58 - 2.2 * n) + (n % 5 === 0 ? 25 : 0); const doors = 1 + Math.min(3, n / 3 | 0); let sent = 0;
-      for (let k = 0; k < doors; k++) { const a = R() * 6.283, q = W.spot(this.cx + Math.cos(a) * (this.hw + 130), this.cy + Math.sin(a) * (this.hh + 130), 0, 150, {any: true}); if (!q) continue; const m = Math.min(60, Math.round(much / doors)); sent += W.pack(q[0], q[1], m, '') || 0; for (const g of KINDS) if (R() < Math.min(0.5, 0.05 * n * this.H.sp * (g[2] / 3)) / doors) W.pack(q[0], q[1], 1, g[0]); if (k === 0 && n >= 4 && n % 4 === 0) W.pack(q[0], q[1], 1, this.pick(GIANTS)[0]); }
+      const W = this.W, R = W.rnd; this.left -= dt; if (this.left > 0) return; this.wave++; const n = this.wave, much = (9 + 5.5 * n) * this.H.n * this.z * (0.65 + 0.35 * P.length) * (n % 5 === 0 ? 1.5 : 1); this.left = Math.max(20, 58 - 2.2 * n) + (n % 5 === 0 ? 25 : 0); const doors = 1 + Math.min(3, n / 3 | 0); let sent = 0;
+      for (let k = 0; k < doors; k++) { const a = R() * 6.283, q = W.spot(this.cx + Math.cos(a) * (this.hw + 130), this.cy + Math.sin(a) * (this.hh + 130), 0, 150, {any: true}); if (!q) continue; const m = Math.min(Math.round(60 * Math.max(1, this.z * 0.7)), Math.round(much / doors)); sent += W.pack(q[0], q[1], m, '') || 0; for (const g of KINDS) if (R() < Math.min(0.5, 0.05 * n * this.H.sp * (g[2] / 3)) / doors) W.pack(q[0], q[1], 1, g[0]); if (k === 0 && n >= 4 && n % 4 === 0) W.pack(q[0], q[1], 1, this.pick(GIANTS)[0]); }
       this.say(`Wave ${n}: ${sent}`); this.changed();
     }
     // ---------------------------------------------------------------- Total War: a whole day of everybody against everybody. At first there's only the noise of it
@@ -109,7 +112,9 @@
   const step0 = Standard.prototype.step; Standard.prototype.step = function (dt) { step0.call(this, dt); if (!this.on || !this.W.players().length) return; if (this.stage === 'rest') { if ((this.left -= dt) <= 0) this.stage2(); } else if (this.stage === 'ready') { if ((this.left -= dt) <= 0) { this.stage = 'siege'; this.left = 0; this.changed(); } } };
   /** the same worked out from what everybody is told (state()), so that each computer sees and feels it by itself */
   Standard.gasOf = q => q.a + (q.b - q.a) * Math.min(1, q.t / (q.day >= LASTDAY ? LEN * 0.62 : LEN * 0.96));
+  /** how many zombies there are, as the players chose: few, normal, many, a horde */
+  Standard.ZEDS = [0.5, 1, 1.8, 3];
   Standard.distOf = (q, x, y) => { const [x0, y0, x1, y1] = q.core; return Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, y0 - y, y - y1)); };
   Standard.burnOf = (d, day, hard) => d <= 0 ? 0 : (0.9 + 0.45 * Math.min(8, day)) * HARD[hard].gas * Math.min(1, 0.35 + d / 160);
-  Object.assign(Standard, {LEN, HARD, LIGHT, lightAt, GAS, KINDS, GIANTS, LASTDAY}); global.Standard = Standard;
+  Object.assign(Standard, {clockAt, LEN, HARD, LIGHT, lightAt, GAS, KINDS, GIANTS, LASTDAY}); global.Standard = Standard;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -167,10 +167,10 @@
   // ------------------------------------------------------------ what buildings there are
   // w: how wide a lot it wants, plan: how it's cut up, front: the room you come into, back: the others, sign, walls, door
   const B = {
-    depo_arms: {name: 'Weapons depo', depo: 'arms', w: [34, 34], plan: 'corridor', front: 'depoguard', hall: 'depohall', rooms: ['armsrack', 'ammostore', 'armsrack', 'ammostore', 'armsrack'], sign: 'WEAPONS DEPO', walls: 'concrete|metal', door: 'security|metal', wide: true, lock: 0.4, win: 0.25},
-    depo_med: {name: 'Medical depo', depo: 'med', w: [34, 34], plan: 'corridor', front: 'depoguard', hall: 'depohall', rooms: ['medstore', 'medlab', 'medstore', 'medstore', 'medlab'], sign: 'MEDICAL DEPO', walls: 'concrete|white', door: 'hospital|metal', wide: true, lock: 0.4, win: 0.25},
-    depo_food: {name: 'Food depo', depo: 'food', w: [34, 34], plan: 'corridor', front: 'depoguard', hall: 'depohall', rooms: ['foodstore', 'foodcold', 'foodstore', 'foodstore', 'foodcold'], sign: 'FOOD DEPO', walls: 'brick|metal', door: 'metal', wide: true, lock: 0.4, win: 0.25},
-    depo_gear: {name: 'Armour depo', depo: 'gear', w: [34, 34], plan: 'corridor', front: 'depoguard', hall: 'depohall', rooms: ['gearstore', 'gearrack', 'gearstore', 'gearrack', 'gearstore'], sign: 'ARMOUR DEPO', walls: 'concrete|metal', door: 'security|metal', wide: true, lock: 0.4, win: 0.25},
+    depo_arms: {name: 'Weapons depo', depo: 'arms', w: [34, 34], plan: 'corridor', front: 'depoguard', hall: 'depohall', rooms: ['armsrack', 'ammostore', 'armsrack', 'ammostore', 'armsrack'], sign: 'WEAPONS DEPO', walls: 'concrete|metal', door: 'security|metal', wide: true, lock: 0.7, win: 0.25},
+    depo_med: {name: 'Medical depo', depo: 'med', w: [34, 34], plan: 'corridor', front: 'depoguard', hall: 'depohall', rooms: ['medstore', 'medlab', 'medstore', 'medstore', 'medlab'], sign: 'MEDICAL DEPO', walls: 'concrete|white', door: 'hospital|metal', wide: true, lock: 0.7, win: 0.25},
+    depo_food: {name: 'Food depo', depo: 'food', w: [34, 34], plan: 'corridor', front: 'depoguard', hall: 'depohall', rooms: ['foodstore', 'foodcold', 'foodstore', 'foodstore', 'foodcold'], sign: 'FOOD DEPO', walls: 'brick|metal', door: 'metal', wide: true, lock: 0.7, win: 0.25},
+    depo_gear: {name: 'Armour depo', depo: 'gear', w: [34, 34], plan: 'corridor', front: 'depoguard', hall: 'depohall', rooms: ['gearstore', 'gearrack', 'gearstore', 'gearrack', 'gearstore'], sign: 'ARMOUR DEPO', walls: 'concrete|metal', door: 'security|metal', wide: true, lock: 0.7, win: 0.25},
     house: {name: 'House', w: [13, 18], plan: 'home', walls: 'siding|brick|white|stucco|green', door: 'panelled|white|blue|wood', win: 0.9},
     grocery: {name: 'Grocery', w: [15, 22], plan: 'shop', front: 'grocery', back: ['store', 'toilets', 'backoffice'], sign: 'GROCERY', walls: 'white|stucco', door: 'glass', wide: true},
     clothes: {name: 'Clothes shop', w: [12, 17], plan: 'shop', front: 'clothes', back: ['store', 'toilets'], sign: 'CLOTHES', walls: 'stucco|white', door: 'glass'},
@@ -850,16 +850,16 @@
         else { for (let i = q + 2; i + 3 < e - 1; i += I(6, 9)) { put('paddling-pool', i, Y + 6); put('deck-chair', i, Y + 9); put('deck-chair', i + 2, Y + 9); } for (let i = q; i + 1 < e; i += 4) put((i - q) % 8 < 4 ? 'potted-palm' : 'banana-plant', i, Y + 1); for (let i = q + 2; i + 3 < e; i += 9) put(pick(['bamboo-bar', 'surfboard', 'totem-pole', 'coconut-pile']), i, Y + 3); }
         q = e; }
     }
-    /** a depo: a big store of one kind of thing, a fence and wire round it, barriers and sandbags inside that, and traps everywhere, most of them where you'd not look. One gate, and a hole somebody cut */
+    /** a depo: a big store of one kind of thing, a fence and wire round it, barriers and sandbags inside that, and traps everywhere, most of them where you'd not look. One gate, and people who hold it (depos.js) */
     function depo(kind, x, y, w, h, town) {
       fill(floor, x, y, w, h, LOT); if (!town) fill(floor, x, y, w, 1, DIRT); const bw = town ? Math.min(34, w - 8) : 34, bh = town ? Math.min(21, h - 11) : 21, bx = town ? x + I(4, Math.max(4, w - bw - 4)) : x + (w - bw >> 1), by = town ? y + 3 : y + 9, key = 'depo_' + kind; build(key, bx, by, bw, bh, 'S');
-      const X0 = town ? x : x + 3, Y0 = town ? y : y + 3, X1 = town ? x + w - 1 : x + w - 4, Y1 = town ? y + h - 1 : y + h - 5, dr = doors.filter(d => d.y === by + bh - 1 && d.x > bx && d.x < bx + bw - 1), gx = dr.length ? Math.round(dr.reduce((a, d) => a + d.x, 0) / dr.length) : bx + (bw >> 1), T1 = [], cut1 = I(0, 2), hole = cut1 === 0 ? I(X0 + 6, X1 - 8) : I(Y0 + 6, Y1 - 8);
+      const X0 = town ? x : x + 3, Y0 = town ? y : y + 3, X1 = town ? x + w - 1 : x + w - 4, Y1 = town ? y + h - 1 : y + h - 5, dr = doors.filter(d => d.y === by + bh - 1 && d.x > bx && d.x < bx + bw - 1), gx = dr.length ? Math.round(dr.reduce((a, d) => a + d.x, 0) / dr.length) : bx + (bw >> 1), T1 = []; for (const d of dr) { d.state = 'locked'; if (/wood|plastic/.test(d.mat)) d.mat = 'metal'; }
       const used = [], free = (X, Y, a = 1) => { for (let j = -1; j <= 0; j++) for (let i = -a; i <= a; i++) if (!inn(X + i, Y + j) || solid[id(X + i, Y + j)]) return false; return !solid[id(X, Y + 1)] && !used.some(([a1, b1]) => Math.abs(a1 - X) < 3 && Math.abs(b1 - Y) < 2); };
       /** one trap with its middle on that tile. veil: what's lying on it */
       const trap = (k, X, Y, o = {}) => { if (!o.any && !free(X, Y, o.slim ? 0 : 1)) return false; used.push([X, Y]); traps.push({k, x: X * T + 8 + (o.dx || 0), y: Y * T + 8 + (o.dy || 0), ...(o.up ? {up: true} : 0), ...(o.a ? {a: o.a} : 0), ...(o.veil ? {veil: o.veil} : 0), ...(o.bomb ? {bomb: o.bomb} : 0)}); return true; };
       const some = (n, f) => { for (let q = 0; q < 90 && n > 0; q++) if (f()) n--; };
-      // the fence, its gate in front of the door, and the hole
-      const gate = X => X >= gx - 2 && X <= gx + 2; for (let X = X0; X <= X1; X++) { if (!(cut1 === 0 && X >= hole && X < hole + 2)) post('wire-fence', X, Y0); if (!gate(X)) post('wire-fence', X, Y1); } for (let Y = Y0 + 1; Y < Y1; Y++) { if (!(cut1 === 1 && Y >= hole && Y < hole + 2)) post('wire-fence-side', X0, Y); if (!(cut1 === 2 && Y >= hole && Y < hole + 2)) post('wire-fence-side', X1, Y); }
+      // the fence, whole all the way round, and its gate in front of the door
+      const gate = X => X >= gx - 1 && X <= gx + 1; for (let X = X0; X <= X1; X++) { post('wire-fence', X, Y0); if (!gate(X)) post('wire-fence', X, Y1); } for (let Y = Y0 + 1; Y < Y1; Y++) { post('wire-fence-side', X0, Y); post('wire-fence-side', X1, Y); }
       // wire on the ground right round it, on the outside
       if (!town) for (let X = X0 + 1; X < X1; X += 4) { if (r() < 0.86) trap('barbed', X, Y0 - 2, {any: true, slim: true}); if (Math.abs(X - gx) > 4 && r() < 0.86) trap('barbed', X, Y1 + 2, {any: true, slim: true}); } if (!town) for (let Y = Y0 + 1; Y < Y1; Y += 4) for (const X of [X0 - 2, X1 + 2]) if (r() < 0.8) trap('barbed', X, Y, {any: true, up: true});
       // the way in: a bend round two barriers, sandbags either side, lights
@@ -873,7 +873,6 @@
       // ---- the traps. In the open: some you see, most of them under leaves and rubbish
       const VO = ['fallen-leaves', 'fallen-leaves', 'newspapers', 'tarpaulin', 'cardboard-mess'], VI = ['tarpaulin', 'flattened-boxes', 'cardboard-mess', 'scattered-papers'], out = () => [I(X0 + 2, X1 - 2), I(Y0 + 2, Y1 - 1)], hid = {landmine: 1, beartrap: 1, snare: 1, spikeplate: 1, flashplate: 1, springboard: 1, nailboard: 1}, under = (k, V) => hid[k] && r() < 0.8 ? {veil: pick(V)} : {}, away = (X, Y) => X < bx - 1 || X > bx + bw || Y < by - 1 || Y > by + bh;
       trap('siren', gx + (r() < 0.5 ? -4 : 5), Y1 - 3); trap('tripwire', gx, Y1 - 2, {any: true}); trap(pick(['beartrap', 'landmine', 'snare']), gx, Y1 - 5, {veil: 'fallen-leaves'}); if (!town && r() < 0.6) trap('caltrops', gx, Y1 + 1, {any: true});
-      { const [hx, hy] = cut1 === 0 ? [hole + 1, Y0 + 2] : [cut1 === 1 ? X0 + 2 : X1 - 2, hole + 1]; trap(pick(['landmine', 'beartrap', 'springboard']), hx, hy, {veil: 'fallen-leaves'}); }          // (whoever cut that hole wasn't the first to use it)
       for (const [k, n] of [['landmine', 3], ['beartrap', 3], ['pit', 2], ['snare', 1], ['tar', 1], ['springboard', 1], ['coil', 2], ['alarm', 2], ['caltrops', 1], ['glass', 2], ['flashplate', 1], ['smokepot', 1]]) some(n, () => { const [X, Y] = out(); return away(X, Y) && trap(k, X, Y, under(k, VO)); });
       some(2, () => { const [X, Y] = out(); return away(X, Y) && trap('armedwire', X, Y, {bomb: pick(['grenade', 'flashbang', 'smoke', 'sporebomb'])}); });
       // inside: one kind of nasty thing for each kind of depo, and some that are the same everywhere
@@ -885,7 +884,7 @@
           return trap(k, X, Y, {...under(k, VI), ...(k === 'armedwire' ? {bomb: pick(['grenade', 'flashbang', 'incendiary'])} : 0)}); }); }
       }
       if (town) fill(occ, gx - 2, Y1 + 1, 5, 3, 1);          // (nothing on the pavement in front of the gate)
-      depos.push({kind, name: DEPOS[kind], x, y, w, h, gate: [gx, town ? Y1 + 1 : Y1 + 5]}); return [gx + 0.5, y + h];
+      depos.push({kind, name: DEPOS[kind], x, y, w, h, fence: [X0, Y0, X1, Y1], house: [bx, by, bw, bh], gate: [gx, town ? Y1 + 1 : Y1 + 5]}); return [gx + 0.5, y + h];
     }
     // ------------------------------------------------------------ the cities (cities.js lays out the land, the streets and the blocks; here everything gets built)
     function metro() {
@@ -970,7 +969,7 @@
       };
       const stamp = (t, ox, oy, o) => {
         const px = ox * T, py = oy * T, d0 = decor.length; for (let y = 2; y < t.mh - 2; y++) for (let x = 2; x < t.mw - 2; x++) { const a = y * t.mw + x, c = id(x + ox, y + oy); solid[c] = t.solid[a]; floor[c] = t.floor[a]; inner[c] = t.inner[a]; skin[c] = t.skin[a]; skinF[c] = t.skinF[a]; under[c] = t.band.under[a]; thing[c] = t.thing[a] < 0 ? -1 : t.thing[a] + d0; }
-        const mv = q => { q.x += px; q.y += py; return q; }; for (const e of t.decor) { mv(e); if (e.tx !== undefined) { e.tx += ox; e.ty += oy; } if (e.sort !== undefined) e.sort += py; if (e.B) { e.B[0] += px; e.B[1] += py; e.B[2] += px; e.B[3] += py; } decor.push(e); } for (const e of t.flat) flat.push(mv(e)); for (const e of t.lights) lights.push(mv(e)); for (const e of t.loot) loot.push(mv(e)); for (const e of t.traps) traps.push(mv(e)); for (const e of t.depos) { e.x += ox; e.y += oy; e.gate[0] += ox; e.gate[1] += oy; e.town = o.n; depos.push(e); const k = depoQ.indexOf(e.kind); if (k >= 0) depoQ.splice(k, 1); } for (const e of t.signs) { mv(e); if (e.sort !== undefined) e.sort += py; signs.push({...e, set: true}); }
+        const mv = q => { q.x += px; q.y += py; return q; }; for (const e of t.decor) { mv(e); if (e.tx !== undefined) { e.tx += ox; e.ty += oy; } if (e.sort !== undefined) e.sort += py; if (e.B) { e.B[0] += px; e.B[1] += py; e.B[2] += px; e.B[3] += py; } decor.push(e); } for (const e of t.flat) flat.push(mv(e)); for (const e of t.lights) lights.push(mv(e)); for (const e of t.loot) loot.push(mv(e)); for (const e of t.traps) traps.push(mv(e)); for (const e of t.depos) { e.x += ox; e.y += oy; for (const g of [e.gate, e.fence, e.house]) { g[0] += ox; g[1] += oy; } e.fence[2] += ox; e.fence[3] += oy; e.town = o.n; depos.push(e); const k = depoQ.indexOf(e.kind); if (k >= 0) depoQ.splice(k, 1); } for (const e of t.signs) { mv(e); if (e.sort !== undefined) e.sort += py; signs.push({...e, set: true}); }
         for (const e of t.marks) { if (e.t === 'line') { e.x0 += px; e.x1 += px; e.y0 += py; e.y1 += py; } else mv(e); marks.push(e); } for (const L of [t.doors, t.windows]) for (const e of L) { e.x += ox; e.y += oy; } doors.push(...t.doors); windows.push(...t.windows); for (const e of t.places) { e.x += ox; e.y += oy; e.town = o.n; places.push(e); } for (const e of t.rooms) { e.x0 += ox; e.x1 += ox; e.y0 += oy; e.y1 += oy; if (e.doors) for (const q of e.doors) { q[0] += ox; q[1] += oy; } rooms.push(e); } for (const e of t.ways) { for (const q of e.pts) { q[0] += ox; q[1] += oy; } ways.push(e); }
         const B = t.band; for (const L of B.lanes || []) pre.push({pts: L.pts.map(([x, y]) => [x + ox, y + oy]), half: L.half}); bands.push({none: B.none, S: (x, y) => B.S(x - ox, y - oy), pts: B.pts.map(([x, y]) => [x + ox, y + oy]), half: B.half, walk: B.walk, box: [ox, oy, ox + t.mw, oy + t.mh], exits: o.exits}); if (!spawn) spawn = [t.spawn[0] + ox, t.spawn[1] + oy];
       };
@@ -1262,6 +1261,6 @@
     return {canvas, at};
   }
 
-  global.City = {rev: 6,          // goes up whenever the same number builds another town: a server's saved world then starts anew (host.js)
+  global.City = {rev: 7,          // goes up whenever the same number builds another town: a server's saved world then starts anew (host.js)
     amount: 100, PLACES, make, signSheet, SIZES, LANDS, SKIN, FLOOR0, ROAD, WALK, PATH, LOT, DIRT, WATER, SAND, BRIDGE, CITIES, LOOT: Object.fromEntries(Object.entries(LOOT).map(([k, L]) => [k, (FRESH[k] ? L.concat(k === 'food' || k === 'drink' ? FRESH[k] : FRESH[k].slice(0, 4)) : L).concat(MATS[k] || [])])), ROOMS, B, FL};
 })(typeof window !== 'undefined' ? window : globalThis);

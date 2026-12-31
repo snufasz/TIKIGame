@@ -43,7 +43,7 @@
     mouth:  {ref: 1.5, max: 14, bus: 'item', vary: 0.07, loud: 0.04},
     act:    {ref: 3.5, max: 60, bus: 'act', vary: 0.07, loud: 0.3},
     vox:    {ref: 3, max: 45, bus: 'act', vary: 0.1, loud: 0.2},
-    self:   {ref: 50, max: 1e6, bus: 'self', vary: 0, loud: 0},
+    self:   {ref: 50, max: 1e6, bus: 'self', vary: 0, loud: 0}, over: {ref: 50, max: 1e6, bus: 'over', vary: 0, loud: 0, wet: 0},      // (over: it's over, dead or won: past every filter, however deaf or far gone you are)
     sup:    {ref: 5, max: 120, bus: 'gun', vary: 0.03, loud: 0.3},          // suppressed shots
     crack:  {ref: 2, max: 60, bus: 'gun', vary: 0.05, loud: 0.5},
     // voice chat (voice.js)
@@ -54,10 +54,10 @@
   };
   const GROUP_CLASS = {sup: 'sup', fire: 'gun', hitwall: 'impact', hitmetal: 'impact', hitbody: 'body', swing: 'act', melee: 'body', parry: 'act', door: 'body', boom: 'boom', hiss: 'act', groan: 'groan', gore: 'gore', drip: 'drip', step: 'step', reload: 'foley', equip: 'foley', foley: 'foley', ui: 'ui', item: 'item', mouth: 'mouth', act: 'act', vox: 'vox', self: 'self'};
   // levels of each bus (gunshots all sit at one level, well above everything else)
-  const BUS = {groan: 0.8, gun: 0.66, blast: 1.05, impact: 1, gore: 0.95, step: 0.4, foley: 0.68, synth: 0.6, ui: 0.9, item: 0.95, act: 1, self: 0.9, voice: 1, amb: 1, talk: 1};
+  const BUS = {over: 0.95, groan: 0.8, gun: 0.66, blast: 1.05, impact: 1, gore: 0.95, step: 0.4, foley: 0.68, synth: 0.6, ui: 0.9, item: 0.95, act: 1, self: 0.9, voice: 1, amb: 1, talk: 1};
   // the sounds you can set the level of, each some of the buses: [key, name, what to play to hear how loud that is, how]
   const KINDS = [['music', 'Music'], ['fight', 'Weapons and hits', 'g17fire', {vol: 0.5}], ['zombies', 'Zombies', 'zombieidle', {}], ['world', 'World and weather', 'concretestep', {}], ['amb', 'Surroundings'], ['talk', 'Speech'], ['voice', 'Voice chat'], ['ui', 'Menus', 'uipick', {}]];
-  const KIND = {gun: 'fight', synth: 'fight', foley: 'fight', blast: 'fight', impact: 'fight', gore: 'fight', act: 'fight', groan: 'zombies', step: 'world', item: 'world', self: 'world', voice: 'voice', ui: 'ui', amb: 'amb', talk: 'talk'};
+  const KIND = {over: 'ui', gun: 'fight', synth: 'fight', foley: 'fight', blast: 'fight', impact: 'fight', gore: 'fight', act: 'fight', groan: 'zombies', step: 'world', item: 'world', self: 'world', voice: 'voice', ui: 'ui', amb: 'amb', talk: 'talk'};
   const GUN_WET = 1.7;                                  // (rooms and echo tails are fed past the bus: turned up to match the guns)
   // the reverbs: [ring time s, first reflections spread s, brightness]
   const ROOMS = [[0.42, 0.012, 0.6], [0.95, 0.03, 0.45], [1.8, 0.05, 0.35], [2.8, 0.09, 0.18]];
@@ -229,7 +229,7 @@
       this.earGain = ctx.createGain(); this.earGain.gain.value = 1; this.lim = lim;
       pixels(this.master, this.ear); this.clean = ctx.createGain(); this.clean.connect(this.ear); this.ear.connect(this.earGain); this.earGain.connect(this.out); this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.5; this.dullGain = ctx.createGain(); this.dullGain.gain.value = 1; this.out.connect(this.dull); this.dull.connect(this.dullGain); this.dullGain.connect(lim); if (this.isNumb) this.numb(true); lim.connect(ctx.destination);
       this.bus = {};
-      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world; this.tune = ctx.createGain(); this.tune.gain.value = 0.8 * this.mix.music; this.tune.connect(this.out);          // (music: straight to the volume)
+      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(k === 'over' ? this.out : this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world; this.tune = ctx.createGain(); this.tune.gain.value = 0.8 * this.mix.music; this.tune.connect(this.out);          // (music: straight to the volume)
       // voices: made denser, so that quiet words and people further off come through beside gunfire, the more the further they're turned up (voice.js, vocal(): up to five times), and rounded off at the top, so that somebody beside you is loud and doesn't crackle
       { const c = ctx.createDynamicsCompressor(), i = ctx.createGain(), l = ctx.createWaveShaper(), g = ctx.createGain(), f = new Float32Array(4097); for (let k = 0; k < 4097; k++) f[k] = Math.tanh((k / 2048 - 1) * 2.5); c.threshold.value = -26; c.knee.value = 10; c.ratio.value = 2; c.attack.value = 0.003; c.release.value = 0.09; l.curve = f; l.oversample = '2x'; g.gain.value = 2; this.bus.voice.disconnect(); this.bus.voice.connect(c); c.connect(i); i.connect(l); l.connect(g); g.connect(this.master); this.voiceOut = g; this.dense = [c, i]; this.vocal(this.voiceVol || 100); }
       // blasts skip your ears closing (that is what closes them) and are driven a little: full and rough, not just peaks
@@ -396,7 +396,7 @@
       const rate = (o.rate || 1) * (1 + (Math.random() * 2 - 1) * (o.vary !== undefined ? o.vary : C.vary));
       let P;
       if (attach) {                                          // at your ears: your room rings with it (and a gunshot echoes)
-        const E = this.probe(L.x + 0.01, L.y, cls), k = C.loud >= 0.5 ? 1 : 0.25;
+        const E = this.probe(L.x + 0.01, L.y, cls), k = cls === 'over' ? 0 : C.loud >= 0.5 ? 1 : 0.25;
         P = {branches: [{delay: 0, gain: 1, fc: 20000, pan: o.pan || 0}], verb: E.verb.map(w => w * k), echoes: C.loud >= 0.5 ? E.echoes : [], far: 0};
       } else P = this.probe(x, y, cls);
       if (P.branches[0].gain * vol < 0.002 && !P.echoes.length) { this.stats.culled++; return null; }
@@ -493,7 +493,7 @@
     /** walkie talkies that are sending: [{x, y, own: it's yours, node: where it goes, heard(loud)}]. Every sound near one goes into it too, by how
      *  far it is from there and what is in between, whether or not you could hear it from where you are */
     _tap(b, cls, x, y, attach, o, name) {
-      const C = CLASS[cls] || CLASS.foley; if (cls === 'ui' || cls === 'self' || C.bus === 'voice') return;
+      const C = CLASS[cls] || CLASS.foley; if (cls === 'ui' || cls === 'self' || cls === 'over' || C.bus === 'voice') return;
       for (const T of this.taps) {
         const near = attach && T.own, tx = T.x, ty = T.y, d = near ? 0.4 : Math.hypot(x - tx, y - ty) / PX; if (attach && !T.own && Math.hypot(x - tx, y - ty) > 24 || d > Math.min(C.max, 45)) continue;
         const w = this.A.solid && d > 1 ? this.A.walls(x, y, tx, ty).walls : 0, g = (o.vol === undefined ? 1 : o.vol) * Math.pow(C.ref / Math.max(C.ref, d), 1.15) * Math.pow(0.3, Math.min(3, w)) * (0.35 + 0.65 * C.loud); if (g < 0.012) continue;
