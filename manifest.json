@@ -1,7 +1,7 @@
 {
-"v": 56,
-"date": "2027-01-01 03:13",
-"label": "All the other modes polished",
+"v": 57,
+"date": "2027-01-01 03:17",
+"label": "Mastermind: words no longer swallow clicks",
 "files": {
 "accessories.js": [
 "5af53dbaaf752e9760c3207b716b0c88b4fdcd2ba4c0a2ea14ba1517fb1d04e6",
@@ -44,8 +44,8 @@
 11219
 ],
 "changelog.js": [
-"be12579906d18bc76b4fff61ad1944b376b75db344f7fa32970fc20a51998181",
-34895
+"5836c1acc0931d0553d2a20f21ae31257e606ee44532340e022bc91a053d797b",
+35152
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -388,8 +388,8 @@
 58197
 ],
 "gameview.js": [
-"a60b0706aa2f766b957552e913e6d695a52344d43809967e3a91db9763fe92ca",
-39863
+"e52f45fa6d1e242dd2866c868e4651861959d317f5dcabc18c5ba80f22a59338",
+39940
 ],
 "glsprites.js": [
 "779a35aa6c855d6191a1d55daca8d8cc9c0abca30a813fcb374e7f0fa4f25aea",

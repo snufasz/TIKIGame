@@ -2,6 +2,10 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 57, date: '1 January 2027', list: [
+      'Mastermind: big words on the screen no longer swallow your clicks. An order you gave right on top of them got lost',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 56, date: '1 January 2027', list: [
       'All the other modes got a big polish: a short look around at the start, a new panel at the top with the score and the time, and new music',
       'Money you earn or spend pops up next to what you have',
