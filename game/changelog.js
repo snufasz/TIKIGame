@@ -2,6 +2,22 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 58, date: '1 January 2027', list: [
+      'Standard: a look round at the start (the middle and a depot), and a proper panel: the day, the clock with a bit of sky, how far the six days have come, and how near the gas is',
+      'Warfield: you can hire guards for the point in the shop, up to four. They count for holding it too',
+      'Warfield: the first waves are easier, later ones grow more slowly, and you get more money for what you shoot. Nobody gets lost any more: the last few of a wave are marked',
+      'Endless: some waves have something about them: they are in a hurry, they take more, twice as many, or the lights go out. Your best wave is remembered',
+      'Endless: fixed waves that never ended because somebody was still strolling about or stuck somewhere',
+      'CQB PvP: the computer players start with pistols like you and buy better guns with their money. They stick to the bomb, come from the other side sometimes, and go where somebody turns up',
+      'CQB PvP: who got whom, top right, and how everybody is doing after a round or when you are out',
+      'CQB PvE: zombies no longer come at you while you are still buying. Every mission shows how long it took, and there is a bonus for quick ones',
+      'Hide and Seek alone: you can be the one who hides, with two computer seekers after you. They hear your tricks',
+      'Mastermind alone: twelve survivors in three houses who know what they are doing, and every morning four more come. Before, they died by themselves',
+      'Mastermind: a small map in the corner, F picks everybody you see, a double click picks all of the same kind',
+      'Every mode has its own big words at the end. No more tikis winning a match between two teams',
+      'The middle of town: zombies that get thrown in by an explosion walk out again instead of staying inside',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 57, date: '1 January 2027', list: [
       'Mastermind: big words on the screen no longer swallow your clicks. An order you gave right on top of them got lost',
       'The game and the server both have to be on this version to play together'

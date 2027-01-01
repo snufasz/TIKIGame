@@ -18,12 +18,12 @@
     }
     for (let k = 0; k < N; k++) full[k] /= sum || 1;
     /** how many of them a town this big has on a day (a screen in the middle of town: about three on the first day) */
-    const want = o => m.mw * m.mh * 0.0092 * o.n * (0.8 + 0.2 * Math.min(8, o.day)), cellAt = (x, y) => Math.max(0, Math.min(H - 1, Math.floor(y / CP))) * W + Math.max(0, Math.min(W - 1, Math.floor(x / CP)));
+    const want = o => m.mw * m.mh * 0.0092 * (D.few ? 0.6 : 1) * o.n * (0.8 + 0.2 * Math.min(8, o.day)), cellAt = (x, y) => Math.max(0, Math.min(H - 1, Math.floor(y / CP))) * W + Math.max(0, Math.min(W - 1, Math.floor(x / CP)));
     const away = (k, p) => { const i = k % W, j = (k / W) | 0; return Math.hypot(Math.max(0, i * CP - p.x, p.x - (i + 1) * CP), Math.max(0, j * CP - p.y, p.y - (j + 1) * CP)); };
     const real = () => { const Z = G.horde; let n = 0; for (let i = 0; i < Z.count; i++) if (Z.nat[i] && Z.alive[i]) n++; return n; };
     function put(x, y, pack) { const Z = G.horde, i = Z.spawnAt(x, y); if (i < 0) return -1; Z.nat[i] = 1; Z.know[i] = 0; Z.pack[i] = pack; return i; }
     function fill(P, budget) {
-      const top = Math.min(380, 190 + 60 * P.length); let have = real(); if (have >= top || G.horde.count > 560) return;
+      const top = D.few ? 105 : Math.min(380, 190 + 60 * P.length); let have = real(); if (have >= top || G.horde.count > 560) return;
       const L = []; for (let k = 0; k < N; k++) if (cnt[k] >= 1) { const d = Math.min(...P.map(p => away(k, p))); if (d < IN) L.push([d + R() * 200, k]); } L.sort((a, b) => a[0] - b[0]);
       for (const [, k] of L) {
         if (budget <= 0 || have >= top) return; const i = k % W, j = (k / W) | 0; let g = Math.min(Math.floor(cnt[k]), R() < 0.3 ? 1 : 1 + Math.floor(R() * R() * 7)); const pack = 1 + Math.floor(R() * 65000);

@@ -833,9 +833,12 @@
         const step = near ? dt : dt * 2;
         const ox0 = x[i], oy0 = y[i];
         if (near) full++;
-        if (this.ban && !(this.vsZ[i] === 1)) {       // ground they're kept off (the middle, as long as somebody holds it): they turn round at its edge and lose interest
+        if (this.ban) {       // ground they're kept off (the middle, as long as somebody holds it): they turn round at its edge and lose interest
           const Z = this.ban, d = Math.min(x[i] - Z[0], Z[2] - x[i], y[i] - Z[1], Z[3] - y[i]);
           if (d > 0 && d < 26) { if (d === x[i] - Z[0]) x[i] = Z[0]; else if (d === Z[2] - x[i]) x[i] = Z[2]; else if (d === y[i] - Z[1]) y[i] = Z[1]; else y[i] = Z[3]; if (!this.kind[i]) this.nat[i] = 1; this.know[i] = 0; this.callT[i] = 0; this.shy[i] = 5 + Math.random() * 5; if (this.atk[i]) this._dropAttack(i); this.wanT[i] = 2.5; this.wanA[i] = Math.atan2(y[i] - (Z[1] + Z[3]) / 2, x[i] - (Z[0] + Z[2]) / 2) + (Math.random() - 0.5) * 1.6; }
+          else if (d >= 26 && d < 190 && !this.kind[i]) {          // (thrown in there, or carried in by a fight: out again by the shortest way)
+            const l = x[i] - Z[0] === d ? Math.PI : Z[2] - x[i] === d ? 0 : y[i] - Z[1] === d ? -Math.PI / 2 : Math.PI / 2; this.nat[i] = 1; this.know[i] = 0; this.callT[i] = 0; this.shy[i] = Math.max(this.shy[i], 3); this.wanT[i] = 1.5; this.wanA[i] = l; if (this.atk[i]) this._dropAttack(i);
+          }
           if (this.shy[i] > 0) this.shy[i] -= step;
         }
         const nat = this.nat[i] && this.unwise && mine === 1 && !this.kind[i] && !this.vsZ[i]; if (nat) { if (this.know[i] > 0 && (this.know[i] -= step) <= 0 && this.callT[i] <= 0) { /* lost you: over to where you were last, and a look round there */ const id = 'lost' + Math.max(0, pi); const S = this.sawAt[pi] || [P.x, P.y]; this.calls.set(id, {x: S[0], y: S[1], till: this.time + 9}); this.callT[i] = 5 + Math.random() * 5; } if (!(this.ban && this.shy[i] > 0) && (i * 7 + this.frame) % 20 < (near ? 1 : 2)) this._look(i, players, gone); }
