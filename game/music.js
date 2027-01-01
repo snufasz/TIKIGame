@@ -6,7 +6,7 @@
   'use strict';
   const FILES = {theme: 'music/theme.mp3', intro: 'music/intro.mp3', lose: 'music/lose.mp3', drill: 'music/drill.mp3', escape: 'music/escape.mp3'}, BEAT = 22810 / 44100, LOOP = 160 * BEAT, SLOW = 36750 / 44100;          // (exactly one round of the theme: its file goes on a little further, the same as its beginning)
   /** where each goes round: from, how long, a beat of it, how many beats a round has, where its first beat is, how loud. (lose: sprites/music/lose.cpp; two bars that come once, then round and round) */
-  const ROUND = {theme: [0.6, LOOP, BEAT, 160, 0, 1], lose: [8 * SLOW + 5, 64 * SLOW, SLOW, 64, 8 * SLOW, 0.86], drill: [8 * 60 / 116 + 0.5, 128 * 60 / 116, 60 / 116, 128, 0, 0.4], escape: [8 * 60 / 174 + 0.5, 160 * 60 / 174, 60 / 174, 160, 0, 0.62]}          /* (drill, escape: proto/music) */;
+  const ROUND = {theme: [0.6, LOOP, BEAT, 160, 0, 1], lose: [8 * SLOW + 5, 64 * SLOW, SLOW, 64, 8 * SLOW, 0.86], drill: [8 * 60 / 116 + 0.5, 128 * 60 / 116, 60 / 116, 128, 0, 0.82], escape: [8 * 60 / 174 + 0.5, 160 * 60 / 174, 60 / 174, 160, 0, 0.95]}          /* (drill, escape: proto/music) */;
   const buf = {}; const coming = {}; let now = null, want = null;
   const M = {
     get on() { return now ? now.key : ''; },

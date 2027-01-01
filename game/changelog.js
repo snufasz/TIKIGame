@@ -2,6 +2,14 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 55, date: '1 January 2027', list: [
+      'Sergeant Mini Moca has a real voice now, in Hungarian. The words on the screen stay English',
+      'The scenes of the Tutorial wait until he has finished talking',
+      'Mini Moca never misses any more when he shows you something: the shove knocks it over, the machete kills it, and he steps up to you before he hits you',
+      'Tutorial: zombies don\'t appear out of nothing any more. The ones in the pen walk out of a dark room behind it, and on the way out they come from where you can\'t see them',
+      'All music is a lot louder: the training march, the getaway, HATRED, the main menu and Total War',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 54, date: '1 January 2027', list: [
       'Zombies belong to the town now: over a thousand of them in a small town, more every day. You meet them in streets, gardens and houses wherever you go',
       'They don\'t know of you until they see or hear you. If they lose you they go to where they saw you last and look around there, then wander off again',

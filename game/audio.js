@@ -197,7 +197,7 @@
     kind(k) { return this.levels[k]; }
     setKind(k, v) {
       if (!(k in this.levels)) return; this.levels[k] = Math.max(0, Math.min(100, Math.round(v))); this.mix[k] = Math.pow(this.levels[k] / 100, 1.7); if (!this.bus) return; const t = this.ctx.currentTime;
-      for (const b in this.bus) if (KIND[b] === k) this.bus[b].gain.setTargetAtTime(BUS[b] * this.mix[k], t, 0.03); if (k === 'music') this.tune.gain.setTargetAtTime(0.8 * this.mix.music, t, 0.03); if (k === 'world') this.clean.gain.setTargetAtTime(this.mix[k], t, 0.03);
+      for (const b in this.bus) if (KIND[b] === k) this.bus[b].gain.setTargetAtTime(BUS[b] * this.mix[k], t, 0.03); if (k === 'music') this.tune.gain.setTargetAtTime(1.15 * this.mix.music, t, 0.03); if (k === 'world') this.clean.gain.setTargetAtTime(this.mix[k], t, 0.03);
     }
     setMuted(on) { this.muted = !!on; if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03); }
     /** start the sound engine (call from a key press or click) and load the bank */
@@ -229,7 +229,7 @@
       this.earGain = ctx.createGain(); this.earGain.gain.value = 1; this.lim = lim;
       pixels(this.master, this.ear); this.clean = ctx.createGain(); this.clean.connect(this.ear); this.ear.connect(this.earGain); this.earGain.connect(this.out); this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.5; this.dullGain = ctx.createGain(); this.dullGain.gain.value = 1; this.out.connect(this.dull); this.dull.connect(this.dullGain); this.dullGain.connect(lim); if (this.isNumb) this.numb(true); lim.connect(ctx.destination);
       this.bus = {};
-      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(k === 'over' ? this.out : this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world; this.tune = ctx.createGain(); this.tune.gain.value = 0.8 * this.mix.music; this.tune.connect(this.out);          // (music: straight to the volume)
+      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(k === 'over' ? this.out : this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world; this.tune = ctx.createGain(); this.tune.gain.value = 1.15 * this.mix.music; this.tune.connect(this.out);          // (music: straight to the volume)
       // voices: made denser, so that quiet words and people further off come through beside gunfire, the more the further they're turned up (voice.js, vocal(): up to five times), and rounded off at the top, so that somebody beside you is loud and doesn't crackle
       { const c = ctx.createDynamicsCompressor(), i = ctx.createGain(), l = ctx.createWaveShaper(), g = ctx.createGain(), f = new Float32Array(4097); for (let k = 0; k < 4097; k++) f[k] = Math.tanh((k / 2048 - 1) * 2.5); c.threshold.value = -26; c.knee.value = 10; c.ratio.value = 2; c.attack.value = 0.003; c.release.value = 0.09; l.curve = f; l.oversample = '2x'; g.gain.value = 2; this.bus.voice.disconnect(); this.bus.voice.connect(c); c.connect(i); i.connect(l); l.connect(g); g.connect(this.master); this.voiceOut = g; this.dense = [c, i]; this.vocal(this.voiceVol || 100); }
       // blasts skip your ears closing (that is what closes them) and are driven a little: full and rough, not just peaks

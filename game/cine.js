@@ -38,7 +38,7 @@
   function create(screen, V, H) {
     if (!document.getElementById('cicss')) { const s = el('style'); s.id = 'cicss'; s.textContent = CSS; document.head.append(s); }
     const root = el('div', 'ci'), a = el('i', 'a'), b = el('i', 'b'), f = el('div', 'f'), w = el('div', 'w'), wb = el('b'), ws = el('span'), k = el('div', 'k'); w.append(wb, ws); root.append(f, a, b, w, k); root.hidden = true; w.hidden = true; screen.append(root);
-    let S = null; const C = {root, get on() { return !!S; }, get name() { return S ? S.name : ''; }, get t() { return S ? S.t : 0; }, get words() { return !!S && S.words > 0; }};
+    let S = null; const C = {root, get on() { return !!S; }, get name() { return S ? S.name : ''; }, get t() { return S ? S.t : 0; }, get words() { return !!S && S.words > 0; }, get at() { return S ? [S.x, S.y] : null; }};
     const who = q => typeof q === 'function' ? q() : q === 'me' ? H.me() : q && q.x !== undefined ? q : Array.isArray(q) ? {x: q[0], y: q[1]} : null;
     C.play = (name, track, data) => {
       C.stop(true); const me = H.me(), c0 = H.cam(), [vw, vh] = H.view(); S = {name, t: 0, L: [], E: [], cam: null, x: c0[0] + vw / 2, y: c0[1] + vh / 2, fade: null, words: 0, lamps: [], W: null, D: {x: 0, y: 0, tx: me.x + (me.ax || 0) * 60, ty: me.y + (me.ay || 1) * 60, sprint: false}, end: 1e9, keep: false, zoomed: 1};

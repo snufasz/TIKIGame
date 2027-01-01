@@ -302,6 +302,7 @@
       lines(t); if (t - tGive < 200) return; tGive = t; const H = G.horde, L = [...players.values()].filter(P => P.in && P.w && t - (P.heard || 0) < 450 && !(P.idle > t)), BAD = new Set(L.filter(P => poor(P, t) && company(P))); for (const P of players.values()) { P.zg = 0; P.runsAny = false; } for (const r of runs.values()) r.P.runsAny = true;
       for (let near = 1; near >= 0; near--) for (let i = 0; i < H.count; i++) {
         if (!H.alive[i] || H.kind[i] || H.aloft[i] > 0) continue; const uid = H.uid[i], r = runs.get(uid); let b = null, bd = 1e9, md = 1e9; for (const P of L) { const d = Math.hypot(P.w.x - H.x[i], P.w.y - H.y[i]); if (r && r.P === P) md = d; if (d < bd && !BAD.has(P) && sees(P, i, 110)) { bd = d; b = P; } }
+        if (N.keep && N.keep.has(uid)) { /* (in a scene: it does what the server tells it) */ if (r && r.on && !r.left) { r.left = t; say(r.P, ['z-', uid]); } else if (r && (r.left ? t - r.left > 900 : t - r.at > 2500)) back(i, uid); continue; }
         if (!r) { if (b && (!near || bd < 300) && b.zg < (b.most || 60) && !busy(i)) give(i, b, t); continue; } if (near) continue;
         if (!L.includes(r.P)) { if (r.P.in) takeAll(r.P, t); else back(i, uid); continue; } if (!r.on) { if (t - r.at > 2500) { r.P.idle = t + 15000; back(i, uid); } continue; } if (r.left) { if (t - r.left > 900) back(i, uid); continue; }
         if (!sees(r.P, i, 230) && (!busy(i) || md > 900) || b && b !== r.P && bd + 56 < md && !busy(i) || BAD.has(r.P)) { r.left = t; say(r.P, ['z-', uid]); }
