@@ -2,6 +2,17 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 60, date: '1 January 2027', list: [
+      'HATRED is a new game. You are locked in one big old hospital, a different one every time, with Henry somewhere inside',
+      'HATRED: the power is out. Find the fuses (they spark and tick) and bring them to the fuse box in the boiler room, one at a time. Every fuse brings back some of the lights, and makes a noise he can hear',
+      'HATRED: Henry does not know where you are any more. He sees (light gives you away), he hears (running, doors, voices, things that break) and he searches: rooms, corners, lockers. He loses you too',
+      'HATRED: hide with E in lockers, under beds and desks, behind shower curtains. You look out through the gaps. Hold SPACE to hold your breath while he is close. If he saw you go in, it does not help',
+      'HATRED: hold SPACE to walk quietly. Throw something to send him somewhere else. Close doors behind you, they slow him down',
+      'HATRED: E at a window looks out into the storm. The doors out are shut: the weather is too bad to leave',
+      'HATRED: with every fuse he gets cleverer. Then the second form: hold out, he breaks the places you hide in. Then the guns, and the last fight',
+      'HATRED: difficulty can be chosen. On Easy and Normal he lets you go the first time he gets you. The grade at the end goes by how far you got, not by kills',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 59, date: '1 January 2027', list: [
       'Standard: the look round at the start is gone again',
       'Endless: the shop, the weapon box and the workbench always stand free now. Before, they could be hidden behind crates or half inside a wall',

@@ -15,8 +15,9 @@
   const pack = r => KEYS.map(k => Math.round(r[k] || 0)), unpack = L => { const r = fresh(); if (Array.isArray(L)) KEYS.forEach((k, i) => { const v = +L[i]; r[k] = v > 0 && v < 1e6 ? Math.round(v) : 0; }); return r; };
   const soft = (v, much) => 100 * (1 - Math.exp(-v / much)), cl = v => Math.max(0, Math.min(100, v));          // (soft: a little gets you far, a lot gets you nearly all the way)
   const letter = s => s >= 88 ? 'S' : s >= 72 ? 'A' : s >= 55 ? 'B' : s >= 38 ? 'C' : s >= 20 ? 'D' : 'F';
-  function grade(r, players = 1) {
-    const P = [['Fighting', 4, soft(r.kills + 3 * r.tough + 25 * r.giants, 55)], ['Survival', 3, soft(r.t, 480)]];
+  /** night (HATRED): how far they got, 0 to 100, counts there instead of how many they killed */
+  function grade(r, players = 1, night) {
+    const P = night === undefined ? [['Fighting', 4, soft(r.kills + 3 * r.tough + 25 * r.giants, 55)], ['Survival', 3, soft(r.t, 480)]] : [['The night', 6, cl(night)], ['Survival', 2, soft(r.t, 240)]];
     P.push(['Aim', 1.5, r.shots >= 12 ? cl(75 * Math.min(1, r.hits / r.shots / 0.7) + 25 * Math.min(1, r.heads / Math.max(1, r.kills) / 0.4)) : -1]);          // (hardly fired: not counted)
     if (players > 1) P.push(['Teamwork', 2, cl(30 + 70 * (1 - Math.exp(-(3 * r.back + r.healed) / 4)) - 8 * r.friendly)]);
     let s = 0, w = 0; for (const [, k, v] of P) if (v >= 0) { s += k * v; w += k; } s /= w; return {score: Math.round(s), letter: letter(s), parts: P.map(([n, , v]) => [n, v < 0 ? '' : letter(v), Math.round(v)])};
@@ -32,8 +33,8 @@
     best(r => r.back, 1, 'Lifesaver'); best(r => r.giants, 1, 'Giant slayer'); best(r => r.kills, 5, 'Most kills'); best(r => r.shots >= 12 ? r.hits / r.shots : 0, 0.3, 'Best shot'); best(r => r.t, 1, 'Last one standing'); best(r => r.healed, 2, 'Medic'); best(r => r.friendly, 1, 'Shoots friends'); best(r => r.hurt, 60, 'Took the most'); best(r => r.t, 0, 'First to fall', true);
   }
   /** everybody's results, the best first */
-  function result(people, time) {
-    const L = people.map(p => { const g = grade(p.r, people.length), h = honor(p.r, g.letter); return {id: p.id, key: p.key, name: p.name, r: p.r, title: '', score: g.score, grade: g.letter, parts: g.parts, honor: h.n, lines: h.lines, had: p.honor || 0}; }); titles(L); L.sort((a, b) => b.score - a.score || b.r.kills - a.r.kills);
+  function result(people, time, night) {
+    const L = people.map(p => { const g = grade(p.r, people.length, night), h = honor(p.r, g.letter); return {id: p.id, key: p.key, name: p.name, r: p.r, title: '', score: g.score, grade: g.letter, parts: g.parts, honor: h.n, lines: h.lines, had: p.honor || 0}; }); titles(L); L.sort((a, b) => b.score - a.score || b.r.kills - a.r.kills);
     return {time: Math.round(time), rows: L.map(q => ({...q, r: pack(q.r)}))};
   }
   class Run {
@@ -45,7 +46,7 @@
     of(p) { let s = this.sheets.get(p.key); if (!s) this.sheets.set(p.key, s = {id: p.id, base: fresh(), now: fresh()}); if (s.id !== p.id) { s.base = add(s.base, s.now); s.now = fresh(); s.id = p.id; } if (p.got) s.now = p.got; return add(s.base, s.now); }
     step(dt, people) {
       if (this.over) { this.left -= dt; const here = new Set(people.map(p => p.key)); for (const k of this.ready) if (!here.has(k)) this.ready.delete(k); return !people.length || this.left <= 0 || this.ready.size >= people.length || !this.over.words && !people.some(p => p.dead) ? 'again' : ''; }
-      if (this.force && people.length) { const q = this.force; this.over = result(people.map(p => ({...p, r: this.of(p)})), this.time); this.over.words = q.words; this.over.note = q.note || ''; for (const r of this.over.rows) { r.won = !!(q.won && q.won(r.key)); if (r.won) r.honor += q.extra || 25; } this.left = this.stay; return 'over'; }
+      if (this.force && people.length) { const q = this.force; this.over = result(people.map(p => ({...p, r: this.of(p)})), this.time, q.night); this.over.words = q.words; this.over.note = q.note || ''; for (const r of this.over.rows) { r.won = !!(q.won && q.won(r.key)); if (r.won) r.honor += q.extra || 25; } this.left = this.stay; return 'over'; }
       const sheets = people.map(p => this.of(p)); if (!people.length) { this.deadT = 0; return ''; } if (people.some(p => !p.dead)) { this.time += dt; this.deadT = 0; return ''; }
       if ((this.deadT += dt) < this.wait) return ''; this.over = result(people.map((p, i) => ({...p, r: sheets[i]})), this.time); this.left = this.stay; return 'over';
     }

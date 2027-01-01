@@ -92,7 +92,7 @@
         const T = this.tile, m = MATS[q.mat] || MATS.wood, a0 = HINGE[q.hinge], across = q.hinge === 'left' || q.hinge === 'right', X = q.x * T, Y = q.y * T;
         const d = {id: this._ids = (this._ids || 0) + 1, gate: q.gate, built: q.built, by: q.by, planks: null, tx: q.x, ty: q.y, mat: q.mat, m, a0, across, hx: q.hinge === 'left' ? X + 0.5 : q.hinge === 'right' ? X + T - 0.5 : X + T / 2, hy: q.hinge === 'top' ? Y + 0.5 : q.hinge === 'bottom' ? Y + T - 0.5 : Y + T - THICK,
           // in a wall that runs left to right it hangs flush with the face you see; in one that runs up and down, in the middle of it
-          cx: X + T / 2, cy: across ? Y + T - THICK : Y + T / 2, rest: 0, settled: false, thin: false, joltT: 9, joltA: 0, joltS: 1, a: 0, v: 0, shut: q.state !== 'open', locked: q.state === 'locked', broken: false, hp: m.hp, hold: m.hold, holdT: 0, shake: 0, shakeV: 0, holes: [], wear: 0, still: 0, inside: 0, px: -Math.sin(a0), py: Math.cos(a0)};
+          seal: !!q.seal, cx: X + T / 2, cy: across ? Y + T - THICK : Y + T / 2, rest: 0, settled: false, thin: false, joltT: 9, joltA: 0, joltS: 1, a: 0, v: 0, shut: q.state !== 'open', locked: q.state === 'locked', broken: false, hp: m.hp, hold: m.hold, holdT: 0, shake: 0, shakeV: 0, holes: [], wear: 0, still: 0, inside: 0, px: -Math.sin(a0), py: Math.cos(a0)};
         // which way is inside: + or - along the way the panel swings
         d.inside = Math.sign(d.px * (q.inside === 'right' ? 1 : q.inside === 'left' ? -1 : 0) + d.py * (q.inside === 'down' ? 1 : q.inside === 'up' ? -1 : 0)) || 1;
         if (!d.shut) { d.a = d.rest = this.stand(d, d.inside); d.settled = true; }
@@ -121,7 +121,7 @@
     // ------------------------------------------------------------ what hands, feet and bodies do to it
     /** swing it open away from `side` (the side you stand on) */
     open(d, side) {
-      this.live.add(d);
+      this.live.add(d); if (d.seal) { this.rattle(d); return false; }
       if (!d.shut) { const way = Math.abs(d.a) < 0.05 ? -side : Math.sign(d.a); d.rest = this.stand(d, way); d.settled = false; d.v = way * d.m.open; this._say(d, 'open', 0.7); return true; }
       if (d.locked || d.planks) { this.rattle(d); return false; }
       d.shut = false; d.a = -side * 0.02; d.v = -side * d.m.open; d.rest = this.stand(d, -side); d.settled = false; d.closing = 0; this._tile(d); this._say(d, 'open', 0.9); return true;
@@ -131,17 +131,19 @@
       d.v = -Math.sign(d.a) * (Math.abs(d.a) * d.m.drag + d.m.open * 0.45); d.closing = 1.6; d.settled = false; this._say(d, 'creak', 0.55); return true;     // (enough of a push to get there with a little to spare)
     }
     lock(d) { if (!d.shut || d.locked || d.broken) return false; d.locked = true; d.hp = Math.max(d.hp, d.m.hp * 0.4); if (this.hooks.changed) this.hooks.changed(d); this._say(d, 'lock', 0.9); return true; }
-    unlock(d) { if (!d.locked) return false; d.locked = false; d.hold = d.m.hold; if (this.hooks.changed) this.hooks.changed(d); this._say(d, 'unlock', 0.9); return true; }
+    unlock(d) { if (!d.locked || d.seal) return false; d.locked = false; d.hold = d.m.hold; if (this.hooks.changed) this.hooks.changed(d); this._say(d, 'unlock', 0.9); return true; }
     /** trying the handle of a locked door */
     rattle(d) { this.jolt(d, 0); d.shakeV += (Math.random() < 0.5 ? -1 : 1) * 1.6 / d.m.m; this._say(d, 'rattle', 0.7); }
     /** throw it open: way = +1 / -1, speed in rad/s */
     fling(d, way, speed, why, o) {
+      if (d.seal) { this.jolt(d, 1); return; }
       const was = d.shut; this.live.add(d); d.shut = false; d.locked = false; d.closing = 0; d.still = 0; d.a = was ? way * 0.03 : d.a; d.v = way * speed / Math.sqrt(d.m.m); d.rest = this.stand(d, way); d.settled = false; d.wild = 1.7; d.shake = d.shakeV = 0; d.flung = 0.5; d.hold = d.m.hold;
       if (was) this._tile(d);
       if (this.hooks.flung) this.hooks.flung(d, way, why, o || {});
     }
     /** something hits it, going (dx, dy). Returns 'open' (it went), 'held' (it took it) or 'swung' (it was open anyway) */
     strike(d, o) {
+      if (d.seal) { this.live.add(d); this.jolt(d, (o.power || 1) * 0.5); this._say(d, 'rattle', 0.6); return 'held'; }
       if (d.low || d.free) return this.hooks.built(d, o); this.live.add(d);
       if (d.planks && d.shut) {                                       // boards nailed across it take it first
         const P = d.planks, dm = o.by === 'kick' ? 45 : o.by === 'blast' ? o.dmg * 2 : o.dmg; P.hp -= dm; this.jolt(d, (o.power || 1) * 0.6); if (this.hooks.struck) this.hooks.struck(d, Math.sign(o.dx * d.px + o.dy * d.py) || 1, o, true, false);
@@ -165,7 +167,7 @@
       return 'open';
     }
     _push(d, dx, dy) { const a = d.a0 + d.a; return dx * -Math.sin(a) + dy * Math.cos(a); }
-    _say(d, what, vol, rate) { if (this.hooks.say) this.hooks.say(d, what, vol, rate || 1); }
+    _say(d, what, vol, rate) { if (this.hooks.heard) this.hooks.heard(d, what); if (this.hooks.say) this.hooks.say(d, what, vol, rate || 1); }
 
     // ------------------------------------------------------------ hinges
     update(dt, bodies) {
