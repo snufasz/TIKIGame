@@ -1,7 +1,7 @@
 {
-"v": 61,
-"date": "2027-01-01 16:25",
-"label": "BASZO TIKI, the last boss of Standard",
+"v": 62,
+"date": "2027-01-01 18:24",
+"label": "Standard: zombies come the way they used to",
 "files": {
 "accessories.js": [
 "5af53dbaaf752e9760c3207b716b0c88b4fdcd2ba4c0a2ea14ba1517fb1d04e6",
@@ -52,8 +52,8 @@
 11219
 ],
 "changelog.js": [
-"10c3eecc0699d4df3f81c51edefe40be41a74a2b12466604ccc1a9affc9a444b",
-39913
+"3ae14bcecc88f0015b058ad5dc8ac97a550cc5801f2e7694b7c6286f9ba4c03c",
+40160
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -664,8 +664,8 @@
 19565
 ],
 "stdworld.js": [
-"9aa7ff92250e600178d48015ac1a6bd19795b5cfe986614c038a8804efe649ba",
-21025
+"2e1a71ccff3a45fd691b38b7cb65da97c0279babb4bc5cbb31e6479b0a655aa1",
+21178
 ],
 "stuff.js": [
 "9f0816bb6d0db0876089c542001b0a1245c99aee5978530d01f3cb55f15c13f5",

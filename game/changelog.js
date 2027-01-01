@@ -2,6 +2,10 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 62, date: '1 January 2027', list: [
+      'Standard: zombies come the way they used to. The crowds that stood about everywhere in the town are gone',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 61, date: '1 January 2027', list: [
       'Standard has a real end: after the sixth day BASZÓ TIKI comes. The last stand is gone, now you kill him or he kills you',
       'BASZÓ TIKI: three phases, each worse than the one before, with his own music, name and life bar',
