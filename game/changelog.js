@@ -2,8 +2,13 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 59, date: '1 January 2027', list: [
+      'Standard: the look round at the start is gone again',
+      'Endless: the shop, the weapon box and the workbench always stand free now. Before, they could be hidden behind crates or half inside a wall',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 58, date: '1 January 2027', list: [
-      'Standard: a look round at the start (the middle and a depot), and a proper panel: the day, the clock with a bit of sky, how far the six days have come, and how near the gas is',
+      'Standard: a proper panel: the day, the clock with a bit of sky, how far the six days have come, and how near the gas is',
       'Warfield: you can hire guards for the point in the shop, up to four. They count for holding it too',
       'Warfield: the first waves are easier, later ones grow more slowly, and you get more money for what you shoot. Nobody gets lost any more: the last few of a wave are marked',
       'Endless: some waves have something about them: they are in a hurry, they take more, twice as many, or the lights go out. Your best wave is remembered',

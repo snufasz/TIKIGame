@@ -1,7 +1,7 @@
 {
-"v": 58,
-"date": "2027-01-01 11:55",
-"label": "Every mode polished again, whole matches played",
+"v": 59,
+"date": "2027-01-01 12:08",
+"label": "No opening in Standard, the things in Endless stand free",
 "files": {
 "accessories.js": [
 "5af53dbaaf752e9760c3207b716b0c88b4fdcd2ba4c0a2ea14ba1517fb1d04e6",
@@ -44,8 +44,8 @@
 11219
 ],
 "changelog.js": [
-"89fd3ae35b30902eda20908c25c48b7b28f12ae19263d8a72ff3bb124ed4eae2",
-37083
+"b4a2de9fa604ff7a41748c6c6e3c4e28e3281041c5c79dcd68d2bc4f5c68dd7f",
+37370
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -380,16 +380,16 @@
 2968
 ],
 "game.js": [
-"a937f9b66455efac2c04913feaff2898b8c030a217d8761921ba7eb23e7c9889",
-901119
+"0fe1f5bd4824a2bffcd2abea6dc69c53a9aaca645c8b6359d300239ca01613db",
+900605
 ],
 "games.js": [
-"93f330c82e62fd3d6435840c1b80c47c6d84d796b7e49be061eab658347dfefd",
-75844
+"d104c120b8b57d467551157d0606aa045bf4a6df92c08c1553c5b27eeca618ab",
+77636
 ],
 "gameview.js": [
-"0ce203338247bd100bc4d61c3c5bb50cf0b87be2582d7aff9b904e191e6d0fdb",
-46726
+"7870c4dd5e535a72db67e4ff20bab26de6b7bd13e628278aead039b3f578b935",
+45985
 ],
 "glsprites.js": [
 "779a35aa6c855d6191a1d55daca8d8cc9c0abca30a813fcb374e7f0fa4f25aea",
@@ -648,8 +648,8 @@
 20415
 ],
 "stdview.js": [
-"0b17a543271f009afe7bfdd3ee583a961bdc331f87bb3344fc87eb43a6634597",
-19797
+"1266b0d8f67eba0bbe1041533b334b49312c608a8953ffdef1937f07be26ed4f",
+19490
 ],
 "stdworld.js": [
 "fbec8d723451bba6acce79ccb9e1e269651fe22b55cd0ce321281f2af432f4e9",
