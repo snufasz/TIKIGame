@@ -2,6 +2,13 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 64, date: '1 January 2027', list: [
+      'Fixed: when somebody brought you back while you were flying about with the free camera, you were stuck. The camera comes back to you now, every time',
+      'Fixed: the Kan Tiki and the Scrap Tiki in Standard. They got stronger for every guard and stranger near them, near the middle up to 14 times as strong. Only players count now',
+      'Kan Tiki and Scrap Tiki: a bit less health, and less extra for every player',
+      'New alarm sounds, all of them much quieter: a slow wail for the building in the middle, a bell for the depots, a whoop for the siren post, a little bell for the cans',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 63, date: '1 January 2027', list: [
       'BASZÓ TIKI climbs out of the ground now: a scene in the game itself, SPACE skips it',
       'BASZÓ TIKI breaks through walls. Hide in a house and he comes in through the side of it. Broken walls stay broken, for everybody',

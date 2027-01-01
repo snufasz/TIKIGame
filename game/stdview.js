@@ -34,7 +34,7 @@
       if (was && was.stage !== q.stage) { if (q.stage === 'rest') say(q.day > q.last && was.stage === 'city' ? 'The gas has come. They come next.' : 'The building is yours.'); else if (q.stage === 'siege') say('They are coming.'); else if (q.stage === 'omen') say('Something has breathed in the gas.', 7); } song(q.war === 1);
     };
     // ------------------------------------------------------------ the alarm of the building in the middle: a horn where it was set off, red lamps going round
-    let hornT = 0; function alarmStep(dt) { const a = V.q && V.q.alarm; if (!a) { hornT = 0; return; } if ((hornT -= dt) > 0) return; hornT = 0.62; if (H.horn) H.horn(a[0], a[1], V.q.core); }
+    let hornT = 0, hornN = 0; function alarmStep(dt) { const a = V.q && V.q.alarm; if (!a) { hornT = hornN = 0; return; } if ((hornT -= dt) > 0) return; hornT = 0.62; if (H.horn) H.horn(a[0], a[1], V.q.core, hornN++); }          // (the lamps every time, the wail every fifth, and quieter after the third)
     V.gas = (x, y) => V.q ? S.distOf(V.q, x, y) - S.gasOf(V.q) : -1e9;
     // ------------------------------------------------------------ the song of the day of war: a file played as it comes in (it's long); near its end it goes round to the beginning
     const LOOP = 316.18, FROM = 10; let A = null; function song(on) {

@@ -23,7 +23,7 @@
 (function (global) {
   'use strict';
   const TAU = Math.PI * 2, R = Math.random, rnd = (a, b) => a + R() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), wrap = a => { a %= TAU; return a > Math.PI ? a - TAU : a < -Math.PI ? a + TAU : a; };
-  const HP = 3200, BOSSHP = 18000, MORE = 0.6, BODY = 17, REACH = 440, FAR = 1400;
+  const HP = 2600, BOSSHP = 18000, MORE = 0.5, BODY = 17, REACH = 440, FAR = 1400;
   /** T: how long it takes; fr: from when on which picture; hit: when it lands. cd: seconds before he does it again */
   const ACT = {
     roar: {T: 2.95, a: 'roar', fr: [0, 0, 0.2, 1, 0.42, 2, 0.5, 3, 0.58, 4, 0.66, 5, 0.74, 2, 0.82, 3, 0.9, 4, 0.98, 5, 1.06, 2, 1.14, 3, 1.22, 4, 1.3, 5, 1.38, 2, 1.46, 3, 1.54, 4, 1.62, 5, 1.7, 2, 1.78, 3, 1.86, 4, 1.94, 5, 2.02, 2, 2.1, 3, 2.18, 4, 2.3, 6, 2.62, 7], on: 0.42, off: 2.25, cd: 24},

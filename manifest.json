@@ -1,7 +1,7 @@
 {
-"v": 63,
-"date": "2027-01-01 18:45",
-"label": "BASZO TIKI: scene, new attacks, walls, three songs; Endless: open maps, workbench",
+"v": 64,
+"date": "2027-01-01 20:31",
+"label": "Free camera after a revival, Kan Tiki health, new quiet alarms",
 "files": {
 "accessories.js": [
 "5af53dbaaf752e9760c3207b716b0c88b4fdcd2ba4c0a2ea14ba1517fb1d04e6",
@@ -24,8 +24,8 @@
 6911
 ],
 "audio.js": [
-"79dff8974ebf88a22cceaf7223781504c4b0336ac1ef7daa4eccebd630384feb",
-49540
+"345b85f8d366a5ac0cbe162e5664934ba1f8b82945eea61a0d7ac4cf4e81b687",
+49674
 ],
 "boom.js": [
 "06e6d72d7ad96243334871cd4dc53bf3250d670a7e6906e86ca31f8b01a85492",
@@ -40,8 +40,8 @@
 25002
 ],
 "build.js": [
-"bb7ea1305d30a85a648bb4308114e866d18effc5b91e544befa761f22194bad7",
-63766
+"5deda4ac1b203b152cf85d357fa910ac4be59bfcac0677b9ccb82c2aeed3a92a",
+63758
 ],
 "buildui.js": [
 "a9ae8380942cb0f891f6a36478be2859506d11aa1fecdfaaf9a4e67368b565b6",
@@ -52,8 +52,8 @@
 11219
 ],
 "changelog.js": [
-"50a9d14b2c8c6f0f1abeca8a84bd4ecbd19ea4d533174bac9e67c80b3f475e8e",
-41338
+"a5773994e0f51e400cf22c4c249b04ea436abb1023582df3ce9e165584b7fdf9",
+42073
 ],
 "chat.js": [
 "6f40b500031e6ab0dde5cab65ec0841fbe9a0ca7025a6ef8933e54516012a7db",
@@ -388,8 +388,8 @@
 2968
 ],
 "game.js": [
-"fc0c853090dc02b46837d51616aaed6a4be51c34d46a9dbe2b2140da14f15e08",
-917164
+"50ede9389daf98ab900d68878174e0f160827932b55bea96bf02904b229f4706",
+917502
 ],
 "games.js": [
 "0832dacf43556fad166f75c802f014be5902e59c56970fcb5f848fe8234806c3",
@@ -472,7 +472,7 @@
 63215
 ],
 "kan.js": [
-"1af7c984f3111f354b4c4d0ee7608eca78e23af99deebe64a7445fd5c2945e0b",
+"8656a2d11954f10f2a4db720185baa6df75f4ea8f2abbfa1a67c63928e9d29b1",
 88124
 ],
 "kanart.js": [
@@ -636,12 +636,12 @@
 4893
 ],
 "sounds.js": [
-"86dcb1ed66f48f89cf99daf05edfa065ee17f025de048c93078a212530c707bd",
-26763
+"75a96c387fd1a88ce6505ef6e5172affe429a9499de4cf2b341b562214566ec3",
+26931
 ],
 "sounds.mp3": [
-"4e57b352dd578858bfa700e6f3f8d11e78af4fc0a851966b6335dc2134b0095a",
-4385637
+"b7a717924c1e4bda6d5d261a0c25bf74907b492f8ad48404417e0735be5bcd69",
+4423320
 ],
 "speech.js": [
 "ae0ca0db911437ef8ea7e4a292cee0bc80778ade5c5f0c5cfd645102a4616095",
@@ -668,8 +668,8 @@
 23381
 ],
 "stdview.js": [
-"545397958091b18103b07f6c276d9232e033347612cd2a97a09c5fa5dc4b539a",
-19565
+"86c7ec61d790e8b1c844788703da502bdfd23039a7257fa7ed552715ff483278",
+19679
 ],
 "stdworld.js": [
 "31c5e49f4ad00250079b6036720f837872d974870d88f18ac871ec67b28e5cb3",

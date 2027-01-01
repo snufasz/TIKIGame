@@ -288,7 +288,7 @@
       if (p.st !== 'on') { p.fr = 0; return; } p.left -= dt; p.fr = (this.time * 16 | 0) % 2; if ((p.sT -= dt) <= 0) { p.sT = 0.34; C.snd('saw', {x: p.x, y: p.y, vol: 0.5, rate: rnd(1.5, 1.7)}); if (R() < 0.3 && C.noise) C.noise(p, p.x, p.y, 150); } if (p.left <= 0) { p.st = 'flat'; p.fr = 0; C.snd('lampclick', {x: p.x, y: p.y, vol: 0.8, rate: 0.8}); }
     },
     siren(p, dt) {
-      const C = this.C; if (p.st !== 'on') return; p.howl = (p.howl === undefined ? 15 : p.howl) - dt; p.fr = (this.time * 3 | 0) % 2; if ((p.sT = (p.sT || 0) - dt) <= 0) { p.sT = 1.05; C.snd('alarm', {x: p.x, y: p.y, vol: 1.2, rate: 0.72}); C.flash(p.x, p.y - 4, [1, 0.24, 0.16]); if (C.noise) C.noise(p, p.x, p.y, 560); }
+      const C = this.C; if (p.st !== 'on') return; p.howl = (p.howl === undefined ? 15 : p.howl) - dt; p.fr = (this.time * 3 | 0) % 2; if ((p.sT = (p.sT || 0) - dt) <= 0) { p.sT = 1.05; C.snd('alarmpost', {x: p.x, y: p.y, vol: 0.7}); C.flash(p.x, p.y - 4, [1, 0.24, 0.16]); if (C.noise) C.noise(p, p.x, p.y, 560); }
       if (p.howl <= 0) { p.howl = undefined; p.fr = 0; p.left--; p.st = p.left > 0 ? 'set' : 'flat'; p.wait = 4; }
     },
     coil(p, dt) {
@@ -329,7 +329,7 @@
       const C = this.C; if (R() < 0.2) { p.st = 'dud'; C.snd('dryfire', {x: p.x, y: p.y, vol: 1}); C.fx('impactsmoke', p.x, p.y, {z: 3, count: [2, 4]}); return; }
       C.snd('trapset', {x: p.x, y: p.y, vol: 1, rate: 1.5}); this._boomNow(p, rnd(0.55, 0.95));
     },
-    alarm(p, v) { const C = this.C; p.seen.set(v.id, this.time + 2.5); if (p.cd > 0) return; p.cd = 1.6; p.joltT = 0; p.jolt = 1.6; C.snd('cans', {x: p.x, y: p.y, vol: 0.9}); C.snd('alarm', {x: p.x, y: p.y, vol: 0.8, delay: 0.12}); C.rang(p, v); },
+    alarm(p, v) { const C = this.C; p.seen.set(v.id, this.time + 2.5); if (p.cd > 0) return; p.cd = 1.6; p.joltT = 0; p.jolt = 1.6; C.snd('cans', {x: p.x, y: p.y, vol: 0.9}); C.snd('alarm', {x: p.x, y: p.y, vol: 0.7, delay: 0.12}); C.rang(p, v); },
     slick(p, v) { const C = this.C; if (v.fire || v.w && v.w.fire > 0) { this._ignite(p); return; } p.seen.set(v.id, this.time + (v.w ? 0.35 : 1.2)); if (v.v < (v.w ? 95 : 40) || R() > (v.w ? 0.75 : 0.4)) return; p.seen.set(v.id, this.time + 4); const d = dirOf(v); C.snd('slip', {x: v.x, y: v.y, vol: 0.9}); C.fell(v, d[0], d[1], 0.9); },
     sporejar(p) { const C = this.C; p.st = 'broken'; p.wait = 0; C.snd('glassbreak', {x: p.x, y: p.y, vol: 0.8, rate: 1.2}); C.blast(p.x, p.y, 'sporebomb'); p.hp = Math.min(p.hp, 6); },
     shockmat(p, v) {
