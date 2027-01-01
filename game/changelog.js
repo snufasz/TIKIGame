@@ -2,6 +2,20 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 65, date: '1 January 2027', list: [
+      'The AED works wherever it is on you, in any pocket or bag. With an AED module in it, it brings you back by itself when you die',
+      'It does that once, then it needs a new battery. The module is worn out after two times. Without a module you can still use the AED on others',
+      'The AED module can finally be put in: drop it on the AED, or right click the AED',
+      'Nights are longer: it is properly dark for about 40% of every day',
+      'Endless has a new map, The block: a piece of town with streets, shops and houses you can go into, and a big square in the middle',
+      'BASZÓ TIKI fights in three completely different ways, and looks different in each',
+      'First he is made of stone: slow and heavy, and everything comes out of the ground. Stone tusks can close you in',
+      'Then he burns: fast, fire everywhere, and he charges up to three times in a row',
+      'Then his fire goes cold: he floats, beams go round him, stars fall in rows, and he is suddenly somewhere else. Walls stop the beams',
+      'Three new songs for him, played by a real orchestra, with one melody that they all share',
+      'New in the console, in Standard: std phase 2 and std phase 3, when he is there',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 64, date: '1 January 2027', list: [
       'Fixed: when somebody brought you back while you were flying about with the free camera, you were stuck. The camera comes back to you now, every time',
       'Fixed: the Kan Tiki and the Scrap Tiki in Standard. They got stronger for every guard and stranger near them, near the middle up to 14 times as strong. Only players count now',

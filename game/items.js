@@ -59,8 +59,8 @@
     tweezers: {name: 'Tweezers', cat: 'Medical', w: 0.03, use: 'pluck', part: true, keep: true, eff: {}, fix: {shrap: true}, facts: [['Removes', 'Shrapnel'], ['Wear out', 'Never']], desc: 'Splinters out, one by one. You can do it with your fingers. You will wish you had not.'},
     bonegrow: {name: 'Bone regrow syringe', cat: 'Medical', w: 0.06, stack: 2, use: 'inject', time: 1.8, eff: {regrow: 12, pain: 14}, facts: [['Cures', 'Every fracture'], ['Takes', '12 s']], desc: 'Knits broken bones in seconds. You can hear it working.'},
     defib: {name: 'Defibrillator', cat: 'Medical', w: 1.8, use: 'shock', revive: true, panel: true, keep: true, cell: true, late: 300, cell2: 0.25, eff: {}, facts: [['Revives', 'Up to 5 min after'], ['Uses', 'A battery, 4 shocks']], desc: 'Brings somebody back who has died. Needs a battery: drag one onto it. Charge it, then shock when the beat is in the bright bar. If you miss, charge it and try again.'},
-    aed: {name: 'Emergency defib', cat: 'Medical', w: 0.8, use: 'aed', revive: true, auto: true, keep: true, cell: true, late: 60, cell2: 1, needs: 'aedmodule', odds: 0.9, back: 18, eff: {}, facts: [['Revives', 'Up to 60 s after'], ['Works', '9 times in 10'], ['Uses', 'A battery']], desc: 'Click on somebody who died a moment ago, stay beside him, and it does the rest by itself. Needs a battery (drag one onto it) and a defib module in your bags. The battery is gone afterwards.'},
-    aedmodule: {name: 'Defib module', cat: 'Medical', w: 0.15, desc: 'The part that makes an emergency defib work. It is not used up.', stats: [['For', 'Emergency defib']]},
+    aed: {name: 'Emergency defib', cat: 'Medical', w: 0.8, use: 'aed', revive: true, auto: true, keep: true, cell: true, takes: 'aedmodule', late: 60, cell2: 1, odds: 0.9, back: 18, self: 2.9, eff: {}, facts: [['You die', 'It brings you back'], ['Others', 'Up to 60 s after'], ['Uses', 'A battery each time']], desc: 'With a battery and a module in it, it brings you back by itself when you die, wherever it is on you. Without a module you can still click on somebody who has just died and stay beside him. The battery is empty afterwards: put in a new one.'},
+    aedmodule: {name: 'Defib module', cat: 'Medical', w: 0.15, module: true, desc: 'Drag it onto an emergency defib. With it in, the defib works by itself when you die. It wears out after two times.', stats: [['For', 'Emergency defib'], ['Lasts', '2 times']]},
     grenade: {name: 'Frag grenade', cat: 'Throwable', w: 0.4, stack: 4, boom: 'grenade', desc: 'Pull the pin, hold it as long as you like, let go to throw. Just over three seconds later it is a cloud of splinters. Blows doors in.'},
     impact: {name: 'Impact grenade', cat: 'Throwable', w: 0.35, stack: 4, boom: 'impact', desc: 'Goes off on the first thing it touches: a wall, the ground, a face. Nowhere to run, no time to throw it back. Blows doors in.'},
     smoke: {name: 'Smoke bomb', cat: 'Throwable', w: 0.5, stack: 3, boom: 'smoke', desc: 'Fills a room with thick smoke for fifteen seconds. Zombies lose you in it unless they are right on top of you.'},
@@ -340,6 +340,7 @@
       else { it.rounds = g.cap; it.chamber = true; }
     }
     if (d.battery) it.charge = 1;               // a fresh battery
+    if (d.module) it.good = 2;                  // times it still works
     if (d.cell) it.cell = d.slot === 'face' ? make('battery') : null;                 // a flashlight comes without one
     if (d.cap) it.slots = new Array(d.cap).fill(null);
     return it;
@@ -425,6 +426,8 @@
         const old = b.cell; b.cell = a; this._put(from, old || null); if (global.Inv.onCell) global.Inv.onCell();
         this.ver++; return '';
       }
+      // the same with a module and the defib it's for
+      if (b && def(b).takes && def(b).takes === a.key) { const old = b.mod; b.mod = a; this._put(from, old || null); this.ver++; return ''; }
       // a magazine dropped on its gun goes in (the one that was in it takes the magazine's place)
       if (b && def(b).gun && magIs(a, def(b).magKey)) {
         const old = b.mag; b.mag = a; this._put(from, old || null);

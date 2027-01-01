@@ -334,7 +334,7 @@
       const sub = (d.stack || 1) > 1 ? `${UP(d.cat)} / ${it.n} OF ${d.stack}` : it.left !== undefined ? `${UP(d.cat)} / ${it.left} OF ${d.uses} LEFT` : UP(d.cat) + (it.slots ? ` / ${it.slots.filter(Boolean).length} INSIDE` : '');
       const GD = d.gun && window.Guns ? AC.of(it) : null, MW = d.melee && window.Melee ? window.Melee.W[d.melee] : null;
       const live = GD ? [...((GD.feed === 'mag' || GD.feed === 'clip') && !it.mag ? [['Magazine', 'Out']] : []), ['Mode' + (GD.modes.length > 1 ? ' (X)' : ''), window.Guns.MODE_NAME[GD.modes[Math.min(GD.modes.length - 1, it.mode || 0)]]]]
-        : d.cell ? [['Battery', Inv.batteryWord(it.cell ? it.cell.charge : null)]] : d.battery ? [['Charge', Inv.batteryWord(it.charge)]] : [];
+        : d.cell ? [['Battery', Inv.batteryWord(it.cell ? it.cell.charge : null)], ...(d.takes ? [['Module', it.mod ? it.mod.good > 1 ? 'In, 2 times' : 'In, once more' : 'None']] : [])] : d.module ? [['Left', it.good > 1 ? '2 times' : 'Once']] : d.battery ? [['Charge', Inv.batteryWord(it.charge)]] : [];
       // long values get smaller type (and may wrap) so they always stay inside their box
       const fitCls = v => v.length > 14 ? ' xlong' : v.length > 8 ? ' long' : '';
       const stats = live.concat(d.stats || []).slice(0, GD ? 11 : d.slot === 'back' ? 4 : 2).map(([k, v]) => `<div><small${k.length > 9 ? ' class="l"' : ''}>${esc(UP(k))}</small><b class="${/^\+/.test(v) ? 'up' : /^-/.test(v) ? 'dn' : ''}${fitCls(String(v))}">${esc(UP(v))}</b></div>`);
@@ -490,6 +490,9 @@
         }
         if (d.cell && it.cell) acts.push(['TAKE OUT BATTERY', '', () => { const c = it.cell; it.cell = null; it.lit = false; I.ver++; if (I.add(c)) api.drop(c); if (Inv.onCell) Inv.onCell(); }]);
         if (d.cell && !it.cell) { const bp = I.find(x => Inv.DEFS[x.key].battery && x.charge > 0); if (bp) acts.push(['PUT IN BATTERY', '', () => { it.cell = I.take(bp); I.ver++; if (Inv.onCell) Inv.onCell(); }]); }
+        if (d.takes && it.mod) acts.push(['TAKE OUT MODULE', '', () => { const m = it.mod; it.mod = null; I.ver++; snd('uitick'); if (I.add(m)) api.drop(m); }]);
+        if (d.takes && !it.mod) { const mp = I.find(x => x.key === d.takes); if (mp) acts.unshift(['PUT IN MODULE', '', () => { it.mod = I.take(mp); I.ver++; snd('uiplace'); }]); }
+        if (d.module && p.k !== 'mod') { const ap = I.find(x => Inv.DEFS[x.key].takes === it.key && !x.mod); if (ap) acts.unshift(['PUT INTO THE DEFIB', '', () => { const t = I.get(ap); if (!t || t.mod) return; t.mod = I.take(p); I.ver++; snd('uiplace'); }]); }
         if (d.gun && it.mag) acts.push(['TAKE OUT MAG', '', () => { const m = it.mag; it.mag = null; I.ver++; if (I.add(m)) api.drop(m); }]);
         if (d.shell && p.k !== 'hand' && I.hand && I.hand.tubes) acts.unshift(['LOAD INTO THE LAUNCHER', '', () => { if (I.move(p, {k: 'hand'})) snd('uideny'); }]);
         if (d.att && p.k !== 'hand' && I.hand && !AC.why(I.hand, it.key)) acts.unshift(['PUT ON THE GUN', '', () => { const r = I.move(p, {k: 'hand'}); if (r) snd('uideny'); else snd('uiplace', it); }]);

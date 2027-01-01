@@ -11,10 +11,10 @@
   const cap = (v, a, b) => v < a ? a : v > b ? b : v; const LEN = 720;          // a day: twelve minutes
   const HARD = [{name: 'Easy', n: 0.6, foe: 0, rest: 1.5, gas: 0.8, sp: 0.5}, {name: 'Normal', n: 1, foe: 1, rest: 1, gas: 1, sp: 1}, {name: 'Hard', n: 1.4, foe: 2, rest: 0.75, gas: 1.15, sp: 1.5}, {name: 'Brutal', n: 1.9, foe: 2, rest: 0.55, gas: 1.3, sp: 2.2}];
   /** the light through a day: seconds, what it is from then on. It starts early in the morning */
-  const CLOCK = [[0, 330], [50, 420], [470, 1080], [545, 1260], [600, 1410], [665, 1650], [700, 1740], [LEN, 1770]];          // the light and the hands of a clock agree: half past five at the start, dark at nine
+  const CLOCK = [[0, 330], [50, 420], [345, 1080], [400, 1260], [470, 1410], [600, 1620], [690, 1740], [LEN, 1770]];          // the light and the hands of a clock agree: half past five at the start, dark at nine
   /** what a clock says at t seconds into a day, in steps of five minutes: '14:35' */
   const clockAt = t => { t = cap(t, 0, LEN); let k = 1; while (CLOCK[k][0] < t) k++; const [a, p] = CLOCK[k - 1], [b, q] = CLOCK[k], m = Math.floor((p + (q - p) * (t - a) / (b - a)) / 5) * 5 % 1440; return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`; };
-  const LIGHT = [[0, 'dusk'], [50, 'day'], [470, 'dusk'], [545, 'night'], [600, 'midnight'], [665, 'night'], [700, 'dusk']], lightAt = t => { let k = 'dusk'; for (const [s, q] of LIGHT) if (t >= s) k = q; return k; };
+  const LIGHT = [[0, 'dusk'], [50, 'day'], [345, 'dusk'], [400, 'night'], [470, 'midnight'], [600, 'night'], [690, 'dusk']], lightAt = t => { let k = 'dusk'; for (const [s, q] of LIGHT) if (t >= s) k = q; return k; };
   /** how far the gas has come by the end of each day: 1 at the far corners of the map, 0 at the walls of the building in the middle. Day 6 it gets there */
   const GAS = [1.04, 0.82, 0.64, 0.49, 0.35, 0.2, 0.0], LASTDAY = 6;
   // who comes for you: from which day, how often against the others, what it costs of the director's purse
@@ -50,13 +50,15 @@
     }
     // ---------------------------------------------------------------- after the last day: BASZÓ TIKI. He breathes the gas in, and what he leaves of it is a ring round the place where you meet him
     ring(r, secs) { const now = this.gas; this.ga = [Math.round(now), r, Math.round((this.day * LEN + this.t) * 10) / 10, secs]; this.changed(); }
-    omen() { this.bossed = true; this.stage = 'omen'; this.left = 24; this.sky = 'night'; this.bossHp = 1000; this.ring(440, 15); this.say('After the last day'); for (const q of this.squads) if (!(q.s.hired && q.s.hired())) { q.life = 0; if (q.s.gone) q.s.gone(); } this.squads = this.squads.filter(q => q.s.hired && q.s.hired()); if (this.W.sky) this.W.sky('weather embers 55'); if (this.W.rout) this.W.rout(); this.changed(); }
+    omen() { this.bossed = true; this.stage = 'omen'; this.left = 24; this.sky = 'night'; this.bossHp = 1000; this.ring(440, 15); this.say('After the last day'); for (const q of this.squads) if (!(q.s.hired && q.s.hired())) { q.life = 0; if (q.s.gone) q.s.gone(); } this.squads = this.squads.filter(q => q.s.hired && q.s.hired()); if (this.W.sky) this.W.sky('weather ash 45'); if (this.W.rout) this.W.rout(); this.changed(); }
     drop() { const W = this.W, p = this.one; if (!p) return false; let q = null; for (let k = 0; k < 14 && !q; k++) { const e = W.spot(p.x, p.y, 90 + k * 4, 230 + k * 8, {any: true}); if (e && this.dist(e[0], e[1]) < this.gas - 60 && (k > 8 || !W.roofed || !W.roofed(e[0], e[1]))) q = e; } if (!q) q = W.spot(p.x, p.y, 40, 300, {any: true}) || [p.x + 60, p.y]; W.boss(q[0], q[1], [0.65, 1, 1.35, 1.7][this.hard], this.bossHp / 1000); this.goneT = 0; return true; }
+    /** the town round him: dust in the evening, embers in the night, and then the cold light */
+    look(n) { this.sky = ['dusk', 'night', 'night'][n]; if (this.W.sky) this.W.sky('weather ' + ['ash 45', 'embers 100', 'starfire 90'][n]); }
     bossStep(P, dt) {
-      const W = this.W, R = W.rnd; if (this.stage === 'omen') { if ((this.left -= dt) <= 0 && this.drop()) { this.stage = 'boss'; this.bossSt = 0; this.foeT = 22; this.say('BASZÓ TIKI'); this.changed(); } return; }
+      const W = this.W, R = W.rnd; if (this.stage === 'omen') { if ((this.left -= dt) <= 0 && this.drop()) { this.stage = 'boss'; this.bossSt = 0; this.look(0); this.foeT = 22; this.say('BASZÓ TIKI'); this.changed(); } return; }
       if (this.stage === 'won') { if ((this.left -= dt) <= 0 && !this.ended) { this.ended = true; W.win(); } return; }
       const b = W.bossIs(); if (!b) { if (W.bossFell()) { this.stage = 'won'; this.left = 9; this.sky = 'day'; this.bossHp = 0; if (W.sky) W.sky('weather off'); W.rout(); this.ring(3000, 8); this.say('He is dead'); this.changed(); } else if ((this.goneT += dt) > 4) this.drop(); return; }
-      this.goneT = 0; const hp = Math.max(1, Math.round(b.hp * 1000)); if (b.stage > this.bossSt) { this.bossSt = b.stage; this.ring([440, 340, 230][b.stage], 22); if (W.sky) W.sky('weather embers ' + [55, 70, 100][b.stage]); } if (Math.abs(hp - this.bossHp) >= 1) { this.bossHp = hp; if ((this.hpT = (this.hpT || 0) - dt) <= 0) { this.hpT = 0.5; this.changed(); } }
+      this.goneT = 0; const hp = Math.max(1, Math.round(b.hp * 1000)); if (b.stage > this.bossSt) { this.bossSt = b.stage; this.ring([460, 420, 400][b.stage], 22); this.look(b.stage); } if (Math.abs(hp - this.bossHp) >= 1) { this.bossHp = hp; if ((this.hpT = (this.hpT || 0) - dt) <= 0) { this.hpT = 0.5; this.changed(); } }
       if ((this.foeT -= dt) <= 0) { this.foeT = (24 + R() * 14) * this.H.rest; if (W.zeds() < 8 + 5 * P.length) { const p = this.one, q = W.spot(p.x, p.y, 240, 420, {any: true}); if (q) W.pack(q[0], q[1], Math.round((4 + 2 * P.length) * this.H.n * Math.min(2, this.z)), ''); } }
     }
     /** how hard a time they're having: rises with what they lose, sinks by itself */

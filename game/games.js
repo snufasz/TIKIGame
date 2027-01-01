@@ -120,7 +120,7 @@
     // ================================================================ ENDLESS: waves without end, a shop, a box with something in it, and a bench that makes guns better
     KINDS.endless = class extends Base {
       constructor(o) { super(o); this.perKill = 60; this.wave = 0; this.phase = 'rest'; this.left = 14; this.flags = {inf: 1}; this.toSend = 0; this.dropT = 0; this.drops = []; this.fx = {}; this.doom = []; this.dropN = 0; this.nextDrop = 12; }
-      map() { const a = this.o.arena; return `map ${/^cqb-(yard|square|ruins)$/.test(a) ? a : pick(['cqb-yard', 'cqb-square', 'cqb-ruins'])} ${this.o.size || 'medium'}`; }
+      map() { const a = this.o.arena; return `map ${/^cqb-(yard|square|ruins|block)$/.test(a) ? a : pick(['cqb-yard', 'cqb-square', 'cqb-ruins', 'cqb-block'])} ${this.o.size || 'medium'}`; }
       laid() { G.items.length = 0; light('dusk'); const S = mix(G.map().starts); if (G.map().heart) S.unshift(G.map().heart); this.home = S[0]; const far = S.slice(1).sort((a, b) => Math.hypot(b[0] - this.home[0], b[1] - this.home[1]) - Math.hypot(a[0] - this.home[0], a[1] - this.home[1])); this.spots = far.slice(0, Math.max(4, far.length >> 1)); const at = s => [s[0] * T + 8, s[1] * T + 8], c = far[far.length - 1] || this.home, m = far[far.length >> 1] || this.home; [this.shopAt, this.boxAt, this.benchAt] = this.stands([at(this.home), at(m), at(c)]); for (const w of all()) this.cash.set(id(w), 500); this.say('Endless', 'How long can you last?', 'war'); const Z = G.horde, f = Z.onDeath; this.unhook = () => { Z.onDeath = f; }; Z.onDeath = (x, y) => { if (f) f(x, y); this.fell(x, y); }; }
       gone() { if (this.unhook) this.unhook(); this.unhook = null; }
       /** (the console) the next wave, a certain one, or something to pick up */
