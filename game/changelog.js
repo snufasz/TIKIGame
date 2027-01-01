@@ -2,6 +2,18 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 63, date: '1 January 2027', list: [
+      'BASZÓ TIKI climbs out of the ground now: a scene in the game itself, SPACE skips it',
+      'BASZÓ TIKI breaks through walls. Hide in a house and he comes in through the side of it. Broken walls stay broken, for everybody',
+      'BASZÓ TIKI, new attacks: rows of stone tusks out of the ground, a clap that throws you back, a small sun, fireballs flying off him in spirals, and up to four punches in a row in the last phase',
+      'BASZÓ TIKI: between the phases he goes to pieces and explodes. Get away from him when he starts to glow',
+      'BASZÓ TIKI has three songs, one for each phase, two minutes each, every one faster than the one before',
+      'BASZÓ TIKI lasts longer',
+      'Endless has maps of its own, wide open: The yard, The square and The ruins. Different every time',
+      'Endless: the workbench fits attachments. It tells you what you get for the money: a sight, a brake, a grip, a bigger magazine, a laser, and 45% more damage every time. Six steps for a gun',
+      'A defib you buy has a battery in it',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 62, date: '1 January 2027', list: [
       'Standard: zombies come the way they used to. The crowds that stood about everywhere in the town are gone',
       'The game and the server both have to be on this version to play together'

@@ -87,6 +87,8 @@
     }
     /** a door put up while the game runs: the same fields as in a map */
     add(q) { const d = this._hang(q); this.ver++; if (this.hooks.added) this.hooks.added(d); if (this.hooks.changed) this.hooks.changed(d); return d; }
+    /** a window that isn't there any more, wall and all */
+    unpane(w) { const k = this.windows.indexOf(w); if (k < 0) return false; this.windows.splice(k, 1); this._gd = null; this.byTile.delete(w.ty * this.mw + w.tx); this.solid[w.ty * this.mw + w.tx] = 0; w.gone = true; if (w.boards) this.boarded = Math.max(0, (this.boarded || 0) - 1); this.ver++; return true; }
     remove(d) { const k = this.doors.indexOf(d); if (k < 0) return false; this.doors.splice(k, 1); this._gd = null; this.live.delete(d); this._ids2.delete(d.id); this.byTile.delete(d.ty * this.mw + d.tx); this.solid[d.ty * this.mw + d.tx] = 0; d.shut = false; d.gone = true; this.ver++; if (this.hooks.removed) this.hooks.removed(d); return true; }
     _hang(q) {
         const T = this.tile, m = MATS[q.mat] || MATS.wood, a0 = HINGE[q.hinge], across = q.hinge === 'left' || q.hinge === 'right', X = q.x * T, Y = q.y * T;

@@ -56,7 +56,7 @@
       const W = this.W, R = W.rnd; if (this.stage === 'omen') { if ((this.left -= dt) <= 0 && this.drop()) { this.stage = 'boss'; this.bossSt = 0; this.foeT = 22; this.say('BASZÓ TIKI'); this.changed(); } return; }
       if (this.stage === 'won') { if ((this.left -= dt) <= 0 && !this.ended) { this.ended = true; W.win(); } return; }
       const b = W.bossIs(); if (!b) { if (W.bossFell()) { this.stage = 'won'; this.left = 9; this.sky = 'day'; this.bossHp = 0; if (W.sky) W.sky('weather off'); W.rout(); this.ring(3000, 8); this.say('He is dead'); this.changed(); } else if ((this.goneT += dt) > 4) this.drop(); return; }
-      this.goneT = 0; const hp = Math.max(1, Math.round(b.hp * 1000)); if (b.stage > this.bossSt) { this.bossSt = b.stage; this.ring([440, 340, 230][b.stage], 22); } if (Math.abs(hp - this.bossHp) >= 1) { this.bossHp = hp; if ((this.hpT = (this.hpT || 0) - dt) <= 0) { this.hpT = 0.5; this.changed(); } }
+      this.goneT = 0; const hp = Math.max(1, Math.round(b.hp * 1000)); if (b.stage > this.bossSt) { this.bossSt = b.stage; this.ring([440, 340, 230][b.stage], 22); if (W.sky) W.sky('weather embers ' + [55, 70, 100][b.stage]); } if (Math.abs(hp - this.bossHp) >= 1) { this.bossHp = hp; if ((this.hpT = (this.hpT || 0) - dt) <= 0) { this.hpT = 0.5; this.changed(); } }
       if ((this.foeT -= dt) <= 0) { this.foeT = (24 + R() * 14) * this.H.rest; if (W.zeds() < 8 + 5 * P.length) { const p = this.one, q = W.spot(p.x, p.y, 240, 420, {any: true}); if (q) W.pack(q[0], q[1], Math.round((4 + 2 * P.length) * this.H.n * Math.min(2, this.z)), ''); } }
     }
     /** how hard a time they're having: rises with what they lose, sinks by itself */

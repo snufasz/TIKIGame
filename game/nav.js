@@ -20,12 +20,17 @@
     // which areas hang together at all
     const comp = new Int32Array(ax.length).fill(-1); let cn = 0; for (let i = 0; i < ax.length; i++) { if (comp[i] >= 0) continue; const L = [i]; comp[i] = cn; while (L.length) { const a = L.pop(); for (const k of of[a]) { const b = la[k] === a ? lb[k] : la[k]; if (comp[b] < 0) { comp[b] = cn; L.push(b); } } } cn++; }
     const size = new Int32Array(cn); for (const c of comp) size[c]++; let main = 0; for (let c = 1; c < cn; c++) if (size[c] > size[main]) main = c;      // (everything outside, and what's joined to it: not a corner shut in behind the furniture)
-    const m = lx.length, g = new Float32Array(m), st = new Uint32Array(m), from = new Int32Array(m); let run1 = 0; const H = [], V = [];
+    let m = lx.length, g = new Float32Array(m), st = new Uint32Array(m), from = new Int32Array(m); let run1 = 0; const H = [], V = [];
     const push = (k, v) => { let i = H.length; H.push(k); V.push(v); while (i) { const p = (i - 1) >> 1; if (H[p] <= k) break; H[i] = H[p]; V[i] = V[p]; i = p; } H[i] = k; V[i] = v; }, pop = () => { const r = V[0], k = H.pop(), v = V.pop(), z = H.length; if (z) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= z) break; if (c + 1 < z && H[c + 1] < H[c]) c++; if (H[c] >= k) break; H[i] = H[c]; V[i] = V[c]; i = c; } H[i] = k; V[i] = v; } return r; };
     const N = {
       areas: ax.length, links: m, area,
       /** a tile is free now that wasn't: it belongs to whatever is beside it in the same square */
       open(c) { if (area[c] >= 0) return; const x = c % mw, y = (c / mw) | 0; for (let k = 0; k < 8; k++) { const X = x + DX[k], Y = y + DY[k]; if (X < 0 || Y < 0 || X >= mw || Y >= mh || (X / S | 0) !== (x / S | 0) || (Y / S | 0) !== (y / S | 0)) continue; const a = area[Y * mw + X]; if (a >= 0) { area[c] = a; return; } } },
+      /** ...and through it you get from one to the other now */
+      join(c) {
+        if (area[c] < 0) return; const x = c % mw, y = (c / mw) | 0; for (let k = 0; k < 8; k++) { const X = x + DX[k], Y = y + DY[k]; if (!(nb[c] >> k & 1) || X < 0 || Y < 0 || X >= mw || Y >= mh) continue; const q = Y * mw + X, a = area[c], b = area[q]; if (b < 0 || b === a || of[a].some(i => (la[i] === b || lb[i] === b) && Math.abs(lx[i] - x) + Math.abs(ly[i] - y) < 6)) continue; put(c, q); if (comp[a] !== comp[b]) { const o = comp[a] === main ? comp[b] : comp[a], t = o === comp[b] ? comp[a] : comp[b]; for (let i = 0; i < comp.length; i++) if (comp[i] === o) comp[i] = t; } }
+        if (lx.length > m) { m = lx.length + 64; g = new Float32Array(m); st = new Uint32Array(m); from = new Int32Array(m); }
+      },
       joined(a, b) { return area[a] >= 0 && area[b] >= 0 && comp[area[a]] === comp[area[b]]; },
       near(tx, ty) { return this._near(tx, ty, true) || this._near(tx, ty, false); },
       _near(tx, ty, big) { for (let r = 0; r < 4; r++) { let b = null, bd = 1e9; for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue; const X = tx + i, Y = ty + j; if (X < 0 || Y < 0 || X >= mw || Y >= mh || area[Y * mw + X] < 0 || big && comp[area[Y * mw + X]] !== main) continue; const d = i * i + j * j; if (d < bd) { bd = d; b = [X, Y]; } } if (b) return b; } return null; },
