@@ -2,6 +2,17 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 54, date: '1 January 2027', list: [
+      'Zombies belong to the town now: over a thousand of them in a small town, more every day. You meet them in streets, gardens and houses wherever you go',
+      'They don\'t know of you until they see or hear you. If they lose you they go to where they saw you last and look around there, then wander off again',
+      'Shots pull in zombies from further away, and now and then a whole herd walks through',
+      'The building in the middle is closed to zombies as long as people hold it: they turn round at its edge. Once it\'s taken, they come in',
+      'Life in the middle: pairs of guards walk round it, and inside people repair things, carry planks, cook, sit at their desks or stand about. If they see you or the alarm goes, they take their guns',
+      'Guns are a lot rarer, ammo is a lot more common. About half of the people you meet out there only carry something to hit with',
+      'Day, dusk and night go over into each other slowly, over almost a minute',
+      'Rain, storm, snow, fog and sand cost a lot less fps',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 53, date: '1 January 2027', list: [
       'Tutorial: made anew from start to end. A new underground place with cells, a training hall, a dark room and a shooting range',
       'All cutscenes of the Tutorial now happen live in the game: you wake up on the floor of a cell, Sergeant Mini Moca comes in, and later the wall blows up in front of you',

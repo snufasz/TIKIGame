@@ -34,11 +34,11 @@
     get gas() { return Standard.gasOf({a: this.gasEnd(this.day - 1), b: this.gasEnd(this.day), t: this.t, day: this.day}); }
     /** what it does to somebody standing there, a second */
     burn(x, y) { return Standard.burnOf(this.dist(x, y) - this.gas, this.day, this.hard); }
-    state() { return {on: this.on, mm: this.master ? 1 : 0, day: this.day, t: Math.round(this.t * 10) / 10, len: LEN, a: Math.round(this.gasEnd(this.day - 1)), b: Math.round(this.gasEnd(this.day)), last: LASTDAY, stage: this.stage, war: this.war, wave: this.wave, left: Math.max(0, Math.round(this.left)), hard: this.hard, core: this.W.core.map(Math.round), alarm: this.alarm ? [this.alarm.x, this.alarm.y] : 0}; }
+    state() { return {on: this.on, mm: this.master ? 1 : 0, day: this.day, t: Math.round(this.t * 10) / 10, len: LEN, a: Math.round(this.gasEnd(this.day - 1)), b: Math.round(this.gasEnd(this.day)), last: LASTDAY, stage: this.stage, war: this.war, wave: this.wave, left: Math.max(0, Math.round(this.left)), hard: this.hard, core: this.W.core.map(Math.round), held: this.stage === 'city' && this.guard.left > 0 && !this.master ? 1 : 0, alarm: this.alarm ? [this.alarm.x, this.alarm.y] : 0}; }
     changed() { this.tellT = 6; this.W.changed(this.state()); }
     /** how much there is of everything that day */
     get much() { const n = this.W.players().length || 1, night = /night/.test(this.light) ? 1.35 : 1; return this.H.n * this.z * (0.72 + 0.28 * n) * (0.75 + 0.25 * Math.min(12, this.day)) * night; }
-    begin() { const W = this.W; this.light = lightAt(this.t); W.light(this.light); W.natural(Math.round((34 + 10 * this.day) * this.H.n * this.z * (W.big || 1))); this.say(`Day 1. Total War comes on day ${this.warDay}`); this.changed(); }
+    begin() { const W = this.W; this.light = lightAt(this.t); W.light(this.light, true); W.natural(Math.round((34 + 10 * this.day) * this.H.n * this.z * (W.big || 1))); this.say(`Day 1. Total War comes on day ${this.warDay}`); this.changed(); }
     step(dt) {
       if (!this.on) return; this.time += dt; this.t += dt; if (this.t >= LEN) this.nextDay(); const k = lightAt(this.t); if (k !== this.light) { this.light = k; this.W.light(k); } if ((this.tellT -= dt) <= 0) this.changed();
       const P = this.W.players(); if (!P.length) return; this.feel(P, dt); if ((this.sweepT -= dt) <= 0) { this.sweepT = 4; this.people(P); }
@@ -53,7 +53,7 @@
     get one() { const P = this.W.players(); return P[this.W.rnd() * P.length | 0]; }
     // ---------------------------------------------------------------- the director: calm, it builds, a peak, calm again. Never the same twice
     direct(P, dt) {
-      const W = this.W, H = this.H, R = W.rnd; this.phaseT -= dt; if (this.phase === 'build') { if ((this.dripT = (this.dripT || 0) - dt) <= 0) { this.dripT = 13 + R() * 16; const p = this.one, n = Math.max(1, Math.round((1 + R() * 2.4) * this.much * 0.8)); const q = W.spot(p.x, p.y, 300, 520, {}); if (q) W.pack(q[0], q[1], n, ''); } if (this.stress > 62) this.phaseT = 0; }
+      const W = this.W, H = this.H, R = W.rnd; this.phaseT -= dt; if (this.phase === 'build') { if ((this.dripT = (this.dripT || 0) - dt) <= 0) { this.dripT = 13 + R() * 16; const p = this.one, n = Math.max(1, Math.round((1 + R() * 2.4) * this.much * (W.town ? 0.5 : 0.8))); const q = W.spot(p.x, p.y, 300, 520, {}); if (q) W.pack(q[0], q[1], n, ''); } if (this.stress > 62) this.phaseT = 0; }
       if (this.phaseT > 0) return;
       if (this.phase === 'calm') { this.phase = 'build'; this.phaseT = 34 + R() * 50; const want = Math.min(Math.round(230 * Math.min(2, Math.max(0.7, this.z))), Math.round((38 + 17 * this.day) * this.much / (0.72 + 0.28 * P.length) * (W.big || 1))), have = W.zeds(); if (have < want) W.natural(Math.min(Math.round(40 * Math.max(1, this.z)), want - have)); }
       else if (this.phase === 'build') { this.phase = 'peak'; this.phaseT = 26 + R() * 22; this.peak(P); } else { this.phase = 'calm'; this.phaseT = (62 + R() * 80 + this.stress * 0.7) * H.rest * (this.war ? 1.6 : 1); }          // (time to build, to eat, to sort your bags)

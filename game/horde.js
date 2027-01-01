@@ -121,7 +121,7 @@
       this.mireT = F32(); this.mireK = F32();                // wading through wire, or with a bad leg: seconds left, and how fast it still goes (0..1)
       // the special ones (0: an ordinary one, 1: the Kan Tiki, kan.js): how many times as much they take, held up over somebody's head, and how long they're roused for
       // the ones that were here before you came (nat 1) don't know where anybody is: they see (P.seen px, less from behind), hear (noise) and feel you right beside them. know: seconds it still knows. pack: who it strays about with
-      this.nat = new Uint8Array(n); this.know = F32(); this.pack = new Uint16Array(n); this.unwise = true; this.onNotice = null;
+      this.nat = new Uint8Array(n); this.know = F32(); this.shy = F32(); this.ban = null; this.sawAt = []; this.pack = new Uint16Array(n); this.unwise = true; this.onNotice = null;
       this.kind = new Uint8Array(n); this.tough = F32().fill(1); this.aloft = F32(); this.rageT = F32(); this.orders = new Map(); /* uid -> {x, y, till}: that's where one of them has been told to stand (kan.js) */ this.kindBy = null; this.giant = null; this.beast = null; this.onKind = null; this.toughBy = new Map(); this.onFall = null; this.pace = F32().fill(1); this.ANIM_HIT = A.HIT;          // (kinds over 1: tikis.js. beast(i, dt, P, d): true while one of them is at something; onFall(i, whole): it died, true if it falls its own way; pace: how fast against an ordinary one)
       this.lowAt = () => null; this.lowMap = null;           // fences put up by people (build.js)
       this.doors = null; this.onDoorHit = null;             // (doors.js; onDoorHit(i, door, kind, dx, dy) when a blow lands on one)
@@ -343,7 +343,7 @@
       const X = this.x[i], Y = this.y[i], awake = this.know[i] > 0, f = Math.hypot(this.fX[i], this.fY[i]) || 1;
       for (let k = 0; k < players.length; k++) {
         const Q = players[k]; if (Q.team === this.team[i] || gone[k] || Q.off && Q.off()) continue; const dx = Q.x - X, dy = Q.y - Y, d = Math.hypot(dx, dy); let r = Q.seen === undefined ? 240 : Q.seen; if (d > 34 && !awake && (dx * this.fX[i] + dy * this.fY[i]) / (d * f || 1) < 0.2) r *= 0.3; else if (awake) r *= 1.25; if (d > Math.max(34, r)) continue;
-        if (!awake && d > 60 && Math.random() > 1.25 - d / r) continue; if (this._sees(X, Y, Q.gx === undefined ? Q.x : Q.gx, Q.gy === undefined ? Q.y : Q.gy)) { this.notice(i); return; }
+        if (!awake && d > 60 && Math.random() > 1.25 - d / r) continue; if (this._sees(X, Y, Q.gx === undefined ? Q.x : Q.gx, Q.gy === undefined ? Q.y : Q.gy)) { this.sawAt[k] = [Q.x, Q.y]; this.notice(i); return; }
       }
     }
     /** nobody there yet: keep the main way fresh, on the other core only */
@@ -479,7 +479,7 @@
       if (i === j) return;
       this.stain[i] = this.stain[j]; this.stain[j] = -1;
       if (this.stain[i] >= 0 && this.onStainMove) this.onStainMove(this.stain[i], i);
-      for (const a of [this.x, this.y, this.vx, this.vy, this.phase, this.spd, this.animT, this.slot, this.think, this.lungeT, this.lungeCd, this.deadT,
+      for (const a of [this.x, this.y, this.vx, this.vy, this.phase, this.spd, this.animT, this.slot, this.think, this.lungeT, this.lungeCd, this.deadT, this.shy,
         this.face, this.anim, this.role, this.variant, this.arm, this.alive, this.flank, this.side, this.lastCol,
         this.stamina, this.slowT, this.reroute, this.sprinter, this.sprinting, this.braking, this.stX, this.stY, this.qf,
         this.react, this.wobPh, this.wobF, this.wobA, this.hX, this.hY, this.gait, this.fX, this.fY,
@@ -833,7 +833,12 @@
         const step = near ? dt : dt * 2;
         const ox0 = x[i], oy0 = y[i];
         if (near) full++;
-        const nat = this.nat[i] && this.unwise && mine === 1 && !this.kind[i] && !this.vsZ[i]; if (nat) { if (this.know[i] > 0) this.know[i] -= step; if ((i * 7 + this.frame) % 20 < (near ? 1 : 2)) this._look(i, players, gone); }
+        if (this.ban && !(this.vsZ[i] === 1)) {       // ground they're kept off (the middle, as long as somebody holds it): they turn round at its edge and lose interest
+          const Z = this.ban, d = Math.min(x[i] - Z[0], Z[2] - x[i], y[i] - Z[1], Z[3] - y[i]);
+          if (d > 0 && d < 26) { if (d === x[i] - Z[0]) x[i] = Z[0]; else if (d === Z[2] - x[i]) x[i] = Z[2]; else if (d === y[i] - Z[1]) y[i] = Z[1]; else y[i] = Z[3]; if (!this.kind[i]) this.nat[i] = 1; this.know[i] = 0; this.callT[i] = 0; this.shy[i] = 5 + Math.random() * 5; if (this.atk[i]) this._dropAttack(i); this.wanT[i] = 2.5; this.wanA[i] = Math.atan2(y[i] - (Z[1] + Z[3]) / 2, x[i] - (Z[0] + Z[2]) / 2) + (Math.random() - 0.5) * 1.6; }
+          if (this.shy[i] > 0) this.shy[i] -= step;
+        }
+        const nat = this.nat[i] && this.unwise && mine === 1 && !this.kind[i] && !this.vsZ[i]; if (nat) { if (this.know[i] > 0 && (this.know[i] -= step) <= 0 && this.callT[i] <= 0) { /* lost you: over to where you were last, and a look round there */ const id = 'lost' + Math.max(0, pi); const S = this.sawAt[pi] || [P.x, P.y]; this.calls.set(id, {x: S[0], y: S[1], till: this.time + 9}); this.callT[i] = 5 + Math.random() * 5; } if (!(this.ban && this.shy[i] > 0) && (i * 7 + this.frame) % 20 < (near ? 1 : 2)) this._look(i, players, gone); }
         const calm = nat && !(this.know[i] > 0) && !this.atk[i] && !this.dAtk[i] && !(pi >= 0 && gone[pi]);          // (it knows of nobody: it strays about, or goes to where it heard something)
         // where it thinks you are: chasers track you exactly, everyone else reacts a little late
         let Px = P.x, Py = P.y;
@@ -875,7 +880,7 @@
         if (has && calm) {
           let to = false; if (this.callT[i] > 0) { this.callT[i] -= step; const cd = F[7].key ? this.distAt(F[7], TX, TY) : Infinity; if (cd < 2.5) this.callT[i] = 0; else if (cd < 130) { to = true; this.flowAt(F[7], x[i], y[i], f); ix = f[0]; iy = f[1]; if (near && this.nearWall[c] && !this._clear(x[i], y[i], x[i] + ix * 14, y[i] + iy * 14) && this._losDir(F[7], x[i], y[i], f)) { ix = f[0]; iy = f[1]; } } }
           if (!to) {          // nothing to go by: it stands about, and now and then the lot of them stray off somewhere together
-            const g = this.pack[i] || this.uid[i], turn = Math.floor((this.time + g % 97) / 7), h = hash2(g, turn); if ((this.wanT[i] -= step) <= 0) { this.wanT[i] = 0.6 + Math.random() * 1.2; this.wanA[i] = h < 0.55 ? 99 : hash2(turn, g + 5) * Math.PI * 2 + (Math.random() - 0.5) * 0.9; }
+            const g = this.pack[i] || this.uid[i], turn = Math.floor((this.time + g % 97) / 7), h = hash2(g, turn); if ((this.wanT[i] -= step) <= 0) { this.wanT[i] = 0.6 + Math.random() * 1.2; this.wanA[i] = this.ban && this.shy[i] > 0 && this.wanA[i] < 50 ? this.wanA[i] : h < 0.4 ? 99 : hash2(turn, g + 5) * Math.PI * 2 + (Math.random() - 0.5) * 0.9; }
             if (this.wanA[i] > 50) has = false; else { ix = Math.cos(this.wanA[i]); iy = Math.sin(this.wanA[i]); const ax = x[i] + ix * 22, ay = y[i] + iy * 22; if (!this._clear(x[i], y[i], ax, ay) || this.wet && this.wet[((ay / tile) | 0) * mw + ((ax / tile) | 0)]) { this.wanA[i] += (this.uid[i] & 1 ? 1 : -1) * step * 5; this.wanT[i] = Math.max(this.wanT[i], 0.5); } }
           }
         } else if (has && roam) {

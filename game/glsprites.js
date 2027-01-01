@@ -126,14 +126,14 @@ void main() {
   // what lies over it: grain where it is dark, weather, fire and marks, and what a hurt head sees
   const FO = `#version 300 es
 precision highp float;
-uniform sampler2D u_top, u_sky, u_noise, u_l, u_shade, u_dirt, u_scene; uniform vec4 u_at, u_grain, u_in; uniform vec3 u_lx; uniform vec2 u_ls, u_view, u_px; uniform float u_dark, u_skyOn, u_shadeOn, u_dirtOn; uniform vec2 u_blur; uniform int u_taps; uniform vec3 u_dim; uniform int u_whole;
+uniform sampler2D u_top, u_sky, u_noise, u_l, u_shade, u_dirt, u_scene; uniform vec4 u_at, u_grain, u_in; uniform vec3 u_lx; uniform vec2 u_ls, u_view, u_px; uniform vec4 u_skyAt; uniform float u_dark, u_skyOn, u_shadeOn, u_dirtOn; uniform vec2 u_blur; uniform int u_taps; uniform vec3 u_dim; uniform int u_whole;
 uniform mat3 u_m; uniform vec3 u_b, u_twin; uniform vec2 u_bend; uniform sampler2D u_see; uniform vec3 u_sx; uniform vec2 u_ss; uniform float u_seeOn;
 in vec2 v_pos; out vec4 o;
 vec4 over(vec4 a, vec4 b) { return b + a * (1.0 - b.a); }
 vec4 above() {
   vec4 c = vec4(0.0); vec2 q = floor(v_pos - u_at.xy), uv = (q + 0.5) / u_at.zw;
   if (u_grain.w > 0.0) { vec3 l = texture(u_l, (v_pos * u_lx.z + u_lx.xy) / u_ls).rgb; float m = clamp(1.0 - max(l.r, max(l.g, l.b)) / u_dark, 0.0, 1.0); vec4 n = texelFetch(u_noise, ivec2(mod(q + u_grain.xy, 256.0)), 0); float a = n.a * u_grain.w * m; c = vec4(n.rgb * a, a); }
-  if (u_skyOn > 0.5) c = over(c, texture(u_sky, uv) * (u_seeOn > 0.5 ? texture(u_see, (v_pos * u_sx.z + u_sx.xy) / u_ss).r : 1.0));
+  if (u_skyOn > 0.5) c = over(c, texture(u_sky, (floor(v_pos - u_skyAt.xy) + 0.5) / u_skyAt.zw) * (u_seeOn > 0.5 ? texture(u_see, (v_pos * u_sx.z + u_sx.xy) / u_ss).r : 1.0));
   return over(c, texture(u_top, uv));
 }
 // a dark rim: how far out (1 at the end of the ellipse r), then colour and strength at two of its places
@@ -226,7 +226,7 @@ void main() { o = vec4(min(texelFetch(u_l, ivec2(gl_FragCoord.xy), 0).rgb + lit(
     let seeTex = null, seeOn = false, seeVer = -1, seeW = 0, seeH = 0, seeX = [0, 0, 1]; const seen = q => { gl.uniform1i(q.see, 11); gl.uniform1f(q.seeOn, seeOn ? 1 : 0); if (!seeOn) return; gl.activeTexture(gl.TEXTURE0 + 11); gl.bindTexture(gl.TEXTURE_2D, seeTex); gl.activeTexture(gl.TEXTURE0); gl.uniform3f(q.sx, seeX[0], seeX[1], seeX[2]); gl.uniform2f(q.ss, seeW, seeH); };
     // ---- the whole picture
     const mkProg = (v, f, names) => { const P = gl.createProgram(); gl.attachShader(P, compile(gl, gl.VERTEX_SHADER, v)); gl.attachShader(P, compile(gl, gl.FRAGMENT_SHADER, f)); gl.linkProgram(P); if (!gl.getProgramParameter(P, gl.LINK_STATUS)) throw new Error('link: ' + gl.getProgramInfoLog(P)); const q = {P}; for (const n of names) q[n] = gl.getUniformLocation(P, 'u_' + n); return q; };
-    const G1 = whole ? mkProg(VQ, FG, ['view', 'a', 'l', 'at', 'lx', 'ls', 'k', 'r', 'roof', 'day', 'see', 'sx', 'ss', 'seeOn']) : null, O1 = whole ? mkProg(VQ, FO, ['view', 'top', 'sky', 'noise', 'l', 'shade', 'dirt', 'scene', 'at', 'grain', 'in', 'lx', 'ls', 'px', 'dark', 'skyOn', 'shadeOn', 'dirtOn', 'blur', 'taps', 'dim', 'whole', 'm', 'b', 'twin', 'bend', 'see', 'sx', 'ss', 'seeOn']) : null;
+    const G1 = whole ? mkProg(VQ, FG, ['view', 'a', 'l', 'at', 'lx', 'ls', 'k', 'r', 'roof', 'day', 'see', 'sx', 'ss', 'seeOn']) : null, O1 = whole ? mkProg(VQ, FO, ['view', 'top', 'sky', 'noise', 'l', 'shade', 'dirt', 'scene', 'at', 'grain', 'in', 'lx', 'ls', 'px', 'dark', 'skyAt', 'skyOn', 'shadeOn', 'dirtOn', 'blur', 'taps', 'dim', 'whole', 'm', 'b', 'twin', 'bend', 'see', 'sx', 'ss', 'seeOn']) : null;
     let ML = null, LL = null; if (whole) try { ML = mkProg(VM, FM, ['a', 'b', 'c', 'size', 'ray', 'res']); LL = mkProg(VQ, FL, ['view', 'l', 'mv', 'up', 'o', 'size', 'g', 'gs', 'res']); } catch (e) { ML = null; }          // (a card that can't: then they come with the rest of the light, a picture late)
     let mov = null, movT = null; const ma = new Float32Array(MOST * 4), mb = new Float32Array(MOST * 4), mc = new Float32Array(MOST * 4), rows = whole ? new Float32Array(1024 * MOST) : null;
     const plain = whole ? gl.createVertexArray() : null, PIC = {}; let under = null, look = null, day = null, scene = null, noise = null;
@@ -396,7 +396,7 @@ void main() { o = vec4(min(texelFetch(u_l, ivec2(gl_FragCoord.xy), 0).rgb + lit(
       /** what lies over the picture. {top, x, y: canvases as big as the ground; sky; grain: [dx, dy, strength]; dark; shade, dirt: canvases, inner: [x, y, w, h]; dirtK; rims: how strong the dark edges are: blast, shot at, aiming} */
       finish(o) {
         const BW = canvas.width, BH = canvas.height; gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND);
-        const Q = O1; gl.useProgram(Q.P); gl.uniform2f(Q.view, W, H); gl.uniform4f(Q.at, o.x, o.y, o.top.width, o.top.height); pic(4, 'top', o.top, false); gl.uniform1i(Q.top, 4); if (o.sky) pic(5, 'sky', o.sky, false); gl.uniform1i(Q.sky, 5); gl.uniform1f(Q.skyOn, o.sky ? 1 : 0);
+        const Q = O1; gl.useProgram(Q.P); gl.uniform2f(Q.view, W, H); gl.uniform4f(Q.at, o.x, o.y, o.top.width, o.top.height); pic(4, 'top', o.top, false); gl.uniform1i(Q.top, 4); if (o.sky) { pic(5, 'sky', o.sky, false, o.skyVer); const A = o.skyAt; gl.uniform4f(Q.skyAt, o.x + A[0], o.y + A[1], o.sky.width, o.sky.height); } gl.uniform1i(Q.sky, 5); gl.uniform1f(Q.skyOn, o.sky ? 1 : 0);
         const gr = o.grain && lightTex ? o.grain : null; gl.activeTexture(gl.TEXTURE6); if (gr) { specks(); gl.bindTexture(gl.TEXTURE_2D, noise); } gl.uniform1i(Q.noise, 6); gl.uniform4f(Q.grain, gr ? gr[0] : 0, gr ? gr[1] : 0, 0, gr ? gr[2] : 0); gl.uniform1f(Q.dark, o.dark || 0.45);
         gl.activeTexture(gl.TEXTURE2); if (lightTex) gl.bindTexture(gl.TEXTURE_2D, mapTex); gl.uniform1i(Q.l, 2); gl.uniform3f(Q.lx, lightX[0], lightX[1], lightX[2]); gl.uniform2f(Q.ls, lightW || 1, lightH || 1);
         if (o.shade) pic(7, 'shade', o.shade, false, o.shadeVer); gl.uniform1i(Q.shade, 7); gl.uniform1f(Q.shadeOn, o.shade ? 1 : 0); if (o.dirt) pic(8, 'dirt', o.dirt, false); gl.uniform1i(Q.dirt, 8); gl.uniform1f(Q.dirtOn, o.dirt ? o.dirtK : 0); const I = o.inner || [0, 0, 1, 1]; gl.uniform4f(Q.in, I[0], I[1], I[2], I[3]); const E = o.rims; gl.uniform3f(Q.dim, E ? E[0] : 0, E ? E[1] : 0, E ? E[2] : 0); gl.uniform1i(Q.scene, 9); seen(Q);

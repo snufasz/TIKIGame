@@ -262,7 +262,7 @@
     N.serve = o => {
       N.role = 'server'; N.o = o; G.quiet(); takeHorde(); G.ME.hid = true; G.ME.safeT = 1e12; G.ME.nid = 0; players.clear(); dead.length = 0; zeds.clear(); runs.clear(); scars.clear(); N.t0 = now();
     };
-    const env = () => ({light: G.light(), sky: G.skyState(), z: G.zedRules(), see: G.seeing(), ff: G.friendly(), std: G.stdTold ? G.stdTold() : null});
+    const env = () => ({light: G.light(), lf: G.fading ? G.fading() : 0, sky: G.skyState(), z: G.zedRules(), see: G.seeing(), ff: G.friendly(), std: G.stdTold ? G.stdTold() : null});
     /** somebody is at the door */
     N.arrive = conn => {
       const P = {conn, out: [], in: false, id: 0, name: '', key: '', w: null, zs: new Map(), at: now(), seen: new Set()}; conn.listen({msg: d => hear(P, d), close: why => leave(P, why)}); conn.send(JSON.stringify([['who', {v: N.o.v, name: N.o.name, id: N.o.id ? N.o.id() : ''}]])); setTimeout(() => { if (!P.in) conn.close('nothing said'); }, 20000);
