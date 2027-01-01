@@ -79,7 +79,7 @@
       time += dt; if (!V.q) return; alarmStep(dt); const q = V.q; q.t += dt; if (q.left > 0) q.left -= dt; const cover = H.covered();
       if (lineT > 0) { lineT -= dt; const k = Math.min(cl(lineT / 0.8), cl((line.secs - lineT) / 0.5)); line.style.opacity = k.toFixed(2); if (lineT <= 0) line.hidden = true; }
       if (ban) drawBanner(dt); if (++puff % 2 === 0) drawGas(); farOff(dt); if ((songT -= dt) <= 0) { songT = 0.25; songStep(); if (q.war === 1 && !A) song(true); }
-      const day = cover || q.mm ? '' : `Day ${q.day}   ${S.clockAt(q.t)}`, more = (q.stage === 'rest' || q.stage === 'ready') && q.left > 0 && !cover ? `They come in ${Math.floor((q.left + (q.stage === 'rest' ? 210 : 0)) / 60)}:${String(Math.floor((q.left + (q.stage === 'rest' ? 210 : 0)) % 60)).padStart(2, '0')}` : q.stage === 'siege' && q.wave && !cover ? 'Wave ' + q.wave : '', s = day && more ? day + '\n' + more : day || more; if (clock.textContent !== s) clock.textContent = s; if (clock.hidden === !!s) clock.hidden = !s;
+      const day = cover || q.mm || q.zone ? '' : `Day ${q.day}   ${S.clockAt(q.t)}`, more = (q.stage === 'rest' || q.stage === 'ready') && q.left > 0 && !cover ? `They come in ${Math.floor((q.left + (q.stage === 'rest' ? 210 : 0)) / 60)}:${String(Math.floor((q.left + (q.stage === 'rest' ? 210 : 0)) % 60)).padStart(2, '0')}` : q.stage === 'siege' && q.wave && !cover ? 'Wave ' + q.wave : '', s = day && more ? day + '\n' + more : day || more; if (clock.textContent !== s) clock.textContent = s; if (clock.hidden === !!s) clock.hidden = !s;
     };
     return V;
   }

@@ -35,7 +35,7 @@
     }
     /** the ones nobody is near to any more are only a number again */
     function fold(P) {
-      const Z = G.horde; for (let i = Z.count - 1; i >= 0; i--) { if (!Z.nat[i] || !Z.alive[i] || Z.know[i] > 0 || Z.atk[i] || Z.kind[i] || Z.team[i] !== 1 || Z.own && !Z.own[i]) continue; const x = Z.x[i], y = Z.y[i]; if (P.some(p => Math.abs(p.x - x) < OUT && Math.abs(p.y - y) < OUT)) continue; cnt[cellAt(x, y)]++; Z._remove(i); }
+      const Z = G.horde; for (let i = Z.count - 1; i >= 0; i--) { if (D.keep && D.keep.has(Z.uid[i]) || !Z.nat[i] || !Z.alive[i] || Z.know[i] > 0 || Z.atk[i] || Z.kind[i] || Z.team[i] !== 1 || Z.own && !Z.own[i]) continue; const x = Z.x[i], y = Z.y[i]; if (P.some(p => Math.abs(p.x - x) < OUT && Math.abs(p.y - y) < OUT)) continue; cnt[cellAt(x, y)]++; Z._remove(i); }
     }
     /** a herd: together, from out of sight on one side to somewhere on the other */
     function herd(P, n) {

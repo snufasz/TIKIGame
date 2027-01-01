@@ -104,7 +104,7 @@
     // ---------------------------------------------------------------- Total War: a whole day of everybody against everybody. At first there's only the noise of it
     battle(P, dt) {
       const W = this.W, R = W.rnd; if (this.t > 560) { if (this.war === 1) { this.war = 2; this.say('It dies down'); this.changed(); } return; } if ((this.warT -= dt) > 0) return; const late = this.t > 430; this.warT = (late ? 52 : 24) + R() * (late ? 40 : 22); if (this.squads.filter(q => q.k === 'war').length >= 4) return;
-      const p = this.one, q = W.spot(p.x, p.y, 330, 620, {}); if (!q) return; const mine = R() < 0.36, n = 2 + (R() * 3 | 0); this.add('war', {x: q[0], y: q[1], n, way: mine ? 'attack' : 'mixed', at: mine ? [p.x, p.y] : null, loot: 'poor'}, 120);
+      const p = this.one, q = W.spot(p.x, p.y, 330, 620, {}); if (!q) { this.warT = 1.5; return; } const mine = R() < 0.36, n = 2 + (R() * 3 | 0); this.add('war', {x: q[0], y: q[1], n, way: mine ? 'attack' : 'mixed', at: mine ? [p.x, p.y] : null, loot: 'poor'}, 120);
       if (!mine || R() < 0.4) { const o = W.spot(q[0], q[1], 130, 260, {}); if (o) this.add('war', {x: o[0], y: o[1], n: 2 + (R() * 3 | 0), way: 'attack', at: q, loot: 'poor'}, 120); } if (R() < 0.6) { const o = W.spot(q[0], q[1], 60, 220, {}); if (o) W.pack(o[0], o[1], 3 + Math.round(R() * 5 * this.H.n), ''); } this.say(mine ? 'Some of them come for you' : 'Two lots of them at each other');
     }
   }

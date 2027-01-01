@@ -21,7 +21,7 @@
   }
   function create(G) {
     const I = G.Inv, D = {want: null, on: false, S: null, quads: [], calmNow: []}; let seq = 20, stepT = 0, gasT = 0, sweepT = 0;
-    const alive = w => w && !(w.down && w.down.dead), people = () => G.folk.filter(w => !w.brain && !w.undead && !w.hid && alive(w) && (G.NET.role === 'server' ? w.nid && w !== G.ME : w === G.ME)), M = () => G.map(), PP = () => people().map(w => ({w, id: w.nid || w.id, x: w.x, y: w.y, hp: w.vit ? w.vit.hp : 100, hid: !!w.hid}));
+    const alive = w => w && !(w.down && w.down.dead), people = () => D.eyes ? D.eyes() : G.folk.filter(w => !w.brain && !w.undead && !w.hid && alive(w) && (G.NET.role === 'server' ? w.nid && w !== G.ME : w === G.ME)), M = () => G.map(), PP = () => people().map(w => ({w, id: w.nid || w.id, x: w.x, y: w.y, hp: w.vit ? w.vit.hp : 100, hid: !!w.hid}));
     D.people = people; const inCore = (x, y, m = 0) => { const c = M().core; return !!c && x > c.x * T - m && y > c.y * T - m && x < (c.x + c.w) * T + m && y < (c.y + c.h) * T + m; }; D.inCore = inCore;
     /** may somebody turn up there without anybody seeing it? */
     const unseen = (x, y, far) => { for (const w of people()) { const dx = Math.abs(w.x - x), dy = Math.abs(w.y - y); if (dx < G.view[0] / 2 + 34 && dy < G.view[1] / 2 + 34) { if (far || dx + dy < 190 || G.openTo(w.x, w.y, x, y)) return false; } } return true; };

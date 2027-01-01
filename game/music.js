@@ -4,9 +4,9 @@
  */
 (function (global) {
   'use strict';
-  const FILES = {theme: 'music/theme.mp3', intro: 'music/intro.mp3', lose: 'music/lose.mp3', drill: 'music/drill.mp3', escape: 'music/escape.mp3'}, BEAT = 22810 / 44100, LOOP = 160 * BEAT, SLOW = 36750 / 44100;          // (exactly one round of the theme: its file goes on a little further, the same as its beginning)
+  const FILES = {theme: 'music/theme.mp3', intro: 'music/intro.mp3', lose: 'music/lose.mp3', drill: 'music/drill.mp3', escape: 'music/escape.mp3', hold: 'music/hold.mp3', tense: 'music/tense.mp3', mind: 'music/mind.mp3'}, BEAT = 22810 / 44100, LOOP = 160 * BEAT, SLOW = 36750 / 44100;          // (exactly one round of the theme: its file goes on a little further, the same as its beginning)
   /** where each goes round: from, how long, a beat of it, how many beats a round has, where its first beat is, how loud. (lose: sprites/music/lose.cpp; two bars that come once, then round and round) */
-  const ROUND = {theme: [0.6, LOOP, BEAT, 160, 0, 1], lose: [8 * SLOW + 5, 64 * SLOW, SLOW, 64, 8 * SLOW, 0.86], drill: [8 * 60 / 116 + 0.5, 128 * 60 / 116, 60 / 116, 128, 0, 0.82], escape: [8 * 60 / 174 + 0.5, 160 * 60 / 174, 60 / 174, 160, 0, 0.95]}          /* (drill, escape: proto/music) */;
+  const ROUND = {theme: [0.6, LOOP, BEAT, 160, 0, 1], lose: [8 * SLOW + 5, 64 * SLOW, SLOW, 64, 8 * SLOW, 0.86], drill: [8 * 60 / 116 + 0.5, 128 * 60 / 116, 60 / 116, 128, 0, 0.82], escape: [8 * 60 / 174 + 0.5, 160 * 60 / 174, 60 / 174, 160, 0, 0.95], hold: [3.478261, 55.652174, 60 / 138, 128, 0, 0.8], tense: [4.8, 57.6, 0.6, 96, 0, 0.85], mind: [3.461538, 83.076923, 60 / 104, 144, 0, 0.75]}          /* (drill, escape: proto/music) */;
   const buf = {}; const coming = {}; let now = null, want = null;
   const M = {
     get on() { return now ? now.key : ''; },
@@ -16,7 +16,7 @@
     load(key = 'theme') {
       const S = global.Snd; if (!S) return Promise.resolve(false); S.unlock(); if (!S.ctx) return Promise.resolve(false);
       const get = k => coming[k] || (coming[k] = fetch(FILES[k]).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(b => S.ctx.decodeAudioData(b)).then(b => { buf[k] = b; if (want && want[0] === k) M.play(...want); return true; }).catch(() => { delete coming[k]; return false; }));
-      const p = get(key); p.then(() => { for (const k in FILES) get(k); }); return p;
+      const p = get(key); return p;
     },
     play(key, o = {}) {
       const S = global.Snd, ctx = S && S.ctx; want = o.loop ? [key, o] : null; if (!ctx || !buf[key] || !S.tune || now && now.key === key) return false; M.stop(0.3, true); if (!o.loop && ctx.state !== 'running') return false;

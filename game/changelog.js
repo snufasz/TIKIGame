@@ -2,6 +2,24 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 56, date: '1 January 2027', list: [
+      'All the other modes got a big polish: a short look around at the start, a new panel at the top with the score and the time, and new music',
+      'Money you earn or spend pops up next to what you have',
+      'Warfield: a real flag stands on your point. It sinks while they take it',
+      'Warfield: waves are different now: a big horde from one side, armed men, two groups that also fight each other, or everything at once. You are told where they come from',
+      'Endless: the shop, the weapon box and the workbench are real things you can see',
+      'Endless: zombies sometimes drop something: double money, one hit, everybody dead, or good as new. Run over it to take it',
+      'CQB: A and B are painted on the floor, now in real rooms. The bomb is a real thing and beeps faster and faster',
+      'CQB PvP: you see who is still standing in both teams. The bots have names, and after a round you read who did it',
+      'CQB PvE: you are told how many armed men and hostages are in there before you go in',
+      'Hide and Seek: a proper blindfold that counts down, and your heart beats when a seeker is close',
+      'Hide and Seek alone: the hiders slip away to another corner when you come near. From half time on somebody makes a noise now and then',
+      'Mastermind: you command in the real town now. The mouse wheel goes from up close to the whole map. What your zombies can\'t see is dark. Space: to the people they see',
+      'Mastermind: there are zombies again when you play it alone, and the ones you place far away stay there',
+      'Hide and Seek: the day clock no longer lies over the timer',
+      'For testing: the command ahead works in every mode, for example ahead raid in Warfield or ahead gold in Endless',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 55, date: '1 January 2027', list: [
       'Sergeant Mini Moca has a real voice now, in Hungarian. The words on the screen stay English',
       'The scenes of the Tutorial wait until he has finished talking',
