@@ -2,6 +2,17 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 61, date: '1 January 2027', list: [
+      'Standard has a real end: after the sixth day BASZÓ TIKI comes. The last stand is gone, now you kill him or he kills you',
+      'BASZÓ TIKI: three phases, each worse than the one before, with his own music, name and life bar',
+      'BASZÓ TIKI: fire falls where you stand (get out of the circles), rings of fire run outwards (go through the gaps), he breathes fire, spins and pulls you in, and jumps over buildings after you',
+      'BASZÓ TIKI: twice in the fight he wakes stone tikis that cover him. Nothing hurts him until they are all broken. Then he is on his knees for a moment: that is when to shoot',
+      'BASZÓ TIKI: every stone tiki leaves ammo for your guns and bandages',
+      'BASZÓ TIKI: the gas closes in a ring around the fight, tighter with each phase. Kill him and the gas is gone, and you have won',
+      'Standard: from day 4 a Kan Tiki or a Scrap Tiki comes every day',
+      'Console: std boss takes you straight to the fight',
+      'The game and the server both have to be on this version to play together'
+    ]},
     {v: 60, date: '1 January 2027', list: [
       'HATRED is a new game. You are locked in one big old hospital, a different one every time, with Henry somewhere inside',
       'HATRED: the power is out. Find the fuses (they spark and tick) and bring them to the fuse box in the boiler room, one at a time. Every fuse brings back some of the lights, and makes a noise he can hear',

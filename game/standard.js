@@ -31,22 +31,33 @@
     inside(x, y, m = 0) { return Math.abs(x - this.cx) < this.hw + m && Math.abs(y - this.cy) < this.hh + m; }
     /** where the edge of the gas is now, and where it will be by the evening of a day */
     gasEnd(day) { if (this.master) return Math.max(200, [1.04, 0.95, 0.87, 0.79, 0.72, 0.65][Math.min(5, day)] * this.far); return Math.max(day >= LASTDAY ? 26 : 60, GAS[Math.min(GAS.length - 1, day)] * this.far); }
-    get gas() { return Standard.gasOf({a: this.gasEnd(this.day - 1), b: this.gasEnd(this.day), t: this.t, day: this.day}); }
+    get gas() { return Standard.gasOf({ga: this.ga, a: this.gasEnd(this.day - 1), b: this.gasEnd(this.day), t: this.t, day: this.day}); }
     /** what it does to somebody standing there, a second */
     burn(x, y) { return Standard.burnOf(this.dist(x, y) - this.gas, this.day, this.hard); }
-    state() { return {on: this.on, mm: this.master ? 1 : 0, day: this.day, t: Math.round(this.t * 10) / 10, len: LEN, a: Math.round(this.gasEnd(this.day - 1)), b: Math.round(this.gasEnd(this.day)), last: LASTDAY, stage: this.stage, war: this.war, wave: this.wave, left: Math.max(0, Math.round(this.left)), hard: this.hard, core: this.W.core.map(Math.round), held: this.stage === 'city' && this.guard.left > 0 && !this.master ? 1 : 0, alarm: this.alarm ? [this.alarm.x, this.alarm.y] : 0}; }
+    state() { return {on: this.on, mm: this.master ? 1 : 0, day: this.day, t: Math.round(this.t * 10) / 10, len: LEN, a: Math.round(this.gasEnd(this.day - 1)), b: Math.round(this.gasEnd(this.day)), last: LASTDAY, stage: this.stage, ...(this.ga ? {ga: this.ga, hk: [0.65, 1, 1.35, 1.7][this.hard]} : 0), ...(this.bossHp !== undefined ? {boss: this.bossHp} : 0), war: this.war, wave: this.wave, left: Math.max(0, Math.round(this.left)), hard: this.hard, core: this.W.core.map(Math.round), held: this.stage === 'city' && this.guard.left > 0 && !this.master ? 1 : 0, alarm: this.alarm ? [this.alarm.x, this.alarm.y] : 0}; }
     changed() { this.tellT = 6; this.W.changed(this.state()); }
     /** how much there is of everything that day */
     get much() { const n = this.W.players().length || 1, night = /night/.test(this.light) ? 1.35 : 1; return this.H.n * this.z * (0.72 + 0.28 * n) * (0.75 + 0.25 * Math.min(12, this.day)) * night; }
     begin() { const W = this.W; this.light = lightAt(this.t); W.light(this.light, true); W.natural(Math.round((34 + 10 * this.day) * this.H.n * this.z * (W.big || 1))); this.say(`Day 1. Total War comes on day ${this.warDay}`); this.changed(); }
     step(dt) {
-      if (!this.on) return; this.time += dt; this.t += dt; if (this.t >= LEN) this.nextDay(); const k = lightAt(this.t); if (k !== this.light) { this.light = k; this.W.light(k); } if ((this.tellT -= dt) <= 0) this.changed();
+      if (!this.on) return; this.time += dt; this.t += dt; if (this.t >= LEN) this.nextDay(); const k = this.sky || lightAt(this.t); if (k !== this.light) { this.light = k; this.W.light(k); } if ((this.tellT -= dt) <= 0) this.changed();
       const P = this.W.players(); if (!P.length) return; this.feel(P, dt); if ((this.sweepT -= dt) <= 0) { this.sweepT = 4; this.people(P); }
       if (this.war) this.battle(P, dt); this.middle(P, dt); if (this.stage === 'siege') this.siege(P, dt); else if (this.stage === 'city') { this.direct(P, dt); this.strays(P, dt); }
     }
     nextDay() {
       this.day++; this.t -= LEN; const was = this.war; this.war = this.day === this.warDay ? 1 : 0; if (this.war) { this.warT = 72; this.say('Total War'); } else if (was) this.say('The war is over'); this.say('Day ' + this.day);
-      if (this.master) { this.changed(); return; } if (this.day === LASTDAY && this.stage === 'city') this.say('The gas goes all the way to the middle'); if (this.day > LASTDAY && this.stage === 'city') this.lastStand(20); this.changed();
+      if (this.master) { this.changed(); return; } if (this.day === LASTDAY && this.stage === 'city') this.say('The gas goes all the way to the middle'); if (this.day > LASTDAY && !this.bossed) this.omen(); this.changed();
+    }
+    // ---------------------------------------------------------------- after the last day: BASZÓ TIKI. He breathes the gas in, and what he leaves of it is a ring round the place where you meet him
+    ring(r, secs) { const now = this.gas; this.ga = [Math.round(now), r, Math.round((this.day * LEN + this.t) * 10) / 10, secs]; this.changed(); }
+    omen() { this.bossed = true; this.stage = 'omen'; this.left = 24; this.sky = 'night'; this.bossHp = 1000; this.ring(440, 15); this.say('After the last day'); for (const q of this.squads) if (!(q.s.hired && q.s.hired())) { q.life = 0; if (q.s.gone) q.s.gone(); } this.squads = this.squads.filter(q => q.s.hired && q.s.hired()); if (this.W.sky) this.W.sky('weather embers 55'); if (this.W.rout) this.W.rout(); this.changed(); }
+    drop() { const W = this.W, p = this.one; if (!p) return false; let q = null; for (let k = 0; k < 14 && !q; k++) { const e = W.spot(p.x, p.y, 90 + k * 4, 230 + k * 8, {any: true}); if (e && this.dist(e[0], e[1]) < this.gas - 60 && (k > 8 || !W.roofed || !W.roofed(e[0], e[1]))) q = e; } if (!q) q = W.spot(p.x, p.y, 40, 300, {any: true}) || [p.x + 60, p.y]; W.boss(q[0], q[1], [0.65, 1, 1.35, 1.7][this.hard], this.bossHp / 1000); this.goneT = 0; return true; }
+    bossStep(P, dt) {
+      const W = this.W, R = W.rnd; if (this.stage === 'omen') { if ((this.left -= dt) <= 0 && this.drop()) { this.stage = 'boss'; this.bossSt = 0; this.foeT = 22; this.say('BASZÓ TIKI'); this.changed(); } return; }
+      if (this.stage === 'won') { if ((this.left -= dt) <= 0 && !this.ended) { this.ended = true; W.win(); } return; }
+      const b = W.bossIs(); if (!b) { if (W.bossFell()) { this.stage = 'won'; this.left = 9; this.sky = 'day'; this.bossHp = 0; if (W.sky) W.sky('weather off'); W.rout(); this.ring(3000, 8); this.say('He is dead'); this.changed(); } else if ((this.goneT += dt) > 4) this.drop(); return; }
+      this.goneT = 0; const hp = Math.max(1, Math.round(b.hp * 1000)); if (b.stage > this.bossSt) { this.bossSt = b.stage; this.ring([440, 340, 230][b.stage], 22); } if (Math.abs(hp - this.bossHp) >= 1) { this.bossHp = hp; if ((this.hpT = (this.hpT || 0) - dt) <= 0) { this.hpT = 0.5; this.changed(); } }
+      if ((this.foeT -= dt) <= 0) { this.foeT = (24 + R() * 14) * this.H.rest; if (W.zeds() < 8 + 5 * P.length) { const p = this.one, q = W.spot(p.x, p.y, 240, 420, {any: true}); if (q) W.pack(q[0], q[1], Math.round((4 + 2 * P.length) * this.H.n * Math.min(2, this.z)), ''); } }
     }
     /** how hard a time they're having: rises with what they lose, sinks by itself */
     feel(P, dt) { let hurt = 0; for (const p of P) { const w = this.lastHp.get(p.id); if (w !== undefined && p.hp < w) hurt += w - p.hp; this.lastHp.set(p.id, p.hp); } this.stress = Math.max(0, Math.min(100, this.stress + hurt * 1.6 / P.length + (this.W.near ? Math.min(6, this.W.near(P)) * dt * 0.9 : 0) - dt * 2.2)); this.quietT = this.stress > 18 ? 0 : this.quietT + dt; }
@@ -61,7 +72,7 @@
     /** something comes: out of the gas if it's near, or from somewhere you aren't looking */
     peak(P) {
       const W = this.W, R = W.rnd, p = this.one; let purse = (3.4 + 2.5 * this.day) * this.much / (0.75 + 0.25 * Math.min(12, this.day)) * (this.stress > 45 ? 0.6 : 1); const at = this.fromGas(p) || W.spot(p.x, p.y, 330, 600, {}); if (!at) return; const what = [];
-      if (this.day >= 4 && this.day - this.giantDay >= 2 && R() < 0.34 * this.H.sp && this.stress < 40) { const G = GIANTS.filter(q => this.day >= q[1]), g = this.pick(G); this.giantDay = this.day; W.pack(at[0], at[1], 1, g[0]); this.say('A giant: ' + g[0]); this.changed(); return; }
+      if (this.day >= 4 && this.day > this.giantDay && (this.t > 380 && this.stress < 70 || R() < 0.34 * this.H.sp && this.stress < 45)) {          /* (from the fourth day on one of them every day) */ const G = GIANTS.filter(q => this.day >= q[1]), g = this.pick(G); this.giantDay = this.day; W.pack(at[0], at[1], 1, g[0]); this.say('A giant: ' + g[0]); this.changed(); return; }
       const L = KINDS.filter(q => this.day >= q[1]); for (let k = 0; k < 4 && L.length && purse > 3; k++) if (R() < (0.24 + 0.09 * this.day) * this.H.sp) { const g = this.pick(L); if (g[3] <= purse) { purse -= g[3]; what.push(g[0]); W.pack(at[0], at[1], 1, g[0]); } }
       const n = Math.max(2, Math.round(purse * (1 + 0.5 * R()))); W.pack(at[0], at[1], Math.min(Math.round(46 * Math.max(1, this.z * 0.8)), n), ''); this.say(`${n} at them${what.length ? ', and ' + what.join(', ') : ''}`);
     }
@@ -109,9 +120,9 @@
     }
   }
   // the breather and the time to get ready run down by themselves
-  const step0 = Standard.prototype.step; Standard.prototype.step = function (dt) { step0.call(this, dt); if (!this.on || !this.W.players().length) return; if (this.stage === 'rest') { if ((this.left -= dt) <= 0) this.stage2(); } else if (this.stage === 'ready') { if ((this.left -= dt) <= 0) { this.stage = 'siege'; this.left = 0; this.changed(); } } };
+  const step0 = Standard.prototype.step; Standard.prototype.step = function (dt) { step0.call(this, dt); if (!this.on || !this.W.players().length) return; if (/omen|boss|won/.test(this.stage)) { this.bossStep(this.W.players(), dt); return; } if (this.stage === 'rest') { if ((this.left -= dt) <= 0) this.stage2(); } else if (this.stage === 'ready') { if ((this.left -= dt) <= 0) { this.stage = 'siege'; this.left = 0; this.changed(); } } };
   /** the same worked out from what everybody is told (state()), so that each computer sees and feels it by itself */
-  Standard.gasOf = q => q.a + (q.b - q.a) * Math.min(1, q.t / (q.day >= LASTDAY ? LEN * 0.62 : LEN * 0.96));
+  Standard.gasOf = q => q.ga ? q.ga[0] + (q.ga[1] - q.ga[0]) * Math.max(0, Math.min(1, (q.day * LEN + q.t - q.ga[2]) / q.ga[3])) : q.a + (q.b - q.a) * Math.min(1, q.t / (q.day >= LASTDAY ? LEN * 0.62 : LEN * 0.96));
   /** how many zombies there are, as the players chose: few, normal, many, a horde */
   Standard.ZEDS = [0.5, 1, 1.8, 3];
   Standard.distOf = (q, x, y) => { const [x0, y0, x1, y1] = q.core; return Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, y0 - y, y - y1)); };

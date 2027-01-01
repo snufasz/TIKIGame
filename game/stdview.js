@@ -31,7 +31,7 @@
     const say = (s, secs = 5) => { line.textContent = s; line.hidden = false; line.style.opacity = 0; lineT = secs; line.secs = secs; }; V.say = say;
     V.state = q => {
       const was = V.q; V.q = q && q.on ? {...q} : null; if (q && q.zone) { V.q.t = 1; if (ban) ban = null; clock.hidden = true; return; } if (!V.q) { gasC.hidden = warC.hidden = line.hidden = clock.hidden = true; ban = null; lineT = 0; if (was) song(false); return; } if (!was || was.day !== q.day) { if (q.war === 1 && (was || q.t < 20)) V.banner(q.day); else if (q.t < 60) say(q.day === 1 ? 'Day 1' : `Day ${q.day} has begun.`); }
-      if (was && was.stage !== q.stage) { if (q.stage === 'rest') say(q.day > q.last && was.stage === 'city' ? 'The gas has come. They come next.' : 'The building is yours.'); else if (q.stage === 'siege') say('They are coming.'); } song(q.war === 1);
+      if (was && was.stage !== q.stage) { if (q.stage === 'rest') say(q.day > q.last && was.stage === 'city' ? 'The gas has come. They come next.' : 'The building is yours.'); else if (q.stage === 'siege') say('They are coming.'); else if (q.stage === 'omen') say('Something has breathed in the gas.', 7); } song(q.war === 1);
     };
     // ------------------------------------------------------------ the alarm of the building in the middle: a horn where it was set off, red lamps going round
     let hornT = 0; function alarmStep(dt) { const a = V.q && V.q.alarm; if (!a) { hornT = 0; return; } if ((hornT -= dt) > 0) return; hornT = 0.62; if (H.horn) H.horn(a[0], a[1], V.q.core); }

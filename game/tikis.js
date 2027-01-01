@@ -48,7 +48,7 @@
   const FELL = [0, 0, 0.14, 1, 0.3, 2, 0.46, 3, 0.6, 4], ARMS = ['machete', 'bat', 'axe', 'crowbar', 'spear', 'katana'], PULL = 52;
 
   class Tikis {
-    constructor(C, kinds) { this.C = C; this.kinds = kinds; this.by = new Map(); this.dead = []; this.air = []; this.fresh = []; this.rising = []; this.hexes = []; this.fakes = []; this.gas = []; this.fires = []; this.shapes = new Map(); this.goo = []; this.sigils = []; this.turns = new Map(); this.lit = new Set(); }
+    constructor(C, kinds) { this.C = C; this.kinds = kinds; this.by = new Map(); this.dead = []; this.air = []; this.fresh = []; this.rising = []; this.hexes = []; this.fakes = []; this.gas = []; this.fires = []; this.shapes = new Map(), this.up = new Set(); this.goo = []; this.sigils = []; this.turns = new Map(); this.lit = new Set(); }
     /** slime (or small mushrooms) left on the ground there */
     _goo(x, y, shroom) { if (!this.C.free(x, y)) return; this.goo.push({x, y, t: 0, T: rnd(11, 17), v: (R() * 20) | 0, shroom}); if (this.goo.length > 60) this.goo.shift(); }
     _sigil(x, y, r, T) { this.sigils.push({x, y, r, T, t: 0}); if (this.sigils.length > 14) this.sigils.shift(); }
@@ -70,7 +70,7 @@
     end(i, stun = 0) { const k = this.of(i), H = this.C.horde; this._stop(k); this.C.say([k.uid, 'end']); if (stun > 0) { H.stunCd[i] = 0; H.stunT[i] = 0; H.stun(i, stun); } }
     think(i, dt, P, d) {
       const C = this.C, H = C.horde, k = this.of(i), A = ACT[k.kind]; for (const q in k.cd) if (k.cd[q] > 0) k.cd[q] -= dt; k.gap -= dt; H.pace[i] = KINDS[k.kind].pace * (k.kind === GHOST && k.see > 0.5 ? 0.8 : 1);
-      if (k.kind === MIMIC && !k.act) {          // a statue, till somebody is within reach or puts something into it
+      if (k.kind === MIMIC && this.up.has(k.uid)) { if (k.still) { k.still = false; this.shapes.set(k.uid, ''); } k.calm = 0; } else if (k.kind === MIMIC && !k.act) {          // (BASZÓ TIKI's own are awake and stay awake.) a statue, till somebody is within reach or puts something into it
         if (k.still && !this.shapes.has(k.uid)) this._hide(k, i, true);
         if (k.still) { H.vx[i] = H.vy[i] = 0; H.anim[i] = 0; H.face[i] = 0; if (P && !(P.off && P.off()) && !(P.over && P.over()) && H.attacks && (d < WAKE && H._sees(H.x[i], H.y[i], P.x, P.y) || H.hp[i] < k.hp0s - 1)) { this.start(i, 'spring', {a: Math.atan2(P.y - H.y[i], P.x - H.x[i]), x: P.x, y: P.y, w: P.w || null}); return true; } return true; }
         k.calm = P && d < 190 && !(P.off && P.off()) && !(P.over && P.over()) ? 0 : k.calm + dt; if (k.calm > 7) { this._hide(k, i, false); return true; }
