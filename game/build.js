@@ -47,6 +47,7 @@
     tar: {n: 'Tar patch', g: 'traps', cost: {oil: 1, rubber: 1}, food: 1, t: 2, hp: 9999, flat: true, zone: [16, 9], mat: SOFT, art: 'tar-patch', liquid: true, fuel: true, d: 'Holds on to every step. Nobody runs through it. Any flame sets the lot on fire.'},
     acidtray: {n: 'Acid tray', g: 'traps', cost: {chemicals: 2, scrap: 2}, food: 1, t: 2.4, hp: 9999, flat: true, zone: [12, 7], mat: METAL, art: 'acid-tray', liquid: true, d: 'Burns through shoes first and feet after that, for as long as you stand in it.'},
     saw: {n: 'Buzz saw', g: 'traps', cost: {sawblade: 1, motor: 1, battery: 1, planks: 2}, food: 3, t: 4.6, hp: 170, zone: [13, 9], left: 45, feed: ['battery', 1, 45, 'BATTERY', 'lampclick'], mat: METAL, art: {set: 'buzz-saw', on: 'buzz-saw-spinning', flat: 'buzz-saw'}, d: 'Starts up when something comes near and stops when it is gone. Do not lean on it.'},
+    sentry: {n: 'Sentry gun', g: 'traps', only: 'sentry', cost: {scrap: 5, pipe: 1, circuit: 1, spring: 2}, food: 3, t: 6, hp: 240, look: 132, left: 50, feed: ['ammo9', 25, 50, 'LOAD', 'trapset'], mat: METAL, art: {set: 'sentry-gun'}, box: [7, 4], d: 'Shoots at the dead and at enemies by itself, and never at your team. Fifty shots, then it wants 9 mm. You can have two.'},
     siren: {n: 'Siren post', g: 'traps', cost: {scrap: 3, circuit: 1, battery: 1}, food: 2, t: 3, hp: 90, zone: [40, 28], foot: [5, 4], left: 3, feed: ['battery', 1, 3, 'BATTERY', 'lampclick'], mat: METAL, art: {set: 'siren-post', on: 'siren-post-on', flat: 'siren-post'}, d: 'Howls for a quarter of a minute when somebody walks up to it. Everything that is dead comes to look.'},
     springboard: {n: 'Spring board', g: 'traps', cost: {planks: 3, spring: 6}, food: 3, t: 4, hp: 190, flat: true, zone: [11, 6], mat: WOOD, art: {set: 'spring-board', up1: 'spring-board-up'}, d: 'Throws whoever steps on it back the way they came, a long way. Sets itself again.'},
     coil: {n: 'Shock coil', g: 'traps', cost: {copper: 8, circuit: 1, battery: 1}, food: 2, t: 4.4, hp: 110, look: 50, left: 10, feed: ['battery', 1, 10, 'BATTERY', 'lampclick'], mat: METAL, art: {set: 'shock-coil'}, box: [7, 3], d: 'A spark jumps to whatever comes near, and from that one to the next. Ten sparks in a battery.'},
@@ -89,8 +90,18 @@
     Object.defineProperty(DEFS, key, {value: d, enumerable: false}); return d;
   }
   const GROUPS = [['fences', 'Fences'], ['openings', 'Doors, windows'], ['storage', 'Storage'], ['traps', 'Traps']], REACH = 58, PINNED = ['grenade', 'impact', 'smoke', 'flashbang', 'incendiary', 'sporebomb'];
-  const keyOf = p => { const d = p.D, a = d.art; if (d.prop) return '&' + picOf(a, turnOf(p)).k; if (d.snap === 'tile') return p.up ? a + '-side' : a; if (d.spin) { const n = typeof a === 'string' ? a : a[p.fr ? 'set' : p.st] || a.set, r = turnOf(p); return r ? picOf(n, r).k : n; } if (typeof a === 'string') return d.turn && !d.wire && p.up ? a + '-turned' : a; return p.up && d.faces ? (p.st === 'set' && !p.fr || !a.upsprung ? a.up : a.upsprung) : a[p.fr && p.st === 'sprung' ? 'set' : p.st] || a.set; };
+  const keyOf = p => { const d = p.D, a = d.art; if (d.k === 'sentry') return 'sentry-gun'; if (d.prop) return '&' + picOf(a, turnOf(p)).k; if (d.snap === 'tile') return p.up ? a + '-side' : a; if (d.spin) { const n = typeof a === 'string' ? a : a[p.fr ? 'set' : p.st] || a.set, r = turnOf(p); return r ? picOf(n, r).k : n; } if (typeof a === 'string') return d.turn && !d.wire && p.up ? a + '-turned' : a; return p.up && d.faces ? (p.st === 'set' && !p.fr || !a.upsprung ? a.up : a.upsprung) : a[p.fr && p.st === 'sprung' ? 'set' : p.st] || a.set; };
 
+  /** the sentry: a tripod, and its gun turned sixteen ways, one barrel or two. Drawn here, added under the sheet: sentry-gun (as the list shows it), sentry-foot, sentry-0..15, sentry2-0..15 */
+  function turrets(c0, at, mk) {
+    const S = 30, c = mk(Math.max(c0.width, S * 18), c0.height + S * 3 + 2), g = c.getContext('2d', {willReadFrequently: true}); g.drawImage(c0, 0, 0); const Y = c0.height + 1, px = (X, y, x1, y1, col) => { g.fillStyle = col; g.fillRect(X + Math.round(x1), y + Math.round(y1), 1, 1); };
+    const foot = (X, y) => { const line = (x0, y0, x1, y1, a, b) => { const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); for (let k = 0; k <= n; k++) { const u = k / n; px(X, y, x0 + (x1 - x0) * u, y0 + (y1 - y0) * u, a); px(X, y, x0 + (x1 - x0) * u + 1, y0 + (y1 - y0) * u, b); } }; line(15, 16, 7, 27, '#2a2e33', '#59616a'); line(15, 16, 22, 27, '#3b4148', '#2a2e33'); line(15, 16, 15, 28, '#59616a', '#3b4148'); for (const [a, b] of [[6, 27], [22, 27], [14, 28]]) { g.fillStyle = '#1c1f23'; g.fillRect(X + a, y + b, 3, 1); } g.fillStyle = '#3b4148'; g.fillRect(X + 12, y + 14, 7, 3); g.fillStyle = '#6d7680'; g.fillRect(X + 12, y + 14, 7, 1); };
+    const gun = (X, y, a, two) => { const ca = Math.cos(a), sa = Math.sin(a), ink = new Map(), put = (u, v, h, col) => { const x1 = Math.round(15 + u * ca - v * sa), y1 = Math.round(13 + (u * sa + v * ca) * 0.72 - h); ink.set(x1 + ',' + y1, col); }, FACE = ['#8b949c', '#59616a', '#3b4148'];
+      for (let h = 0; h < 5; h++) for (let u = -6; u <= 4; u += 0.5) for (let v = -3.4; v <= 3.4; v += 0.5) put(u, v, h, h === 4 ? Math.abs(v) > 2.9 ? '#6d7680' : u < -4 ? '#c8a03a' : FACE[0] : v * ca + u * sa > 2.4 ? FACE[1] : FACE[2]);
+      for (const o of two ? [-1.8, 1.8] : [0]) for (let u = 4; u <= 13; u += 0.5) for (let v = -0.8; v <= 0.8; v += 0.5) { put(u, o + v, 2, '#2a2e33'); put(u, o + v, 3, u > 11.5 ? '#14161a' : '#59616a'); } for (let u = -2; u <= 1; u += 0.5) for (let h = 0; h < 4; h++) { put(u, 4.4, h, '#4a5a2c'); put(u, 4.9, h, h === 3 ? '#7c8f4a' : '#5d6e36'); } put(2, 0, 5, '#ff4a3a'); put(2.6, 0, 5, '#ff8a6a');
+      for (const [k, col] of ink) { const [x1, y1] = k.split(',').map(Number); px(X, y, x1, y1, col); } };
+    foot(0, Y); at['sentry-foot'] = [0, Y, S, S]; foot(S, Y); gun(S, Y, 0.35, false); at['sentry-gun'] = [S, Y, S, S]; for (let t = 0; t < 2; t++) for (let k = 0; k < 16; k++) { const X = k * S, y = Y + S * (t + 1); gun(X, y, k / 16 * TAU, !!t); at[(t ? 'sentry2-' : 'sentry-') + k] = [X, y, S, S]; } for (const k of ['sentry-gun']) at[k + '#1'] = at[k + '#2'] = at[k]; return {canvas: c, at};
+  }
   /** the pictures of everything that can be built, packed in one canvas: at[key] = [x, y, w, h], and key + '#1', '#2' for how it looks battered */
   function sheet(mk, img, P) {
     const names = new Set(), at = {}, add = k => { if (P.list.some(q => q.k === k)) names.add(k); };
@@ -103,7 +114,7 @@
       let s = q.x * 31 + q.y * 17 + 7; const r = () => (s = (s * 16807 + 11) % 2147483647) / 2147483647, n = Math.round(q.w * q.h / 30 * w);
       for (let k = 0; k < n; k++) { const px = X + 1 + Math.floor(r() * (q.w - 3)), py = Y + Math.floor(r() * (q.h - 2)); if (r() < 0.6) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = r() < 0.6 ? 'rgba(20,12,8,.55)' : 'rgba(255,240,210,.18)'; g.fillRect(px, py, 1 + (r() * 2 | 0), 1 + (r() * 2 | 0)); g.globalCompositeOperation = 'source-over'; } else if (r() < 0.4 * w) g.clearRect(px, py, 1 + (r() * 3 | 0), 1 + (r() * 2 | 0)); }
     }
-    return {canvas: c, at};
+    return turrets(c, at, mk);
   }
 
   class Works {
@@ -227,13 +238,13 @@
         if (p.lamp && (p.flT = (p.flT || 0) - dt) <= 0) { p.flT = 0.06; C.fx('flame', p.x, p.y - 1, {z: 24}); if (R() < 0.1) C.fx('ember', p.x, p.y, {z: 28}); }
         if (!p.D.trap) continue;
         if (p.lit > 0) { p.lit -= dt; if ((p.beepT = (p.beepT || 0) - dt) <= 0) { p.beepT = 0.16; C.snd('beep', {x: p.x, y: p.y, vol: 0.5, rate: 1.5}); } if (p.lit <= 0) this._mine(p); continue; }
-        const F = this._run[p.k]; if (F) F.call(this, p, dt); if (p.dead || !p.Z) continue;
+        const F = this._run[p.k]; this.now = p; if (F) F.call(this, p, dt); this.now = null; if (p.dead || !p.Z) continue;
         const step = this._trip[p.k]; if (!step || p.st !== 'set' && p.st !== 'bare' && p.st !== 'on') continue;
         this.feet(p.Z[0], p.Z[1], p.Z[2], p.Z[3], v => { if (p.dead || p.st !== 'set' && p.st !== 'bare' && p.st !== 'on') return; if ((p.seen.get(v.id) || 0) > this.time) return; if (v.w && v.w.wary && v.w.wary.has(p.id)) return; if (C.mine && !C.mine(v)) return; if (p.seen.size > 400) p.seen.clear(); this.trip(p, v); });
       }
     }
     /** it goes off, under v (or whatever stands there) */
-    trip(p, v) { p.veil = ''; this._trip[p.k].call(this, p, v); }
+    trip(p, v) { p.veil = ''; const was = this.now; this.now = p; this._trip[p.k].call(this, p, v); this.now = was; }
     /** a trap that came with the map: nobody within half a screen or so of it, and it doesn't so much as look. (Nor do the dead set them all off while nobody's there) */
     _asleep(p) { const F = this.C.folk; for (let k = 0; k < F.length; k++) if (Math.abs(F[k].x - p.x) < 480 && Math.abs(F[k].y - p.y) < 360) return false; return true; }
     /** the first one in front of it, nearer than its reach */
@@ -283,6 +294,13 @@
     spikeplate(p, dt) { if (p.st === 'up1' && (p.upT = (p.upT || 0) - dt) <= 0) { p.st = 'set'; p.wait = 0.5; this.C.snd('trapset', {x: p.x, y: p.y, vol: 0.5, rate: 0.8}); } },
     springboard(p, dt) { if (p.st === 'up1' && (p.upT = (p.upT || 0) - dt) <= 0) { p.st = 'set'; p.wait = 0.4; this.C.snd('trapset', {x: p.x, y: p.y, vol: 0.6}); } },
     /** runs while there's somebody within a few steps of it */
+    /** looks for the nearest one it can see and turns to it, then shoots for as long as there is one */
+    sentry(p, dt) {
+      const C = this.C; if (p.kickT > 0) p.kickT -= dt; if (p.want !== undefined) { const d = Math.atan2(Math.sin(p.want - p.dir0), Math.cos(p.want - p.dir0)); p.dir0 += Math.max(-dt * 9, Math.min(dt * 9, d)); } else p.dir0 = p.up ? (p.a === 1 ? -Math.PI / 2 : Math.PI / 2) : p.a === 1 ? Math.PI : 0;
+      if (p.want === undefined) p.want = p.dir0; if (p.st !== 'set' || p.left <= 0 || p.cd > 0 || (p.lookT = (p.lookT || 0) - dt) > 0) return; p.lookT = 0.08; const L = p.D.look * (p.ch && p.ch.includes('r') ? 1.34 : 1); let hit = null;
+      this.feet(p.x - L, p.y - L * 0.9, p.x + L, p.y + L * 0.9, v => { if (v.w && (C.friend(v.w) || v.w.down)) return; const d = Math.hypot(v.x - p.x, v.y - p.y); if (d < L && (!hit || d < hit.d) && (!C.mine || C.mine(v)) && C.open(p.x, p.y + 3, v.x, v.y)) hit = {d, v}; }); if (!hit) return;
+      p.want = Math.atan2(hit.v.y - p.y, hit.v.x - p.x); const off = Math.abs(Math.atan2(Math.sin(p.want - p.dir0), Math.cos(p.want - p.dir0))); if (off < 0.3) this.trip(p, hit.v);
+    },
     saw(p, dt) {
       const C = this.C; if (p.st === 'flat') return; if ((p.lookT = (p.lookT || 0) - dt) <= 0) { p.lookT = 0.25; let any = false; this.feet(p.x - 52, p.y - 40, p.x + 52, p.y + 40, () => { any = true; }); if (any && p.st === 'set') { p.st = 'on'; C.snd('lampclick', {x: p.x, y: p.y, vol: 0.6}); p.sT = 0; } else if (!any && p.st === 'on') p.st = 'set'; }
       if (p.st !== 'on') { p.fr = 0; return; } p.left -= dt; p.fr = (this.time * 16 | 0) % 2; if ((p.sT -= dt) <= 0) { p.sT = 0.34; C.snd('saw', {x: p.x, y: p.y, vol: 0.5, rate: rnd(1.5, 1.7)}); if (R() < 0.3 && C.noise) C.noise(p, p.x, p.y, 150); } if (p.left <= 0) { p.st = 'flat'; p.fr = 0; C.snd('lampclick', {x: p.x, y: p.y, vol: 0.8, rate: 0.8}); }
@@ -361,6 +379,7 @@
     tar(p, v) { const C = this.C; if (v.fire || v.w && v.w.fire > 0) { this._ignite(p); return; } p.seen.set(v.id, this.time + 0.25); C.slow(v, 0.55, v.w ? 0.24 : 0.2); if (v.v > 8 && R() < 0.4) C.snd('mudstep', {x: v.x, y: v.y, vol: 0.6, rate: 0.7, merge: 0.05}); },
     acidtray(p, v) { const C = this.C; p.seen.set(v.id, this.time + 0.45); C.snd('smokehiss', {x: v.x, y: v.y, vol: 0.28, rate: 1.8, merge: 0.1}); C.fx('impactsmoke', v.x, v.y, {z: 2, count: [1, 3]}); C.hurt(v, {dmg: v.w ? 3.6 : 9, part: R() < 0.5 ? 'legL' : 'legR', burn: 0.12, cause: 'acid'}); C.slow(v, 0.8, 0.6); },
     saw(p, v) { if (p.st !== 'on') return; const C = this.C; p.seen.set(v.id, this.time + 0.4); C.hurt(v, {dmg: v.w ? 12 : 30, part: R() < 0.8 ? (R() < 0.5 ? 'legL' : 'legR') : 'armL', bleed: 1.1, artery: 0.1, cause: 'saw'}); C.bleed(v, 1); C.snd('meleemachete', {x: v.x, y: v.y, vol: 0.7, rate: 1.3}); C.slow(v, 2, 0.6); },
+    sentry(p, v) { const C = this.C; if (!v) return; p.left--; p.cd = p.ch && p.ch.includes('f') ? 0.16 : 0.22; p.want = p.dir0 = Math.atan2(v.y - p.y, v.x - p.x); p.kickT = 0.06; C.sentry(p, v); if (p.left <= 0) { p.st = 'flat'; C.snd('lampclick', {x: p.x, y: p.y, vol: 0.8, rate: 0.8}); } },
     siren(p, v) { if (p.st !== 'set') return; p.st = 'on'; p.howl = 15; p.sT = 0; this.C.rang(p, v); },
     springboard(p, v) { const C = this.C, d = dirOf(v); p.st = 'up1'; p.upT = 2.2; C.snd('twang', {x: p.x, y: p.y, vol: 1.1, rate: 0.55}); C.snd('trapsnap', {x: p.x, y: p.y, vol: 0.8, rate: 0.8}); C.hurt(v, {dmg: v.w ? 7 : 18, part: 'torso', frac: 0.12, dx: -d[0], dy: -d[1], cause: 'fall'}); C.fell(v, -d[0], -d[1], 3.2); C.shake(p.x, p.y, 0.25); },
     coil(p, v) {
@@ -402,7 +421,7 @@
     else if (id === 'rearm') { if (R() < 0.12) { C.snd('trapset', {x: p.x, y: p.y, vol: 1, rate: 1.6}); this._boomNow(p, 0.45); } else { p.st = 'set'; p.wait = 1.8; C.snd('trapset', {x: p.x, y: p.y, vol: 1}); } }
     else if (id === 'shell') { if (I.spend('shells12', 1)) { p.st = 'set'; p.wait = 2.2; } }
     else if (id === 'battery') { if (I.spend('battery', 1)) { p.left = p.k === 'decoy' ? 50 : 6; p.st = p.k === 'decoy' ? 'on' : 'set'; } }
-    else if (id === 'feed') { const F = p.D.feed; if (I.spend(F[0], F[1])) { p.left = F[2]; p.st = 'set'; p.wait = 2; this.letGo(p); C.snd(F[4], {x: p.x, y: p.y, vol: 1}); } }
+    else if (id === 'feed') { const F = p.D.feed; if (I.spend(F[0], F[1])) { p.left = F[2] * (p.big || 1); p.st = 'set'; p.wait = 2; this.letGo(p); C.snd(F[4], {x: p.x, y: p.y, vol: 1}); } }
     else if (id === 'on') { p.st = 'on'; p.sT = 0; } else if (id === 'off') p.st = 'set';
     else if (id === 'tie') { const k = this.pinned(who); if (k && I.spend(k, 1)) { p.bomb = C.make(k); p.st = 'set'; p.wait = 1.8; p.by = who; } }
     else if (id === 'untie') { if (p.bomb) { C.give(p.bomb.key, 1, p.x, p.y, who); p.bomb = null; p.st = 'bare'; } }

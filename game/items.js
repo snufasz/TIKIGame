@@ -46,6 +46,7 @@
     soda: {name: 'Soda', cat: 'Drink', w: 0.35, stack: 4, use: 'drink', time: 1.6, fx: ['#6b3a1c', '#a0582a'], eff: {water: 18, food: 4}, desc: 'Warm and flat. Still tastes like summer.'},
     bandage: {name: 'Bandage', cat: 'Medical', w: 0.05, stack: 5, use: 'bandage', part: true, eff: {hp: 15}, desc: 'Stops bleeding, or straps up a sprain so it heals faster.'},
     syringe: {name: 'Adrenaline shot', cat: 'Medical', w: 0.05, stack: 3, use: 'inject', eff: {hp: 30, rush: 8}, desc: 'One jab in the thigh. Your heart will tell you it worked.'},
+    mixsyringe: {name: 'Mixed syringe', cat: 'Medical', w: 0.05, use: 'inject', eff: {hp: 10}, mix: true, desc: 'Somebody mixed this himself.'},
     pills: {name: 'Painkillers', cat: 'Medical', w: 0.1, stack: 1, uses: 6, use: 'swallow', eff: {regen: 20, pain: 60}, desc: 'Six doses. Dulls sprains and a ringing head for a minute, and healing creeps back.'},
     medkit: {name: 'First aid kit', cat: 'Medical', w: 0.9, uses: 4, use: 'patch', eff: {hp: 45}, fix: {bleed: 'all', parts: 35}, facts: [['Health', '+45'], ['Stops', 'All bleeding']], desc: 'Dressings, scissors, the lot. Slow, but sees to every wound at once. Four goes in it.'},
     tourniquet: {name: 'Tourniquet', cat: 'Medical', w: 0.1, stack: 3, use: 'tourniquet', part: true, eff: {}, fix: {bleed: 'limb'}, facts: [['Stops', 'Artery bleeds'], ['Takes', '1.2 s']], desc: 'Twist it tight above the wound. The fastest way to stop a bad bleed in an arm or a leg. No use anywhere else.'},
@@ -348,7 +349,11 @@
     if (d.cap) it.slots = new Array(d.cap).fill(null);
     return it;
   }
-  const def = it => DEFS[it.key];
+  // a syringe somebody mixed himself (characteristics, the Doctor): what is in it makes what it does. kind: [name, what it says, what goes in (any one of them, how many), effect]
+  const MIX = {heal: ['Blood', '+25 health, and 20 more slowly', {bandage: 1, strips: 2, cloth: 1, medkit: 1}, {hp: 25, regen: 20}], calm: ['Calm', 'No pain for 2 minutes', {pills: 1, herbs: 2, beer: 1, morphine: 1}, {pain: 120}], rush: ['Kick', 'Faster for 25 seconds', {energydrink: 1, coffee: 1, soda: 1, sugar: 1, syringe: 1}, {rush: 25}], clean: ['Clean', 'Beats infections', {alcohol: 1, antiseptic: 1, antibiotics: 1, soap: 1, salt: 1}, {anti: 60}],
+    lungs: ['Lungs', 'Kills spores', {driedspores: 1, antifungal: 1, herbs: 2, mouldcaps: 1}, {fung: 40}], bones: ['Bones', 'Knits broken bones', {bones: 2, bonegrow: 1, splint: 1}, {regrow: 12}], stop: ['Stop', 'Ends all bleeding', {tourniquet: 1, tape: 1, glue: 1, resin: 1}, null, {bleed: 'all', parts: 8}], fists: ['Steel', 'Takes half the pain of blows for 20 seconds', {steelbar: 1, scrap: 2, rawmeat: 1, energybar: 1}, null, null, ['stonejaw', 20, 5]]};
+  const mixed = new Map(), mixDef = L => { const id = L.join(); let d = mixed.get(id); if (!d) { const q = L.map(k => MIX[k]).filter(Boolean); d = {...DEFS.mixsyringe, name: q.map(e => e[0]).join(' + ') + ' syringe', eff: Object.assign({}, ...q.map(e => e[3] || {})), desc: q.map(e => e[1]).join('. ') + '.', facts: q.map(e => [e[0], e[1]])}; for (const e of q) { if (e[4]) d.fix = e[4]; if (e[5]) d.boost = e[5]; } mixed.set(id, d); } return d; };
+  const def = it => it.mix && it.key === 'mixsyringe' ? mixDef(it.mix) : DEFS[it.key];
   const isEmpty = it => !it.slots || it.slots.every(s => !s);
   const ROUND_W = 0.012;
   const itemWeight = it => def(it).w * it.n + (it.slots ? it.slots.reduce((a, s) => a + (s ? itemWeight(s) : 0), 0) : 0)
@@ -394,7 +399,8 @@
       else if (p.k === 'c') this.container(p.c).slots[p.i] = it;
     }
     /** what you hold and what's in the second slot change places */
-    swap() { const a = this.hand, b = this.second[0]; if (!a && !b) return false; this.hand = b; this.second[0] = a; this.ver++; return true; }
+    swap(three) { const S = this.second; if (three && S.length < 2) S.push(null); if (three || S[1]) { const L = [this.hand, S[0], S[1]]; if (!L.some(Boolean)) return false; do L.push(L.shift()); while (!L[0] && L[0] !== undefined); this.hand = L[0]; S[0] = L[1]; S[1] = L[2]; this.ver++; return true; }
+      const a = this.hand, b = S[0]; if (!a && !b) return false; this.hand = b; S[0] = a; this.ver++; return true; }
     /** can `it` go at place p (ignoring what is there now)? returns '' or the reason it can't */
     why(it, p, from) {
       if (!it || !p) return 'nothing';
@@ -530,7 +536,7 @@
       return w;
     }
     /** kg before you slow down: the pack on your back takes some of it */
-    carry() { return (CARRY + (this.wear.back ? def(this.wear.back).carry || 0 : 0)) * (global.Mods ? global.Mods.v.carry : 1); }
+    carry() { return (CARRY + (this.wear.back ? def(this.wear.back).carry || 0 : 0)) * (global.Mods ? global.Mods.v.carry : 1) * (this.load || 1); }
     /** what the pack costs in speed (%): a third of it empty, all of it full */
     burden() { const b = this.wear.back, e = b ? def(b).enc || 0 : 0; if (!e) return 0; const S = b.slots || [], n = S.length ? S.filter(Boolean).length / S.length : 0; return e * (1 + 2 * n) / 3; }
     armour() { let a = 0; for (const s of SLOTS) if (this.wear[s]) a += def(this.wear[s]).armour || 0; return a; }
@@ -610,5 +616,5 @@
     }
   }
 
-  global.Inv = {ids, GUARD, GUARD_NAME, DEFS, SETS, PIECES, SLOTS, CARRY, USES, HOLD, AMMO, batteryWord, make, def, magIs, isEmpty, itemWeight, feeds, Inventory};
+  global.Inv = {MIX, ids, GUARD, GUARD_NAME, DEFS, SETS, PIECES, SLOTS, CARRY, USES, HOLD, AMMO, batteryWord, make, def, magIs, isEmpty, itemWeight, feeds, Inventory};
 })(typeof window !== 'undefined' ? window : globalThis);

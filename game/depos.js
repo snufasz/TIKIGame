@@ -19,7 +19,7 @@
     const most = (o) => Math.round(8 + 2 * o.hard + Math.min(4, (o.day || 1) - 1));
     function man(q, o) {
       q.L = []; const traps = new Set(G.works.list.filter(p => p.map && p.x > q.d.x * T - 40 && p.x < (q.d.x + q.d.w) * T + 40 && p.y > q.d.y * T - 40 && p.y < (q.d.y + q.d.h) * T + 40).map(p => p.id)); q.traps = traps;
-      for (const [x, y, n, role] of posts(q, q.left)) for (let k = 0; k < 5; k++) { const [px, py] = D.around(x, y, 34 + 12 * k), s = squad({x: px, y: py, n, gate: 1, roles: Array(n).fill(role), way: 'defend', post: {x: px, y: py, here: 1}, hard: Math.min(2, 1 + (o.hard > 0 ? 1 : 0)), loot: 'rich', ally: 1}); if (s) { s.at = [px, py]; knows(q, s); q.L.push(s); break; } } if (q.L.length) q.met = true; q.left = count(q);
+      for (const [x, y, n, role] of posts(q, q.left)) for (let k = 0; k < 5; k++) { const [px, py] = D.around(x, y, 34 + 12 * k), s = squad({x: px, y: py, n, gate: 1, roles: Array(n).fill(role), way: 'defend', post: {x: px, y: py, here: 1}, hard: Math.min(2, 1 + (o.hard > 0 ? 1 : 0)), loot: 'rich', ally: 1}); if (s) { s.at = [px, py]; knows(q, s); q.L.push(s); break; } } if (q.L.length) { q.met = true; q.left = count(q); }
     }
     /** their own traps don't get them, and they leave them alone */
     const knows = (q, s) => { for (const b of s.S.men) { b.w.wary = new Set(q.traps); b.missed = new Set(); b.defT = 1e12; } }, count = q => q.L.reduce((a, s) => a + s.count(), 0);

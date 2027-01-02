@@ -386,7 +386,7 @@
     // ------------------------------------------------------------ every step
     function step(dt) {
       m.time += dt; m.jarT += dt; m.parryShow = Math.max(0, m.parryShow - dt); if (m.parryCd > 0 && (m.parryCd -= dt) <= 0) { m.parryCd = 0; m.parryShow = 0.18; } m.denyT = Math.max(0, m.denyT - dt); m.slowT = Math.max(0, m.slowT - dt); m.glint = Math.max(0, m.glint - dt); m.riposte = Math.max(0, m.riposte - dt); m.mom = Math.max(0, m.mom - dt); if ((m.flurT -= dt) <= 0) m.flurry = 0;
-      if (m.stT > 0) m.stT -= dt; else m.st = Math.min(ST.max, m.st + ST.regen * (0.55 + 0.45 * C.body().speed) * dt);
+      if (m.stT > 0) m.stT -= dt; else m.st = Math.min(ST.max, m.st + ST.regen * (C.wind ? C.wind() : 1) * (0.55 + 0.45 * C.body().speed) * dt);
       if (m.dots.size && (m.dotT += dt) > 0.3) {
         for (const [uid, D] of m.dots) { const i = hb._index(uid); if (i < 0 || !horde.alive[i] || (D.t -= m.dotT) <= 0) { m.dots.delete(uid); continue; } horde.bleed[i] = Math.max(horde.bleed[i], 1.6); C.hurt(i, D.dps * m.dotT, 0, 0, 20); }
         m.dotT = 0;
@@ -401,7 +401,7 @@
       if (m.stop > 0) { m.stop -= dt; dt *= 0.12; }
       const A = m.act;
       if (!A) { if (m.queued && free()) begin(w, false); else if (m.R && free()) block(w); return; }
-      A.t += dt;
+      A.t += A.kind === 'block' || A.kind === 'parry' || !C.swing ? dt : dt * C.swing();
       if (A.kind === 'block') {
         A.hitT += dt; m.stT = Math.max(m.stT, 0.35);                              // holding it up: nothing comes back
         if (m.queued && free()) begin(w, false); else if (!m.R) m.act = null;

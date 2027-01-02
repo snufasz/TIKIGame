@@ -28,7 +28,7 @@
     let O = null, T = 0, cap = 0, charging = false, said = '', saidT = 0, done = 0, seed = 0, w0 = 0, h0 = 0, tick = 0, loadT = 0; const g = cv.getContext('2d');
 
     /** half the width of the bar in seconds: a third of a second wide to begin with, a fifth when it's nearly too late */
-    const win = () => 0.175 - 0.07 * clamp(O.time() / LAST, 0, 1), off = () => { const p = ((T % GAP) + GAP) % GAP; return Math.min(p, GAP - p); }, late = () => O.time() >= LAST;          // (off: seconds from the nearest beat)
+    const win = () => (0.175 - 0.07 * clamp(O.time() / LAST, 0, 1)) * (O.easy ? 1.9 : 1), off = () => { const p = ((T % GAP) + GAP) % GAP; return Math.min(p, GAP - p); }, late = () => O.time() >= LAST * (O.long ? 2 : 1);          // (off: seconds from the nearest beat)
     const say = t => { said = t; saidT = 1.5; };
     function charge() {
       if (!O || done || charging || cap >= 1 || loadT > 0) return; if (O.shots() < 1) { if (O.spare()) { load(); return; } A.snd('dryfire', {vol: 0.7}); say('No battery'); return; } charging = true; saidT = 0; A.snd('dfcharge', {vol: 1});
@@ -50,7 +50,7 @@
     function frame(dt) {
       if (!O) return; size(); if (done) { if ((done -= dt) <= 0) { close(); return; } } else if (!O.still()) { close(); return; }
       const over = late(), was = Math.floor(T / GAP); T += dt; if (Math.floor(T / GAP) !== was && !over && !done) A.snd('dfbeat', {vol: 0.8}); if (loadT > 0) loadT -= dt;
-      if (charging) { cap = Math.min(1, cap + dt / LOAD); if (cap >= 1) { charging = false; A.snd('dfready', {vol: 0.9}); } }
+      if (charging) { cap = Math.min(1, cap + dt / LOAD * (O.easy ? 1.5 : 1)); if (cap >= 1) { charging = false; A.snd('dfready', {vol: 0.9}); } }
       const hot = cap >= 1 && !done && !over && off() <= win();
       // the picture: the beats come in from the right; when one is in the bar, that's the moment
       g.fillStyle = '#0b140e'; g.fillRect(0, 0, W, H); g.fillStyle = '#12241a'; for (let x = 2; x < W; x += 12) g.fillRect(x, 0, 1, H); for (let y = 6; y < H; y += 12) g.fillRect(0, y, W, 1);

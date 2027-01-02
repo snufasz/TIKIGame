@@ -17,6 +17,8 @@
   let owned = null; const mine = () => { if (!owned) { owned = new Set(); try { const L = JSON.parse(localStorage.getItem(OWNED) || '[]'); if (Array.isArray(L)) owned = new Set(L.filter(k => P[k])); } catch (e) { /* storage may be off */ } } return owned; };
   const U = {PRICE: P, price: (kind, key) => P[kind + ':' + key] || 0, has: (kind, key) => !P[kind + ':' + key] || mine().has(kind + ':' + key), all: () => num(EARNED), left: () => Math.max(0, num(EARNED) - num(SPENT)), earn: n => { if (n > 0) set(EARNED, String(num(EARNED) + Math.floor(n))); },
     buy(kind, key) { const n = U.price(kind, key); if (U.has(kind, key)) return true; if (U.left() < n) return false; set(SPENT, String(num(SPENT) + n)); mine().add(kind + ':' + key); set(OWNED, JSON.stringify([...mine()])); return true; },
+    /** some of it goes for something that isn't in the list (Points: traits.js) */
+    pay(n) { if (!(n > 0) || U.left() < n) return false; set(SPENT, String(num(SPENT) + n)); return true; },
     own(q) { const o = {...q}; for (const k in o) if (typeof o[k] === 'string' && !U.has(k, o[k])) o[k] = 'none'; return o; }, forget: () => { owned = null; }};
   global.Unlocks = U;
 })(typeof window !== 'undefined' ? window : globalThis);

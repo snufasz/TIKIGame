@@ -91,7 +91,7 @@
 
     update(who, dt, o = {}) {
       const v = who.vit, B = who.body;
-      if (o.needs !== false) { const slow = o.slow || 1; const mv = global.Mods ? global.Mods.v : {food: 1, water: 1}; v.food = Math.max(0, v.food - dt / 25 * slow * mv.food); v.water = Math.max(0, v.water - dt / 16 * slow * mv.water); }
+      if (o.needs !== false) { const slow = o.slow || 1; const mv = global.Mods ? global.Mods.v : {food: 1, water: 1}; v.food = Math.max(0, v.food - dt / 25 * slow * mv.food * (o.food || 1)); v.water = Math.max(0, v.water - dt / 16 * slow * mv.water * (o.water || 1)); }
       if (who.regen > 0) { who.regen -= dt; v.hp = Math.min(100, v.hp + dt); for (const p of PARTS) if (H.heals(B[p])) B[p].hp = Math.min(H.cap(B[p]), B[p].hp + dt * 0.8); }
       if (who.rush > 0) who.rush -= dt; H.wearOff(who, dt);
       if (who.pain > 0) who.pain = Math.max(0, who.pain - dt);
@@ -107,7 +107,7 @@
       if (o.sprinting) for (const p of LEGS) if (B[p].sprain > 0.08) B[p].sprain = Math.min(1, B[p].sprain + dt / (B[p].strapped ? 60 : 22));
       if (who.conc > 0) who.conc = Math.max(0, who.conc - dt / H.CONC_TIME * (who.pain > 0 ? 1.6 : 1));
       // what drains you, worst first (the worst one is what kills you)
-      const drains = [[bleed * H.BLEED, 'bled'], [Math.max(0, who.sick - 0.45) * 0.5 + (B.head.inf >= 0.98 ? 5 : 0), 'infection'], [Math.max(0, who.spored - 0.8) * 0.8, 'spores'], [H.lack(v.water, H.EMPTY) * H.DRY, 'thirst'], [H.lack(v.food, H.EMPTY) * H.STARVE, 'hunger']];
+      const drains = [[bleed * H.BLEED * (o.bleed === undefined ? 1 : o.bleed), 'bled'], [Math.max(0, who.sick - 0.45) * 0.5 + (B.head.inf >= 0.98 ? 5 : 0), 'infection'], [Math.max(0, who.spored - 0.8) * 0.8, 'spores'], [H.lack(v.water, H.EMPTY) * H.DRY, 'thirst'], [H.lack(v.food, H.EMPTY) * H.STARVE, 'hunger']];
       who.bleeding = bleed; who.drain = 0; let worst = null;
       for (const d of drains) if (d[0] > 0) { who.drain += d[0]; if (!worst || d[0] > worst[0]) worst = d; }
       if (who.drain > 0) v.hp = Math.max(0, v.hp - who.drain * dt);

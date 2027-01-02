@@ -114,7 +114,7 @@
     const inv = () => api.inv(), snd = (k, it) => { if (api.snd) api.snd(k, it); };
     document.head.appendChild(el('style', '', `.iv-ico{background-image:url(${IC.icons})}`));
     const icon = (key, px) => {
-      const i = KEYI[key], c = IC.cols;
+      const i = KEYI[key === 'mixsyringe' ? 'bonegrow' : key], c = IC.cols;
       return `<div class="iv-ico" style="width:${px}px;height:${px}px;background-size:${c * px}px auto;background-position:-${(i % c) * px}px -${Math.floor(i / c) * px}px"></div>`;
     };
     const count = it => it.left !== undefined ? it.left : it.n;      // stack size, or doses left
@@ -185,8 +185,8 @@
       return `<div class="${cls}${using && using.it === it ? ' busy' : ''}" data-p="${ps}" title="${esc(d.name)}">${icon(it.key, 80)}${badge(it)}</div>`;
     }
     function bodySlot(s, x, y, label) {
-      const p = s === 'hand' ? 'h' : s === 'second' ? 'c:second:0' : 'w:' + s, it = itemAt(p);
-      return `<div class="iv-bs${x > 300 ? ' slim' : ''}" style="left:${x}px;top:${y}px"><span class="lab${s === 'hand' ? ' amb' : ''}">${label}</span>${slotHtml(p, it, s === 'hand' ? 'hand' : '', true)}</div>`;
+      const p = s === 'hand' ? 'h' : s === 'second' ? 'c:second:0' : s === 'third' ? 'c:second:1' : 'w:' + s, it = itemAt(p);
+      return `<div class="iv-bs${x > 200 ? ' slim' : ''}" style="left:${x}px;top:${y}px"><span class="lab${s === 'hand' ? ' amb' : ''}">${label}</span>${slotHtml(p, it, s === 'hand' ? 'hand' : '', true)}</div>`;
     }
     const bar = (lab, v, cls) => `<div class="vb"><span>${lab}</span><i class="${cls}${v < 20 ? ' low' : ''}"><b style="width:${Math.round(v)}%"></b></i><span class="n">${Math.round(v)}</span></div>`;
     function build() {
@@ -214,7 +214,7 @@
       panel.innerHTML = `
         <div class="iv-head${I.box ? ' many' : ''}">
           <h1>LOADOUT</h1><div class="bar"></div>
-          <div class="iv-tabs" role="tablist" aria-label="Containers">${T.map(t => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === st.tab}">${esc(UP(t.name))} <span class="tn${!far(t.id) && t.used >= t.n ? ' full' : ''}">${far(t.id) ? t.n : t.used + '/' + t.n}</span></button>`).join('')}</div>
+          <div class="iv-tabs" role="tablist" aria-label="Containers">${T.map(t => `<button role="tab" data-tab="${t.id}" aria-selected="${t.id === st.tab}">${esc(UP(t.name))} <span class="tn${!far(t.id) && t.used >= t.n ? ' full' : ''}">${far(t.id) ? t.n : t.used + '/' + t.n}</span></button>`).join('')}${api.mixer && api.mixer() ? '<button type="button" class="iv-mix" data-mix="1">MIX A SYRINGE</button>' : ''}</div>
           <div style="flex-grow:1"></div>
           <div class="iv-load"><span class="lab">LOAD</span><div class="pips">${pips}</div><span>${w.toFixed(1)}/${I.carry()} KG</span></div>
         </div>
@@ -223,7 +223,7 @@
             <div class="iv-row"><h2>BODY</h2><span class="m">${si ? esc(UP(api.setName(si.id))) + ' ' + si.n + '/3' : ''}</span></div>
             <div class="iv-doll"><div class="stripes"></div><canvas width="256" height="320" aria-label="Your character as you look now"></canvas>
               ${bodySlot('head', 0, 0, 'HEAD')}${bodySlot('torso', 0, 132, 'TORSO')}${bodySlot('legs', 0, 264, 'LEGS')}
-              ${bodySlot('face', 350, 0, I.wear.head && D(I.wear.head).covers ? 'COVERED' : 'FACE')}${bodySlot('back', 350, 96, 'BACK')}${bodySlot('hand', 350, 192, 'MAIN HAND')}${bodySlot('second', 350, 288, 'SECOND (' + KN.text('Z') + ')')}
+              ${bodySlot('face', 350, 0, I.wear.head && D(I.wear.head).covers ? 'COVERED' : 'FACE')}${bodySlot('back', 350, 96, 'BACK')}${bodySlot('hand', 350, 192, 'MAIN HAND')}${bodySlot('second', 350, 288, 'SECOND (' + KN.text('Z') + ')')}${I.second.length > 1 ? bodySlot('third', 272, 288, 'THIRD') : ''}
             </div>
             <div class="iv-stats">
               <div><span>ARMOUR <b>${I.armour()}</b></span><span>MOVE SPEED <b class="${sp < 0 ? 'bad' : ''}">${sp > 0 ? '+' : ''}${sp}%</b></span></div>
@@ -544,6 +544,7 @@
       panel.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('ok', !carried && b.dataset.tab !== st.tab && !!freeIn(b.dataset.tab)));
     }
     panel.addEventListener('pointerdown', ev => {
+      if (ev.target.closest('[data-mix]') && ev.button === 0) { const f = api.mixer(); if (f) { close(); f(); } return; }
       const tb = ev.target.closest('[data-tab]');
       if (tb && ev.button === 0) { snd('uitick'); st.tab = tb.dataset.tab; st.sig = ''; api.poke(); return; }
       const s = ev.target.closest('[data-p]');
@@ -609,6 +610,7 @@
     function updateHud() {
       const I = inv(), h = I.hand, u = api.using(), shown = u && u.it ? u.it : h;
       const s = shown ? shown.key + 'x' + count(shown) + (u ? 'u' : '') + (shown.att ? '+' + onGun(shown).length : '') + (shown.lit === false ? 'o' : '') : '-', h2 = I.second && I.second[0], s22 = h2 ? h2.key + 'x' + count(h2) + (h2.lit === false ? 'o' : '') : '-';
+      { const h3 = I.second && I.second[1], s3 = h3 ? h3.key + 'x' + count(h3) : '-'; if (s3 !== st.triSig) { st.triSig = s3; if (!hud.tri) { hud.tri = document.createElement('div'); hud.tri.className = 'iv-two'; hud.tri.innerHTML = '<div class="iv-slot iv-weave"></div>'; hud.two.after(hud.tri); } hud.tri.hidden = !h3; hud.tri.firstChild.innerHTML = h3 ? icon(h3.key, 40) + badge(h3) : ''; } }
       if (s22 !== st.twoSig) { st.twoSig = s22; hud.two.hidden = !h2; hud.second.innerHTML = h2 ? icon(h2.key, 40) + badge(h2) : ''; }
       if (s !== st.handSig) {
         const changedItem = !st.handSig || st.handSig.split('x')[0] !== s.split('x')[0];

@@ -58,7 +58,7 @@
       const gain = el('div', 'es-gain'), L = el('div', 'es-lines'), sum = el('div', 'es-sum'), a = el('b'), b = el('div'); for (const [k, v] of me.lines) { const e = el('div', '', k); e.append(el('em', '', (v > 0 ? '+' : '') + v)); L.append(e); } sum.append(b, a); gain.append(L, sum); you.append(gain); count = {gain, a, b, shown: -1};
     }
     const mineNow = () => me ? me.honor + (likes[me.id] || 0) * T.LIKE : 0;
-    function counted(k) { const n = Math.round(mineNow() * k); if (count && (n !== count.shown || mine !== mineNow())) { count.shown = n; mine = mineNow(); count.a.textContent = 'Honor +' + n; count.b.textContent = 'You have ' + (A.total() - mine + n); } }
+    function counted(k) { const n = Math.round(mineNow() * k); if (count && (n !== count.shown || mine !== mineNow())) { count.shown = n; mine = mineNow(); count.a.textContent = 'Honor +' + n; count.b.textContent = (me && me.points ? 'Points +' + Math.floor(me.points * 10) / 10 + '   ' : '') + 'You have ' + (A.total() - mine + n); } }
     // ---- behind it: night over a burning town, a volcano, a grave for each of you, and them. All of it in the game's own pixels, moving to the tune
     const mk = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; }, ready = im => im && (im.getContext || im.complete && im.naturalWidth), ease = u => 1 - Math.pow(1 - Math.max(0, Math.min(1, u)), 3); let P = [], FX = [], shake = 0, bats = [], cues = new Set(), dead = [];
     const once = (k, at, f) => { if (t >= at && !cues.has(k)) { cues.add(k); if (t < 80) f(); } };

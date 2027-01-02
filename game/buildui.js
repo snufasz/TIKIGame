@@ -11,7 +11,7 @@
   function create(api) {
     const BD = global.Build, panel = el('div', 'gx-panel bd-panel iv-weave'), st = {g: 'fences', hot: null, sig: ''}; panel.hidden = true; panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Build');
     panel.innerHTML = '<div class="bd-left"><div class="bd-tabs" role="tablist"></div><div class="bd-grid"></div></div><div class="bd-right"></div>';
-    const tabs = panel.querySelector('.bd-tabs'), grid = panel.querySelector('.bd-grid'), right = panel.querySelector('.bd-right'), of = g => Object.values(BD.DEFS).filter(d => d.g === g);
+    const tabs = panel.querySelector('.bd-tabs'), grid = panel.querySelector('.bd-grid'), right = panel.querySelector('.bd-right'), of = g => Object.values(BD.DEFS).filter(d => d.g === g && (!d.only || api.may && api.may(d.only)));
     const lacks = d => Object.entries(d.cost).filter(([k, n]) => api.inv().count(k) < n);
     function pic(key, w, h, most) { const c = api.pic(key), v = el('canvas'); v.width = w; v.height = h; const g = v.getContext('2d'); if (c) { const k = Math.max(1, Math.min(most, Math.floor(Math.min((w - 8) / c.width, (h - 8) / c.height)))); g.imageSmoothingEnabled = false; g.drawImage(c, Math.round((w - c.width * k) / 2), Math.round((h - c.height * k) / 2), c.width * k, c.height * k); } return v; }
     function build() {

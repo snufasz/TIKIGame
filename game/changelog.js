@@ -2,6 +2,23 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 68, date: '2 January 2027', list: [
+      'Characteristics: in Character there is a new button. Pick who you are: Doctor, Engineer, Militant, Commander, Assassin, Specialist, Brawler, Survivor or Guard.',
+      'Everybody has four paths of his own, and branches that break off them: 28 steps each, 252 in all. Every one of the nine trees has a shape, lines and places of its own.',
+      'Every step has a small sign that shows what it is about. Point at it to read what it does and what it costs.',
+      'Drag to move around, use the wheel to come closer. Right click on a step gives it back.',
+      'Every outfit has its own characteristics and can use all of your Points, so you can try out everything.',
+      'Points come in while you play, much slower than Honor. You can also buy them with Honor: the more Honor you have the more one costs, and with very little Honor they are cheap.',
+      'A second path costs 1.6 times as much, a third one 2.4 times, a fourth one 3.2 times. Some paths can also be reached from another one.',
+      'They count in Standard, Endless and Warfield.',
+      'Engineer: a sentry gun you can build. Right click with the hammer, under Traps.',
+      'Doctor: mixes his own syringes. The button is in the inventory, next to the bags.',
+      'Commander: hold the middle mouse button to give an order. His waypoints show up on everybody\'s map.',
+      'Specialist: a second slot to swap to, and grenades that cook in his hand.',
+      'The little pictures on the right show what is helping you right now.',
+      'Console: char lists them, char doctor 1 makes you one with the whole first path, char points 30 gives you Points, char off ends it.',
+      'The game and the server both have to be on this version to play together.'
+    ]},
     {v: 67, date: '2 January 2027', list: [
       'BASZÓ TIKI: three new attacks in each phase, he is a quarter bigger and faster, lamps burst around him and your heart beats when he is close.',
       'BASZÓ TIKI: new scenes for when he comes, for both of his changes and for his death. Space skips them.',

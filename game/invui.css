@@ -20,6 +20,7 @@
 .iv-hand .iv-slot{width:76px;height:76px;border:3px solid #15180f;box-shadow:0 4px 0 rgba(0,0,0,.4);cursor:default}
 .iv-hand .iv-slot::before,.iv-hand .iv-slot::after{border-color:#f2b33d;width:10px;height:10px;border-width:3px}
 .iv-hand .iv-slot .iv-cnt{font-size:12px;right:5px;bottom:3px}
+.iv-tabs .iv-mix{color:#14100a;background:#7ad8b0;white-space:nowrap}.iv-tabs .iv-mix:hover{background:#a8f0cf;color:#14100a}
 .iv-two{position:relative}
 .iv-two[hidden]{display:none}
 .iv-hand .iv-two .iv-slot{width:52px;height:52px}
