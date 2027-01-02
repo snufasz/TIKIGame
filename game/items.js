@@ -509,7 +509,7 @@
       return w;
     }
     /** kg before you slow down: the pack on your back takes some of it */
-    carry() { return CARRY + (this.wear.back ? def(this.wear.back).carry || 0 : 0); }
+    carry() { return (CARRY + (this.wear.back ? def(this.wear.back).carry || 0 : 0)) * (global.Mods ? global.Mods.v.carry : 1); }
     /** what the pack costs in speed (%): a third of it empty, all of it full */
     burden() { const b = this.wear.back, e = b ? def(b).enc || 0 : 0; if (!e) return 0; const S = b.slots || [], n = S.length ? S.filter(Boolean).length / S.length : 0; return e * (1 + 2 * n) / 3; }
     armour() { let a = 0; for (const s of SLOTS) if (this.wear[s]) a += def(this.wear[s]).armour || 0; return a; }

@@ -91,7 +91,7 @@
 
     update(who, dt, o = {}) {
       const v = who.vit, B = who.body;
-      if (o.needs !== false) { const slow = o.slow || 1; v.food = Math.max(0, v.food - dt / 25 * slow); v.water = Math.max(0, v.water - dt / 16 * slow); }
+      if (o.needs !== false) { const slow = o.slow || 1; const mv = global.Mods ? global.Mods.v : {food: 1, water: 1}; v.food = Math.max(0, v.food - dt / 25 * slow * mv.food); v.water = Math.max(0, v.water - dt / 16 * slow * mv.water); }
       if (who.regen > 0) { who.regen -= dt; v.hp = Math.min(100, v.hp + dt); for (const p of PARTS) if (H.heals(B[p])) B[p].hp = Math.min(H.cap(B[p]), B[p].hp + dt * 0.8); }
       if (who.rush > 0) who.rush -= dt; H.wearOff(who, dt);
       if (who.pain > 0) who.pain = Math.max(0, who.pain - dt);

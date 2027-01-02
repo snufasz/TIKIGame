@@ -2,6 +2,19 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 66, date: '2 January 2027', list: [
+      'Modifiers for Standard: before a run starts you get three cards and None. There are 45 of them.',
+      'Every modifier has a bad side and a good side, and gives more Honor at the end. The harder it is, the more you get.',
+      'On a server everybody votes. If it is a tie, one of them is drawn.',
+      'Some change the whole city: Flooded, Overgrown, Winter Wasteland, Powerdowns, Earthquakes, Storm Season, Thick Fog, Eternal Night.',
+      'Some change the dead: Sprinters, Juggernauts, Undying, Volatile, Radioactive, Horde Nights, Land of Giants.',
+      'Some are about crafting: Homemade, Scrapyard, Workshop and Mad Inventor.',
+      'The name of the modifier is under the clock, and the end screen shows the Honor it gave.',
+      'Play again in Standard shows three new cards.',
+      'Alone, Back in the New game screens goes back one page instead of closing them.',
+      'Console: std modifier lists all of them, std modifier flood changes it in a running game, standard hard medium flood starts with one.',
+      'The game and the server both have to be on this version to play together.'
+    ]},
     {v: 65, date: '1 January 2027', list: [
       'The AED works wherever it is on you, in any pocket or bag. With an AED module in it, it brings you back by itself when you die',
       'It does that once, then it needs a new battery. The module is worn out after two times. Without a module you can still use the AED on others',

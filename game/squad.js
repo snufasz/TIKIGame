@@ -191,7 +191,7 @@
     function eyes(b) {
       const w = b.w; if (w.blindT > 0.5) { b.sees.clear(); return; }
       for (const f of foes()) {
-        const dx = f.x - w.x, dy = f.y - w.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - b.aim)), warm = d < 330 && off < 0.4 && G(w) && G(w).mark && G(w).mark.kind === 'heat' && C.open(w.x, w.y, f.x, f.y), far = warm ? 400 : Math.max(24, (G(w) && G(w).kind === 'sniper' ? 560 : 430) * sight(f.lit = Math.max(C.litOn(f), C.nightEyes(w) ? 0.4 : 0)) * C.hideOf(f, f.lit < 0.5)), haze = warm ? 1e9 : Math.max(40, C.haze(w.x, w.y, f.x, f.y));
+        const dx = f.x - w.x, dy = f.y - w.y, d = Math.hypot(dx, dy), off = Math.abs(wrap(Math.atan2(dy, dx) - b.aim)), warm = d < 330 && off < 0.4 && G(w) && G(w).mark && G(w).mark.kind === 'heat' && C.open(w.x, w.y, f.x, f.y), far = warm ? 400 : Math.max(24, (G(w) && G(w).kind === 'sniper' ? 560 : 430) * (global.Mods ? global.Mods.v.foeSee : 1) * sight(f.lit = Math.max(C.litOn(f), C.nightEyes(w) ? 0.4 : 0)) * C.hideOf(f, f.lit < 0.5)), haze = warm ? 1e9 : Math.max(40, C.haze(w.x, w.y, f.x, f.y));
         const ok = d < far && d < haze && (off < 1.15 || d < 46 || f.brain && d < 240 || b.sees.has(f) && (off < 1.7 || f.brain)) && (warm || !(C.hidden(f.x, f.y) && d > (C.filtered(w) ? 90 : 24)) && see(w.x, w.y - 1, f.x, f.y - 1, C.filtered(w) ? 90 : 26));
         if (ok) { if (!b.sees.has(f)) b.sees.set(f, now); if (now - b.sees.get(f) > rnd(0.1, 0.25) * Lv().react) { tell(f); if (longGun(f) && !f.brain) mark(f); else if (ev.snipe && ev.snipe.w === f && C.gunOf(f.inv.hand) && now - b.sees.get(f) > 0.8) ev.snipe = null; } } else b.sees.delete(f);
       }

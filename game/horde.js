@@ -58,7 +58,7 @@
   const SPEED_MODS = [[0.84, .15], [0.92, .2], [1.0, .3], [1.08, .2], [1.18, .15]];
   const FLANK_DIRS = [[0, -1], [1, 0], [0, 1], [-1, 0]];       // N E S W
   const CLOSE_TILES = 6, CORPSE_TIME = 8, LUNGE_TIME = 0.55, LUNGE_CD = 2.8, LUNGE_MULT = 1.75, REACH = 70;
-  const SPRINTER_SHARE = 0.22, SPRINT_MULT = 0.9, STAMINA_DRAIN = 0.34, STAMINA_REGEN = 0.17;
+  const NOMOD = {zPace: 1, zRun: 0}, SPRINTER_SHARE = 0.22, SPRINT_MULT = 0.9, STAMINA_DRAIN = 0.34, STAMINA_REGEN = 0.17;
   const LAG_STEPS = 11, LAG_DT = 0.05, STUMBLE_RATE = 0.012;
   const FACE_ANG = [Math.PI / 2, Math.PI, 0, -Math.PI / 2];   // down, left, right, up
   const DENSITY_COST = 0.18, CLOT_COST = 0.9, REROUTE_TIME = [3, 6], REROUTE_CHANCE = 0.25;
@@ -329,7 +329,7 @@
     }
     /** a noise at (x, y), to be heard r px away: those that don't know where anybody is go and see what it was. The further off, the fewer. id: whose */
     noise(id, x, y, r, secs = 14) {
-      if (!this.count || !this.unwise) return 0; const n = this.query(x - r, y - r, x + r, y + r, this._cb || (this._cb = new Int32Array(this.x.length))); let m = 0;
+      if (!this.count || !this.unwise || !(r > 0)) return 0; if (global.Mods) r *= global.Mods.v.hear; const n = this.query(x - r, y - r, x + r, y + r, this._cb || (this._cb = new Int32Array(this.x.length))); let m = 0;
       for (let q = 0; q < n; q++) { const i = this._cb[q]; if (!this.nat[i] || this.know[i] > 0 || !this.alive[i] || !this.own[i] || this.down[i] || this.team[i] !== 1) continue; const d = Math.hypot(this.x[i] - x, this.y[i] - y); if (d > r || d > r * 0.5 && Math.random() < (d / r - 0.5) * 1.6) continue; this.callT[i] = Math.max(this.callT[i], secs * (0.7 + 0.6 * Math.random())); m++; }
       if (m) { const c = this.calls.get(id) || {x: -1e9, y: 0}; if (Math.hypot(c.x - x, c.y - y) > 40) { c.x = x; c.y = y; } c.till = this.time + secs; this.calls.set(id, c); } return m;
     }
@@ -340,9 +340,9 @@
     }
     /** what it makes out from where it stands, three times a second: anybody near enough, in front of it (behind it: only close by), with nothing in between */
     _look(i, players, gone) {
-      const X = this.x[i], Y = this.y[i], awake = this.know[i] > 0, f = Math.hypot(this.fX[i], this.fY[i]) || 1;
+      const MV = global.Mods ? global.Mods.v.see : 1, X = this.x[i], Y = this.y[i], awake = this.know[i] > 0, f = Math.hypot(this.fX[i], this.fY[i]) || 1;
       for (let k = 0; k < players.length; k++) {
-        const Q = players[k]; if (Q.team === this.team[i] || gone[k] || Q.off && Q.off()) continue; const dx = Q.x - X, dy = Q.y - Y, d = Math.hypot(dx, dy); let r = Q.seen === undefined ? 240 : Q.seen; if (d > 34 && !awake && (dx * this.fX[i] + dy * this.fY[i]) / (d * f || 1) < 0.2) r *= 0.3; else if (awake) r *= 1.25; if (d > Math.max(34, r)) continue;
+        const Q = players[k]; if (Q.team === this.team[i] || gone[k] || Q.off && Q.off()) continue; const dx = Q.x - X, dy = Q.y - Y, d = Math.hypot(dx, dy); let r = (Q.seen === undefined ? 240 : Q.seen) * MV; if (d > 34 && !awake && (dx * this.fX[i] + dy * this.fY[i]) / (d * f || 1) < 0.2) r *= 0.3; else if (awake) r *= 1.25; if (d > Math.max(34, r)) continue;
         if (!awake && d > 60 && Math.random() > 1.25 - d / r) continue; if (this._sees(X, Y, Q.gx === undefined ? Q.x : Q.gx, Q.gy === undefined ? Q.y : Q.gy)) { this.sawAt[k] = [Q.x, Q.y]; this.notice(i); return; }
       }
     }
@@ -561,7 +561,7 @@
 
     /** kill one zombie by index (same output as kill) */
     killOne(i, out, remove = true) {
-      if (!this.alive[i]) return 0; if (this.onDeath) this.onDeath(this.x[i], this.y[i]); if (this.onFall && this.onFall(i, out !== null && !this.torn)) { this._remove(i); return 1; }
+      if (!this.alive[i]) return 0; if (this.again && !this.kind[i] && this.again(i)) return 0; this.dying = i; if (this.onDeath) this.onDeath(this.x[i], this.y[i]); if (this.onFall && this.onFall(i, out !== null && !this.torn)) { this._remove(i); return 1; }
       if (out) out.push({x: this.x[i], y: this.y[i], vx: this.vx[i], vy: this.vy[i], variant: this.kind[i] > 1 ? 100 + this.kind[i] : this.variant[i], face: this.face[i], miss: this.miss[i], i});
       if (out && remove) this._remove(i);
       else { this.alive[i] = 0; this.anim[i] = A.DEATH; this.animT[i] = 0; this.deadT[i] = 0; this.vx[i] *= .2; this.vy[i] *= .2; }
@@ -1029,7 +1029,7 @@
         // ---- sprint with stamina (sprinters only, never in the final ring)
         // sprinting: each sprinter has its own range, its own "rested enough" level, its own stamina rates and only
         // decides every so often (and not always yes), so sprints start and end at different times
-        const wantSprint = !roam && !ord && this.sprinters && this.sprinter[i] && has && !attacking && dd > 50 && dd < this.spRange[i];
+        const MZ = global.Mods ? global.Mods.v : NOMOD, wantSprint = !roam && !ord && this.sprinters && (this.sprinter[i] || MZ.zRun) && has && !attacking && dd > 50 && dd < this.spRange[i];
         if (this.sprinting[i]) { if (!wantSprint || this.stamina[i] <= this.spStop[i]) { this.sprinting[i] = 0; this.urgeT[i] = 0.8 + Math.random() * 2.2; } }
         else {
           this.urgeT[i] -= step;
@@ -1044,7 +1044,7 @@
         if (this.sprinting[i]) sprinting++;
         const lunging = this.lungeT[i] > 0;
         const surge = this.lively && !this.sprinting[i] ? 1 + 0.14 * Math.sin(this.time * this.wobF[i] * 0.45 + this.wobPh[i] * 1.7) : 1;
-        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? calm && this.callT[i] > 0 ? 0.85 : 0.5 : 1) * (this.rageT[i] > 0 ? 1.4 : 1) * this.pace[i] * orderK;
+        const spFree = this.sprinting[i] ? M.run * SPRINT_MULT * this.spd[i] : base * this.spd[i] * surge * (lunging ? LUNGE_MULT : 1) * (roam ? calm && this.callT[i] > 0 ? 0.85 : 0.5 : 1) * (this.rageT[i] > 0 ? 1.4 : 1) * this.pace[i] * orderK * MZ.zPace * (MZ.zRun && this.sprinting[i] ? 1.02 : 1);
         const sp = this.avoidance ? spFree * this.qf[i] : spFree;
         // ---- same movement rules as the player: accelerate, friction, and skid-brake when reversing fast
         const ux = vs0 ? vx[i] / vs0 : 0, uy = vs0 ? vy[i] / vs0 : 0;

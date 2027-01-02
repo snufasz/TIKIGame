@@ -10,7 +10,7 @@
  */
 (function (global) {
   'use strict';
-  const KEYS = ['kills', 'heads', 'tough', 'giants', 'shots', 'hits', 'hurt', 'back', 'healed', 'friendly', 'deaths', 't'], LIKE = 10;
+  const KEYS = ['kills', 'heads', 'tough', 'giants', 'shots', 'hits', 'hurt', 'back', 'healed', 'friendly', 'deaths', 't', 'red'], LIKE = 10;
   const fresh = () => { const r = {}; for (const k of KEYS) r[k] = 0; return r; }, add = (a, b) => { const r = {}; for (const k of KEYS) r[k] = (a[k] || 0) + (b[k] || 0); return r; };
   const pack = r => KEYS.map(k => Math.round(r[k] || 0)), unpack = L => { const r = fresh(); if (Array.isArray(L)) KEYS.forEach((k, i) => { const v = +L[i]; r[k] = v > 0 && v < 1e6 ? Math.round(v) : 0; }); return r; };
   const soft = (v, much) => 100 * (1 - Math.exp(-v / much)), cl = v => Math.max(0, Math.min(100, v));          // (soft: a little gets you far, a lot gets you nearly all the way)
@@ -24,8 +24,8 @@
   }
   const WORTH = {S: 30, A: 20, B: 12, C: 6, D: 2, F: 0};
   function honor(r, L) {
-    const lines = [['Kills', Math.floor(r.kills / 4)], ['Special tikis', r.tough * 2], ['Giants', r.giants * 15], ['Brought back', r.back * 8], ['Patched up', Math.min(20, r.healed * 2)], ['Time alive', Math.min(60, Math.floor(r.t / 30))], ['Grade ' + L, WORTH[L] || 0], ['Friendly fire', -Math.min(10, r.friendly * 2)]].filter(q => q[1]);
-    return {n: Math.max(0, lines.reduce((a, q) => a + q[1], 0)), lines};
+    const lines = [['Kills', Math.floor(r.kills / 4)], ['Special tikis', r.tough * 2], ['Giants', r.giants * 15], ['Brought back', r.back * 8], ['Patched up', Math.min(20, r.healed * 2)], ['Time alive', Math.min(60, Math.floor(r.t / 30))], ['Grade ' + L, WORTH[L] || 0], ['Blood Moon', Math.floor((r.red || 0) / 4)], ['Friendly fire', -Math.min(10, r.friendly * 2)]].filter(q => q[1]); let n = Math.max(0, lines.reduce((a, q) => a + q[1], 0)); const M = global.Mods, m = M && M.BY[M.key]; if (m && n > 0) { const e = Math.max(1, Math.round(n * m.h)); lines.push([m.n, e]); n += e; }
+    return {n, lines};
   }
   /** one thing somebody was best at, a different one for everybody who has one */
   function titles(L) {
