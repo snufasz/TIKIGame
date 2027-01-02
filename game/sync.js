@@ -360,6 +360,7 @@
     const FROM = {
       mt: table,
       vw: (P, m) => { P.view = m.slice(1, 5).map(Number); if (P.view.some(v => !isFinite(v))) P.view = null; },
+      pk: (P, m) => { const p = G.boxFind(m[1]); say(P, ['pk', m[1], p && p.slots ? p.slots.filter(Boolean).length : 0]); },
       bo: (P, m) => { P.box = m[1]; showBox(P, m[1]); }, bc: P => { P.box = null; }, bs: (P, m) => { const k = m[1], p = boxOf(k), v = boxVer.get(k) || 0; if (!p) return; if (m[3] !== v || !Array.isArray(m[2])) { showBox(P, k, true); return; } for (let i = 0; i < p.slots.length; i++) p.slots[i] = m[2][i] || null; boxVer.set(k, v + 1); say(P, ['bv', k, v + 1]); for (const o of players.values()) if (o !== P && o.in && o.box === k) showBox(o, k); },
       tk: (P, m) => { const w = G.folk.find(q => q.nid === m[1]); if (!w) return; const L = [...w.inv.all()], it = L.find(q => q.id === m[2]); if (!it) { say(P, ['i!', m[2]]); return; } if (m[3] > 0) { it.n = m[3]; w.inv.ver++; } else w.inv.lose(it); if (w.net && w.net.P) { say(w.net.P, ['tk', m[2], m[3]]); all(['iv', w.nid, invOut(w.inv)], w.net.P); } },
       vg: (P, m) => { if (P.conn.voiced) P.conn.voiced(+m[1] || 0); },
@@ -446,6 +447,7 @@
       zk: m => { const i = G.indexOf(m[1]); zeds.delete(m[1]); gone.set(m[1], now()); if (i >= 0) { const o = []; real.killOne.call(G.horde, i, o, true); } if (m[2]) { const n = real.spawn.apply(G.rag, m[2]); void n; G.deathLooks(m[2]); } }, zx: m => { for (const u of m[1]) { const i = G.indexOf(u); zeds.delete(u); gone.set(u, now()); if (i >= 0) { const o = []; real.killOne.call(G.horde, i, o, true); } } },
       zw: m => looksWounded(m[1], m[2], m[3], m[4], m[5]), zc: m => { const i = G.indexOf(m[1]); if (i >= 0) falls(i, m); }, zf: m => { const i = G.indexOf(m[1]); if (i >= 0) falls(i, m); }, ak: m => G.kitIn(m[1], m[2]),
       ta: m => { G.apart({x: m[1], y: m[2], variant: m[3], miss: m[4]}, m[5], m[6], m[7]); }, it: m => { G.itemsIn(m[1]); if (m[2]) { const t = now(); for (const u of [...zeds.keys()]) if (u < m[3]) { gone.set(u, t); zeds.delete(u); } G.clearLooks(); } },
+      pk: m => { const p = G.boxFind(m[1]); if (p) { p.holds = m[2]; p.heldAt = performance.now(); } },
       bs: m => boxIn(m[1], m[2], m[3]), bv: m => { if (box && box.k === m[1]) { box.v = m[2]; box.base = box.sent; box.sent = null; } }, tk: m => { const it = [...G.ME.inv.all()].find(q => q.id === m[1]); if (!it) return; if (m[2] > 0) { it.n = m[2]; G.ME.inv.ver++; } else G.ME.inv.lose(it); }, bd: m => { const w = person(m[1]); if (w) bodyIn(w, m[2]); }, wi: m => N.world(() => G.work('wi', m.slice(1))), wc: () => G.work('wc', []),
       ds: m => { const d = G.doorById(m[1]); if (d) N.by(G.ME, () => { N.replay = true; G.strikeDoor(d, m[2]); N.replay = false; }); }, dd: m => { const d = G.doorById(m[1]); if (d) N.by(G.ME, () => { N.replay = true; G.doorAct(d, m[2], m[3]); N.replay = false; }); }, 'do': m => G.doorState(m[1]), gl: m => { const w = G.pane(m[1], m[2]); if (w) { N.replay = true; N.by(G.ME, () => G.breakGlass(w, m[3], m[4], m[5] / 100, m[6] / 100, m[7])); N.replay = false; } },
       'i+': m => { const e = G.itemIn(m[1]); e.nid = m[1].n; }, 'i-': m => { const e = G.items.find(q => q.nid === m[1]); if (e) G.removeItem(e); }, 'in#': m => { const e = G.items.find(q => q.nid === m[1]); if (e) e.it.n = m[2]; }, 'i=': m => { const e = waiting.get(m[1]); waiting.delete(m[1]); if (e) { e.nid = m[2]; if (e.taken) { say(link, ['i-', m[2], e.it.id, 0]); } } }, 'i!': m => G.dropFromInv(m[1]),
@@ -457,6 +459,7 @@
     // ---- the box you have open
     let box = null, bodyWas = '', bodyT = 0; const ids = S => S.map(q => q ? q.id + ':' + q.n : '').join();
     N.table = (id, m) => say(link, ['mt', id, m]);
+    N.peekBox = k => say(link, ['pk', k]);
     N.openBox = k => { box = {k, v: -1, base: null, sent: null}; say(link, ['bo', k]); };
     function boxIn(k, S, v) {
       const p = G.boxFind(k); if (!p || !p.slots) return; const I = G.ME.inv, mine = p.slots.slice();

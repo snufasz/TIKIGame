@@ -42,6 +42,7 @@
     energydrink: {name: 'Energy drink', cat: 'Drink', w: 0.35, stack: 3, use: 'drink', time: 1.5, fx: ['#a8e23a', '#d8f07a'], eff: {water: 14, food: 3, rush: 30}, desc: 'Tastes like batteries. Your heart will let you know.'},
     beer: {name: 'Bottle of beer', cat: 'Drink', w: 0.55, stack: 2, use: 'drink', time: 2.4, fx: ['#d9a83a', '#f6eccb'], eff: {water: 12, food: 4, pain: 25}, desc: 'Warm. Takes the edge off what hurts.'},
     bottle: {name: 'Water bottle', cat: 'Drink', w: 0.5, use: 'drink', eff: {water: 40}, desc: 'Clean water. Mostly.'},
+    emptybottle: {name: 'Empty bottle', cat: 'Drink', w: 0.05, stack: 4, desc: 'Press E with it at a sink, a toilet, a bathtub, a well or any water outside, and it is full again.'},
     soda: {name: 'Soda', cat: 'Drink', w: 0.35, stack: 4, use: 'drink', time: 1.6, fx: ['#6b3a1c', '#a0582a'], eff: {water: 18, food: 4}, desc: 'Warm and flat. Still tastes like summer.'},
     bandage: {name: 'Bandage', cat: 'Medical', w: 0.05, stack: 5, use: 'bandage', part: true, eff: {hp: 15}, desc: 'Stops bleeding, or straps up a sprain so it heals faster.'},
     syringe: {name: 'Adrenaline shot', cat: 'Medical', w: 0.05, stack: 3, use: 'inject', eff: {hp: 30, rush: 8}, desc: 'One jab in the thigh. Your heart will tell you it worked.'},
@@ -248,6 +249,8 @@
     }
   }
 
+  /** what goes into a gun: {mag: the name of its magazine ('' if it takes loose rounds), ammo: the name of its rounds} */
+  const feeds = key => { const g = GN && GN.DEFS[key]; if (!g) return null; const C = GN.CAL[g.cal], a = C && DEFS[C.ammo], home = g.mag && STUFF && g.mag in STUFF.MAGS, m = g.mag && DEFS[g.mag] ? DEFS[g.mag].name : ''; return {mag: home ? `Any ${C.short} magazine` : m, ammo: g.feed === 'shells' ? '40 mm shells' : a ? a.name : C ? C.name : ''}; };
   // ---------------------------------------------------------------- using things
   // One table per kind of use: every item that eats, drinks, ... shares the same animation, and a new item only
   // names its kind (use: 'eat') and what it does (eff). pose = the survivor's arm pose ('mouth', 'wrap', 'jab');
@@ -282,7 +285,7 @@
   const HOLD = {
     buildhammer: {a: [-35, -50, -50], grip: [2, 4]}, planks: {a: [0, 0, 0], grip: [6, 2]}, nails: {a: [0, 0, 0], grip: [4, 3]}, cloth: {a: [0, 0, 0], grip: [4, 1]}, wire: {a: [0, 0, 0], grip: [4, 1]},
     flashlight: {a: [15, 70, 110], grip: [3, 2]}, battery: {a: [0, 60, 90], grip: [2, 1]}, torch: {a: [-68, -80, -80], grip: [5, 3]},
-    bottle: {a: [90, 90, 90], grip: [6, 2]}, beer: {a: [90, 90, 90], grip: [7, 2]}, grenade: {a: [-70, -70, -70], grip: [4, 4]}, impact: {a: [-70, -70, -70], grip: [5, 3]}, smoke: {a: [-80, -80, -80], grip: [4, 3]}, flashbang: {a: [-80, -80, -80], grip: [4, 3]}, molotov: {a: [0, 0, 0], grip: [2, 6]}, incendiary: {a: [0, 0, 0], grip: [3, 6]}, sporebomb: {a: [0, 0, 0], grip: [3, 6]}, bonegrow: {a: [20, 70, 110], grip: [3, 1]}, tweezers: {a: [20, 70, 110], grip: [2, 1]}, antiseptic: {a: [0, 0, 0], grip: [3, 4]}, dynamite: {a: [-75, -80, -80], grip: [3, 4]},
+    bottle: {a: [90, 90, 90], grip: [6, 2]}, emptybottle: {a: [90, 90, 90], grip: [6, 2]}, beer: {a: [90, 90, 90], grip: [7, 2]}, grenade: {a: [-70, -70, -70], grip: [4, 4]}, impact: {a: [-70, -70, -70], grip: [5, 3]}, smoke: {a: [-80, -80, -80], grip: [4, 3]}, flashbang: {a: [-80, -80, -80], grip: [4, 3]}, molotov: {a: [0, 0, 0], grip: [2, 6]}, incendiary: {a: [0, 0, 0], grip: [3, 6]}, sporebomb: {a: [0, 0, 0], grip: [3, 6]}, bonegrow: {a: [20, 70, 110], grip: [3, 1]}, tweezers: {a: [20, 70, 110], grip: [2, 1]}, antiseptic: {a: [0, 0, 0], grip: [3, 4]}, dynamite: {a: [-75, -80, -80], grip: [3, 4]},
     medkit: {a: [0, 0, 0], grip: [5, 1]}, defib: {a: [0, 0, 0], grip: [5, 1]}, aed: {a: [0, 0, 0], grip: [4, 1]}, aedmodule: {a: [0, 0, 0], grip: [3, 1]}, morphine: {a: [20, 70, 110], grip: [3, 1]}, syringe: {a: [20, 70, 110], grip: [3, 1]},
     rope: {a: [0, 0, 0], grip: [4, 1]}, hikingpack: {a: [0, 0, 0], grip: [5, 1]}, daypack: {a: [0, 0, 0], grip: [4, 1]}, slingbag: {a: [0, 0, 0], grip: [3, 1]}, drawbag: {a: [0, 0, 0], grip: [4, 1]}, medbag: {a: [0, 0, 0], grip: [5, 1]}, basket: {a: [0, 0, 0], grip: [5, 1]}, assaultpack: {a: [0, 0, 0], grip: [5, 1]}, duffel: {a: [0, 0, 0], grip: [6, 1]}, rucksack: {a: [0, 0, 0], grip: [6, 1]}, expedition: {a: [0, 0, 0], grip: [6, 1]},
   };
@@ -407,11 +410,29 @@
       }
       return '';
     }
+    /** out of one bag and into another (or any row of slots): onto stacks first, then into free slots. dry: only says how much would stay behind */
+    pour(S, T, dry) {
+      if (dry) { const copy = L => L.map(s => s && {key: s.key, n: s.n, slots: s.slots}); S = copy(S); T = copy(T); }
+      for (let i = 0; i < S.length; i++) {
+        const it = S[i]; if (!it) continue; const m = def(it).stack || 1; if (m > 1) for (const t of T) if (t && t.key === it.key && t.n < m) { const k = Math.min(m - t.n, it.n); t.n += k; it.n -= k; if (!it.n) break; }
+        if (!it.n) { S[i] = null; continue; } const q = T.indexOf(null); if (q >= 0) { T[q] = it; S[i] = null; }
+      }
+      if (!dry) this.ver++; return S.filter(Boolean).length;
+    }
+    /** the slots that would take what's in that bag if it were put there, or null */
+    pourInto(it, to) {
+      if (!it || !it.slots || isEmpty(it) || !to) return null; if (to.k === 'c' && to.c !== 'second') { const c = this.container(to.c); return c && c.item !== it ? c.slots : null; }
+      const b = this.get(to); return b && b !== it && b.slots ? b.slots : null;
+    }
     /** move (or swap, or merge stacks) between two places. Returns '' when done, or why not. */
     move(from, to) {
       if (!from || !to || (from.k === to.k && from.s === to.s && from.c === to.c && from.i === to.i)) return 'same place';
       const a = this.get(from), b = this.get(to);
       if (!a) return 'nothing there';
+      if (a.slots && b && b.slots && to.k === 'wear' && def(a).slot === to.s && !isEmpty(b) && !this.why(a, to, from)) {          // another bag on your back: what was in the old one is in it
+        if (this.pour(b.slots, a.slots, true) && this.why(b, from, to)) return 'It does not all fit'; this._put(from, null); this._put(to, a); this.pour(b.slots, a.slots); this._put(from, b); this.ver++; return '';
+      }
+      { const T = this.pourInto(a, to); if (T) { const n = a.slots.reduce((s, q) => s + (q ? q.n : 0), 0); this.pour(a.slots, T); return a.slots.reduce((s, q) => s + (q ? q.n : 0), 0) < n ? '' : 'No room'; } }          // a bag on a bag (or on any slot): what's in it goes over
       let why = this.why(a, to, from);
       if (why) return why;
       if (b && b.key === a.key && (def(a).stack || 1) > 1) {                 // merge stacks
@@ -558,6 +579,8 @@
     /** how many of an item you carry (not what is in an open chest) */
     /** take this very thing out, wherever it is */
     lose(it) { if (this.hand === it) this.hand = null; for (const k in this.wear) if (this.wear[k] === it) this.wear[k] = null; for (const c of this.containers()) { const i = c.slots.indexOf(it); if (i >= 0) c.slots[i] = null; } this.ver++; }
+    /** every place where there's one of those */
+    placesOf(key) { const L = []; if (this.hand && this.hand.key === key) L.push({k: 'hand'}); for (const c of this.containers()) if (!c.box) c.slots.forEach((s, i) => { if (s && s.key === key) L.push({k: 'c', c: c.id, i}); }); return L; }
     count(key) { let n = 0; const see = it => { if (it && it.key === key) n += it.n; }; see(this.hand); for (const c of this.containers()) if (!c.box) c.slots.forEach(see); return n; }
     /** use up n of an item; false if you haven't got that many */
     spend(key, n) {
@@ -587,5 +610,5 @@
     }
   }
 
-  global.Inv = {ids, GUARD, GUARD_NAME, DEFS, SETS, PIECES, SLOTS, CARRY, USES, HOLD, AMMO, batteryWord, make, def, magIs, isEmpty, itemWeight, Inventory};
+  global.Inv = {ids, GUARD, GUARD_NAME, DEFS, SETS, PIECES, SLOTS, CARRY, USES, HOLD, AMMO, batteryWord, make, def, magIs, isEmpty, itemWeight, feeds, Inventory};
 })(typeof window !== 'undefined' ? window : globalThis);

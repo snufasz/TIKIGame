@@ -2,6 +2,19 @@
 (function (global) {
   'use strict';
   global.CHANGES = [
+    {v: 67, date: '2 January 2027', list: [
+      'BASZÓ TIKI: three new attacks in each phase, he is a quarter bigger and faster, lamps burst around him and your heart beats when he is close.',
+      'BASZÓ TIKI: new scenes for when he comes, for both of his changes and for his death. Space skips them.',
+      'A proper screen for when you win Standard: the sun comes up and his mask lies broken. It has its own song and shows who did how much to him.',
+      'The music is louder everywhere. In his fight the other sounds drop a little.',
+      'An empty water bottle stays with you. Press E with it at a sink, a toilet, a bathtub, a well or any water outside and it is full again.',
+      'Put a bag over another bag and everything moves over. That works with a bag from the ground onto your back too.',
+      'Gun info says which magazine and which bullets the gun needs, also for guns on the ground.',
+      'Pointing at an ammo box says whether there is something in it.',
+      'Mimics stand about in Standard towns from the first day, looking like furniture.',
+      'Cursed tikis and the other special ones come more often in Standard.',
+      'The game and the server both have to be on this version to play together.'
+    ]},
     {v: 66, date: '2 January 2027', list: [
       'Modifiers for Standard: before a run starts you get three cards and None. There are 45 of them.',
       'Every modifier has a bad side and a good side, and gives more Honor at the end. The harder it is, the more you get.',

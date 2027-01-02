@@ -11,8 +11,8 @@
   'use strict';
   const el = (tag, cls, html) => { const e = document.createElement(tag); e.className = cls; if (html !== undefined) e.innerHTML = html; return e; }, R = 122;
   function create(api) {
-    const key = el('div', 'dr-key iv-key', 'E'), ring = el('div', 'dr-ring'), st = {on: false, opts: [], hot: -1, x: 0, y: 0, x0: 0, y0: 0, moved: false, shown: false};
-    for (const e of [key, ring]) { e.hidden = true; api.ui.space.append(e); }
+    const note = el('div', 'dr-note'), key = el('div', 'dr-key iv-key', 'E'), ring = el('div', 'dr-ring'), st = {on: false, opts: [], hot: -1, x: 0, y: 0, x0: 0, y0: 0, moved: false, shown: false};
+    for (const e of [note, key, ring]) { e.hidden = true; api.ui.space.append(e); }
     const at = (k, r) => { const a = -Math.PI / 2 + k * Math.PI * 2 / st.opts.length; return [Math.cos(a) * r, Math.sin(a) * r]; };
     function draw() {
       const n = st.opts.length, seg = k => {
@@ -24,7 +24,7 @@
       /** short lines of text over something in the world: [[key, what it does], ...], or null */
       tip(p, rows) { const t = p && rows.length ? rows.map(r => r.join('|')).join('/') : ''; if (t !== tipT) { tipT = t; tip.hidden = !t; if (t) tip.innerHTML = rows.map(([k, what]) => `<div><b>${(global.Keys ? global.Keys.text(k) : k).replace(/</g, '&lt;')}</b>${what}</div>`).join(''); } if (p) { tip.style.left = p[0].toFixed(1) + 'px'; tip.style.top = p[1].toFixed(1) + 'px'; } },
       get on() { return st.on; }, get hot() { return st.hot >= 0 ? st.opts[st.hot].id : null; }, st,
-      prompt(p) { const show = !!p && !st.on; if (show !== st.shown) { st.shown = show; key.hidden = !show; if (show && global.Keys) key.textContent = global.Keys.text('E'); } if (show) { key.style.left = p[0].toFixed(1) + 'px'; key.style.top = p[1].toFixed(1) + 'px'; } },
+      prompt(p, word = '') { const show = !!p && !st.on; if (word !== st.word) { st.word = word; note.textContent = word; note.hidden = !word; } note.hidden = !word || !show; if (show && word) { note.style.left = p[0].toFixed(1) + 'px'; note.style.top = p[1].toFixed(1) + 'px'; } if (show !== st.shown) { st.shown = show; key.hidden = !show; if (show && global.Keys) key.textContent = global.Keys.text('E'); } if (show) { key.style.left = p[0].toFixed(1) + 'px'; key.style.top = p[1].toFixed(1) + 'px'; } },
       open(opts, p, mx, my) { st.on = true; st.opts = opts; st.hot = -1; st.moved = false; st.x0 = mx; st.y0 = my; du.place(p); draw(); ring.hidden = false; if (api.snd) api.snd('uiopen'); },
       place(p) { st.x = Math.max(140, Math.min(1780, p[0])); st.y = Math.max(140, Math.min(940, p[1])); ring.style.left = st.x.toFixed(1) + 'px'; ring.style.top = st.y.toFixed(1) + 'px'; },
       /** the way from the middle of the circle to the mouse picks; nothing is picked until the mouse has moved */

@@ -55,6 +55,7 @@
   };
   const GROUP_CLASS = {alarm: 'alarm', sup: 'sup', fire: 'gun', hitwall: 'impact', hitmetal: 'impact', hitbody: 'body', swing: 'act', melee: 'body', parry: 'act', door: 'body', boom: 'boom', hiss: 'act', groan: 'groan', gore: 'gore', drip: 'drip', step: 'step', reload: 'foley', equip: 'foley', foley: 'foley', ui: 'ui', item: 'item', mouth: 'mouth', act: 'act', vox: 'vox', self: 'self'};
   // levels of each bus (gunshots all sit at one level, well above everything else)
+  const TUNE = 1.7;          // how loud music is against everything else
   const BUS = {over: 0.95, groan: 0.8, gun: 0.66, blast: 1.05, impact: 1, gore: 0.95, step: 0.4, foley: 0.68, synth: 0.6, ui: 0.9, item: 0.95, act: 1, self: 0.9, voice: 1, amb: 1, talk: 1};
   // the sounds you can set the level of, each some of the buses: [key, name, what to play to hear how loud that is, how]
   const KINDS = [['music', 'Music'], ['fight', 'Weapons and hits', 'g17fire', {vol: 0.5}], ['zombies', 'Zombies', 'zombieidle', {}], ['world', 'World and weather', 'concretestep', {}], ['amb', 'Surroundings'], ['talk', 'Speech'], ['voice', 'Voice chat'], ['ui', 'Menus', 'uipick', {}]];
@@ -191,16 +192,18 @@
     setMap(m) { this.A.setMap(m.mw, m.mh, m.solid, m.tile || 16); }
     setListener(x, y) { this.listener.x = x; this.listener.y = y; if (this.A.solid) this.A.computeField(x, y); }
     /** 0..100. Halfway sounds half as loud (ears don't hear in straight lines) */
-    setVolume(v) { this.level = Math.max(0, Math.min(100, Math.round(v))); this.volume = Math.pow(this.level / 100, 1.7); if (this.out && !this.muted) this.out.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.03); }
+    setVolume(v) { this.level = Math.max(0, Math.min(100, Math.round(v))); this.volume = Math.pow(this.level / 100, 1.7); if (this.out && !this.muted) for (const o of [this.out, this.tuneOut]) o.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.03); }
     /** 0..100 for one kind of sound (KINDS), on top of the volume */
     /** how far the voices are turned up, in percent: over 100 they get denser too */
     vocal(v) { this.voiceVol = v; if (!this.dense) return; const t = this.ctx.currentTime, [c, i] = this.dense, up = Math.max(0, v - 100) / 400; c.ratio.setTargetAtTime(Math.max(1, Math.min(4, 2 + up * 4)), t, 0.05); i.gain.setTargetAtTime(0.24 * (1 + 3.4 * Math.pow(up, 0.6)), t, 0.05); }
     kind(k) { return this.levels[k]; }
     setKind(k, v) {
       if (!(k in this.levels)) return; this.levels[k] = Math.max(0, Math.min(100, Math.round(v))); this.mix[k] = Math.pow(this.levels[k] / 100, 1.7); if (!this.bus) return; const t = this.ctx.currentTime;
-      for (const b in this.bus) if (KIND[b] === k) this.bus[b].gain.setTargetAtTime(BUS[b] * this.mix[k], t, 0.03); if (k === 'music') this.tune.gain.setTargetAtTime(1.15 * this.mix.music, t, 0.03); if (k === 'world') this.clean.gain.setTargetAtTime(this.mix[k], t, 0.03);
+      for (const b in this.bus) if (KIND[b] === k) this.bus[b].gain.setTargetAtTime(BUS[b] * this.mix[k], t, 0.03); if (k === 'music') this.tune.gain.setTargetAtTime(TUNE * this.mix.music, t, 0.03); if (k === 'world') this.clean.gain.setTargetAtTime(this.mix[k], t, 0.03);
     }
-    setMuted(on) { this.muted = !!on; if (this.out) this.out.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03); }
+    /** everything that isn't music, this much quieter while a song has to carry the scene */
+    under(v) { if (this.master && this.underV !== v) { this.underV = v; this.master.gain.setTargetAtTime(v, this.ctx.currentTime, 0.25); } }
+    setMuted(on) { this.muted = !!on; if (this.out) for (const o of [this.out, this.tuneOut]) o.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03); }
     /** start the sound engine (call from a key press or click) and load the bank */
     unlock(useCtx) {
       const AC = global.AudioContext || global.webkitAudioContext;
@@ -228,9 +231,9 @@
       // your ears: everything but the ringing goes through these two, so a blast can close them for a while (deafen)
       this.ear = ctx.createBiquadFilter(); this.ear.type = 'lowpass'; this.ear.frequency.value = 20000; this.ear.Q.value = 0.4;
       this.earGain = ctx.createGain(); this.earGain.gain.value = 1; this.lim = lim;
-      pixels(this.master, this.ear); this.clean = ctx.createGain(); this.clean.connect(this.ear); this.ear.connect(this.earGain); this.earGain.connect(this.out); this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.5; this.dullGain = ctx.createGain(); this.dullGain.gain.value = 1; this.out.connect(this.dull); this.dull.connect(this.dullGain); this.dullGain.connect(lim); if (this.isNumb) this.numb(true); lim.connect(ctx.destination);
+      pixels(this.master, this.ear); this.clean = ctx.createGain(); this.clean.connect(this.ear); this.ear.connect(this.earGain); this.earGain.connect(this.out); this.dull = ctx.createBiquadFilter(); this.dull.type = 'lowpass'; this.dull.frequency.value = 20000; this.dull.Q.value = 0.5; this.dullGain = ctx.createGain(); this.dullGain.gain.value = 1; this.out.connect(this.dull); this.dull.connect(this.dullGain); this.dullGain.connect(lim); if (this.isNumb) this.numb(true); const end = ctx.createDynamicsCompressor(); end.threshold.value = -1.5; end.knee.value = 1; end.ratio.value = 20; end.attack.value = 0.001; end.release.value = 0.08; lim.connect(end); end.connect(ctx.destination);          /* (music has a way of its own to the end, so that a loud fight doesn't press it down) */ const ml = ctx.createDynamicsCompressor(); ml.threshold.value = -3; ml.knee.value = 3; ml.ratio.value = 10; ml.attack.value = 0.004; ml.release.value = 0.16; this.tuneOut = ctx.createGain(); this.tuneOut.gain.value = this.muted ? 0 : this.volume; this.tuneIn = ml; ml.connect(this.tuneOut); this.tuneOut.connect(end);
       this.bus = {};
-      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(k === 'over' ? this.out : this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world; this.tune = ctx.createGain(); this.tune.gain.value = 1.15 * this.mix.music; this.tune.connect(this.out);          // (music: straight to the volume)
+      for (const k in BUS) { const g = ctx.createGain(); g.gain.value = BUS[k] * this.mix[KIND[k]]; g.connect(k === 'over' ? this.out : this.master); this.bus[k] = g; } this.clean.gain.value = this.mix.world; this.tune = ctx.createGain(); this.tune.gain.value = TUNE * this.mix.music; this.tune.connect(this.tuneIn);          // (music: straight to the volume)
       // voices: made denser, so that quiet words and people further off come through beside gunfire, the more the further they're turned up (voice.js, vocal(): up to five times), and rounded off at the top, so that somebody beside you is loud and doesn't crackle
       { const c = ctx.createDynamicsCompressor(), i = ctx.createGain(), l = ctx.createWaveShaper(), g = ctx.createGain(), f = new Float32Array(4097); for (let k = 0; k < 4097; k++) f[k] = Math.tanh((k / 2048 - 1) * 2.5); c.threshold.value = -26; c.knee.value = 10; c.ratio.value = 2; c.attack.value = 0.003; c.release.value = 0.09; l.curve = f; l.oversample = '2x'; g.gain.value = 2; this.bus.voice.disconnect(); this.bus.voice.connect(c); c.connect(i); i.connect(l); l.connect(g); g.connect(this.master); this.voiceOut = g; this.dense = [c, i]; this.vocal(this.voiceVol || 100); }
       // blasts skip your ears closing (that is what closes them) and are driven a little: full and rough, not just peaks
@@ -474,7 +477,7 @@
       try { F.cancelScheduledValues(t); G.cancelScheduledValues(t); F.setTargetAtTime(on ? 330 : 20000, t, on ? 0.22 : 0.7); G.setTargetAtTime(on ? 0.75 : 1, t, on ? 0.25 : 0.4); } catch (e) {}
     }
     /** a blast drowns out everything else for a moment. k 0..1 */
-    duck(k) { if (!this.ctx || !this.master || !(k > 0.05)) return; const t = this.ctx.currentTime, G = this.master.gain; try { G.cancelScheduledValues(t); G.setValueAtTime(G.value, t); G.linearRampToValueAtTime(1 - 0.75 * k, t + 0.015); G.setValueAtTime(1 - 0.75 * k, t + 0.3 + 0.3 * k); G.linearRampToValueAtTime(1, t + 1.1 + 0.5 * k); } catch (e) {} }
+    duck(k) { if (!this.ctx || !this.master || !(k > 0.05)) return; const t = this.ctx.currentTime, G = this.master.gain; try { G.cancelScheduledValues(t); G.setValueAtTime(G.value, t); G.linearRampToValueAtTime(1 - 0.75 * k, t + 0.015); G.setValueAtTime(1 - 0.75 * k, t + 0.3 + 0.3 * k); G.linearRampToValueAtTime(this.underV || 1, t + 1.1 + 0.5 * k); } catch (e) {} }
     /** ears ringing: two thin tones beating against each other and a breath of hiss, swelling as the bang fades, then dying away */
     _ring(k, secs, t0) {
       const ctx = this.ctx; if (this.ringing) { try { this.ringing.gain.cancelScheduledValues(t0); this.ringing.gain.linearRampToValueAtTime(0, t0 + 0.1); } catch (e) {} }

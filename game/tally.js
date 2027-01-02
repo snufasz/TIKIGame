@@ -10,7 +10,7 @@
  */
 (function (global) {
   'use strict';
-  const KEYS = ['kills', 'heads', 'tough', 'giants', 'shots', 'hits', 'hurt', 'back', 'healed', 'friendly', 'deaths', 't', 'red'], LIKE = 10;
+  const KEYS = ['kills', 'heads', 'tough', 'giants', 'shots', 'hits', 'hurt', 'back', 'healed', 'friendly', 'deaths', 't', 'red', 'boss'], LIKE = 10;
   const fresh = () => { const r = {}; for (const k of KEYS) r[k] = 0; return r; }, add = (a, b) => { const r = {}; for (const k of KEYS) r[k] = (a[k] || 0) + (b[k] || 0); return r; };
   const pack = r => KEYS.map(k => Math.round(r[k] || 0)), unpack = L => { const r = fresh(); if (Array.isArray(L)) KEYS.forEach((k, i) => { const v = +L[i]; r[k] = v > 0 && v < 1e6 ? Math.round(v) : 0; }); return r; };
   const soft = (v, much) => 100 * (1 - Math.exp(-v / much)), cl = v => Math.max(0, Math.min(100, v));          // (soft: a little gets you far, a lot gets you nearly all the way)
@@ -24,7 +24,7 @@
   }
   const WORTH = {S: 30, A: 20, B: 12, C: 6, D: 2, F: 0};
   function honor(r, L) {
-    const lines = [['Kills', Math.floor(r.kills / 4)], ['Special tikis', r.tough * 2], ['Giants', r.giants * 15], ['Brought back', r.back * 8], ['Patched up', Math.min(20, r.healed * 2)], ['Time alive', Math.min(60, Math.floor(r.t / 30))], ['Grade ' + L, WORTH[L] || 0], ['Blood Moon', Math.floor((r.red || 0) / 4)], ['Friendly fire', -Math.min(10, r.friendly * 2)]].filter(q => q[1]); let n = Math.max(0, lines.reduce((a, q) => a + q[1], 0)); const M = global.Mods, m = M && M.BY[M.key]; if (m && n > 0) { const e = Math.max(1, Math.round(n * m.h)); lines.push([m.n, e]); n += e; }
+    const lines = [['Kills', Math.floor(r.kills / 4)], ['Special tikis', r.tough * 2], ['Giants', r.giants * 15], ['Brought back', r.back * 8], ['Patched up', Math.min(20, r.healed * 2)], ['Time alive', Math.min(60, Math.floor(r.t / 30))], ['Grade ' + L, WORTH[L] || 0], ['Blood Moon', Math.floor((r.red || 0) / 4)], ['BASZÓ TIKI', Math.min(40, Math.round((r.boss || 0) / 20))], ['Friendly fire', -Math.min(10, r.friendly * 2)]].filter(q => q[1]); let n = Math.max(0, lines.reduce((a, q) => a + q[1], 0)); const M = global.Mods, m = M && M.BY[M.key]; if (m && n > 0) { const e = Math.max(1, Math.round(n * m.h)); lines.push([m.n, e]); n += e; }
     return {n, lines};
   }
   /** one thing somebody was best at, a different one for everybody who has one */
@@ -46,7 +46,7 @@
     of(p) { let s = this.sheets.get(p.key); if (!s) this.sheets.set(p.key, s = {id: p.id, base: fresh(), now: fresh()}); if (s.id !== p.id) { s.base = add(s.base, s.now); s.now = fresh(); s.id = p.id; } if (p.got) s.now = p.got; return add(s.base, s.now); }
     step(dt, people) {
       if (this.over) { this.left -= dt; const here = new Set(people.map(p => p.key)); for (const k of this.ready) if (!here.has(k)) this.ready.delete(k); return !people.length || this.left <= 0 || this.ready.size >= people.length || !this.over.words && !people.some(p => p.dead) ? 'again' : ''; }
-      if (this.force && people.length) { const q = this.force; this.over = result(people.map(p => ({...p, r: this.of(p)})), this.time, q.night); this.over.words = q.words; this.over.note = q.note || ''; for (const r of this.over.rows) { r.won = !!(q.won && q.won(r.key)); if (r.won) r.honor += q.extra || 25; } this.left = this.stay; return 'over'; }
+      if (this.force && people.length) { const q = this.force; this.over = result(people.map(p => ({...p, r: this.of(p)})), this.time, q.night); this.over.words = q.words; this.over.note = q.note || ''; if (q.win) { this.over.win = 1; this.over.facts = [...(q.facts || []), ['Tikis killed', String(this.over.rows.reduce((a, p) => a + unpack(p.r).kills, 0))]]; } for (const r of this.over.rows) { r.won = !!(q.won && q.won(r.key)); if (r.won) r.honor += q.extra || 25; } this.left = this.stay; return 'over'; }
       const sheets = people.map(p => this.of(p)); if (!people.length) { this.deadT = 0; return ''; } if (people.some(p => !p.dead)) { this.time += dt; this.deadT = 0; return ''; }
       if ((this.deadT += dt) < this.wait) return ''; this.over = result(people.map((p, i) => ({...p, r: sheets[i]})), this.time); this.left = this.stay; return 'over';
     }

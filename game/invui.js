@@ -301,7 +301,7 @@
       const facts = fact('CALIBRE', C.short) + fact('CAPACITY', cap) + fact(GD.modes.length > 1 ? 'MODE (X)' : 'MODE', window.Guns.MODE_NAME[mode]) + fact('WEIGHT', wt.toFixed(1) + ' KG');
       const rows = [['DAMAGE', 'damage'], ['FIRE RATE', 'rate'], ['ACCURACY', 'accuracy'], ['RANGE', 'range'], ['RECOIL', 'recoil'], ['HANDLING', 'handling'], ['PIERCE', 'pierce'], ['VELOCITY', 'velocity'], ['STUN', 'stun']];
       const bars = rows.map(([k, n]) => statBar(k, R[n])).join('');
-      return `<div class="gfacts">${facts}</div><div class="gbars">${bars}</div>`;
+      const F = Inv.feeds(d.gun); return `<div class="gfacts">${facts}</div>${F ? `<div class="gfeed"><span><small>MAGAZINE</small><b>${esc(UP(F.mag || 'None, loose rounds'))}</b></span><span><small>AMMO</small><b>${esc(UP(F.ammo))}</b></span></div>` : ''}<div class="gbars">${bars}</div>`;
     }
     /** a melee weapon's card: the same four facts and bars as a gun's */
     function meleeStats(w, wt) {
@@ -373,7 +373,14 @@
       if (pa.k === 'g') {
         const e = groundOf(pa.id); if (!e) return 'gone';
         if (b === 'ground' || b.startsWith('g:')) return 'same';
-        const pb = dec(b), r = I.why(e.it, pb);
+        const pb = dec(b), T = I.get(pb), E = e.it;
+        if (E.slots && T && T.slots && pb.k === 'wear' && D(E).slot === pb.s && !I.why(E, pb)) {          // a bag from the ground onto the one you wear: everything goes over, and the old one stays there
+          if (I.pour(T.slots, E.slots, true)) return 'It does not all fit'; I._put(pb, null); if (!api.pickUp(e, pb)) { I._put(pb, T); return 'no'; } I.pour(T.slots, E.slots); api.drop(T); return '';
+        }
+        if (I.pourInto(E, pb)) {          // what's in it into what you carry
+          const q = !I.hand ? {k: 'hand'} : !I.second[0] ? {k: 'c', c: 'second', i: 0} : D(E).slot && !I.wear[D(E).slot] ? {k: 'wear', s: D(E).slot} : null; if (!q || !api.pickUp(e, q)) return 'No room'; const m = I.move(q, pb), x = I.take(q); if (x) api.drop(x); return m;
+        }
+        const r = I.why(e.it, pb);
         if (r) { return r; }
         if (I.get(pb)) {
           const q = placeFree(); if (!q || !api.pickUp(e, q)) { return 'No room'; }
@@ -382,7 +389,7 @@
         if (!api.pickUp(e, pb)) return 'no';
         return '';
       }
-      if (b.startsWith('g:') && st.tab === 'them') return 'no';
+      if (b.startsWith('g:') && st.tab === 'them') return 'no'; if (b.startsWith('g:') && pa.k === 'wear') { const e = groundOf(dec(b).id), W = I.get(pa); if (e && W && W.slots && e.it.slots && D(e.it).slot === pa.s) return moveIt(b, a); }
       if (b === 'ground' || b.startsWith('g:')) { const it = I.take(pa); if (it) api.drop(it); return ''; }
       const r = I.move(pa, dec(b));
       return r;
@@ -529,7 +536,7 @@
         const pt = dec(ps);
         let ok;
         if (!pt) return; if (pt.k === 'g') ok = pf.k !== 'g' && st.tab !== 'them';
-        else ok = !I.why(it, pt, pf.k === 'g' || pf.k === 'cursor' ? null : pf);
+        else ok = !!I.pourInto(it, pt) || !I.why(it, pt, pf.k === 'g' || pf.k === 'cursor' ? null : pf);
         { const t = D(it).shell && itemAt(ps); if (t && t.tubes) { s.classList.add(I.nextTube(t) >= 0 ? 'ok' : 'no'); return; } }
         { const t = D(it).att && itemAt(ps); if (t && D(t).gun) { const y = !AC.why(t, it.key); s.classList.add(y ? 'ok' : 'no'); return; } }
         if (pt.k === 'wear' || pt.k === 'hand' || ok) s.classList.add(ok ? 'ok' : 'no');
@@ -664,7 +671,7 @@
           st.promptSig = s2;
           hud.pbox.innerHTML = `<div class="t"><b>${esc(UP(d.name))}</b>${count(t.it) > 1 || t.it.left !== undefined ? `<span class="x">×${count(t.it)}</span>` : ''}</div>
             <span class="c">${esc(UP(d.cat))} / ${Inv.itemWeight(t.it).toFixed(1)} KG</span>
-            <p>${esc(d.desc)}</p>` + (room ? `<div class="act"><span class="iv-key fill">${esc(KN.text('E'))}</span>${many ? 'CHOOSE' : 'PICK UP'}</div>` : `<div class="act no">NO ROOM: DROP SOMETHING FIRST</div>`);
+            <p>${esc(d.desc)}</p>${(F => F ? `<p class="feed">${F.mag ? `<i>MAG</i> ${esc(UP(F.mag))}<br>` : ''}<i>AMMO</i> ${esc(UP(F.ammo))}</p>` : '')(d.gun && Inv.feeds(d.gun))}` + (room ? `<div class="act"><span class="iv-key fill">${esc(KN.text('E'))}</span>${many ? 'CHOOSE' : 'PICK UP'}</div>` : `<div class="act no">NO ROOM: DROP SOMETHING FIRST</div>`);
         }
         const [sx, sy] = api.toScreen(t.x, t.y), r = rootBox();
         let x = (sx - r.left) / st.k + 22, y = (sy - r.top) / st.k - 46;
